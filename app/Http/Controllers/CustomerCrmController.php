@@ -4,10 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\CustomerFeedback;
+use App\Models\CustomerReceipt;
 use App\Models\LoyaltyTransaction;
 use App\Models\MarketingCampaign;
 use App\Services\AuditService;
+use App\Services\ReceivableAllocator;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class CustomerCrmController extends Controller
 {
@@ -103,10 +108,56 @@ class CustomerCrmController extends Controller
         return back()->with('success', "Customer {$customer->name} ({$customer->customer_code}) added.");
     }
 
-    public function show(Customer $customer)
+    public function show(Customer $customer, ReceivableAllocator $allocator)
     {
         $customer->load(['invoices.items', 'oldGoldPurchases', 'goldSchemes', 'loyaltyTransactions', 'wishlists.product']);
-        return view('crm.show', compact('customer'));
+        $statement = $allocator->statement($customer, true);
+        $receipts = $customer->receipts()->where('is_gst', true)->with('allocations')->latest('received_at')->get();
+        $due = $allocator->dueFor($customer, true);
+        $advance = $allocator->advanceFor($customer, true);
+
+        return view('crm.show', compact('customer', 'statement', 'receipts', 'due', 'advance'));
+    }
+
+    /** Record what the customer paid today; it closes the oldest open bills first. */
+    public function storeReceipt(Customer $customer, Request $request, ReceivableAllocator $allocator)
+    {
+        $data = $request->validate([
+            'amount' => 'required|numeric|min:1',
+            'method' => 'required|string|max:30',
+            'received_at' => 'nullable|date',
+            'reference_no' => 'nullable|string|max:80',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $receipt = DB::transaction(function () use ($customer, $data, $allocator) {
+            $receipt = $allocator->createReceipt($customer, true, (float) $data['amount'], [
+                'branch_id' => Auth::user()->branch_id,
+                'method' => $data['method'],
+                'reference_no' => $data['reference_no'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'received_at' => isset($data['received_at']) ? Carbon::parse($data['received_at'])->setTimeFrom(now()) : now(),
+                'received_by' => Auth::id(),
+            ]);
+            $allocator->allocate($customer, true);
+            return $receipt->refresh();
+        });
+
+        AuditService::log('CRM', 'receipt', "Received ₹{$receipt->amount} from {$customer->name} ({$receipt->receipt_no})", $receipt);
+        $msg = "Payment {$receipt->receipt_no} of ₹" . number_format($receipt->amount, 2) . ' recorded and adjusted against oldest bills.';
+        if ($receipt->unallocated_amount > 0) {
+            $msg .= ' ₹' . number_format($receipt->unallocated_amount, 2) . ' kept as advance.';
+        }
+        return back()->with('success', $msg);
+    }
+
+    public function destroyReceipt(CustomerReceipt $receipt, ReceivableAllocator $allocator)
+    {
+        abort_unless($receipt->is_gst, 404);
+        $no = $receipt->receipt_no;
+        DB::transaction(fn () => $allocator->reverseReceipt($receipt));
+        AuditService::log('CRM', 'receipt_reverse', "Reversed payment {$no}");
+        return back()->with('success', "Payment {$no} reversed; bills re-adjusted.");
     }
 
     public function adjustLoyalty(Customer $customer, Request $request)

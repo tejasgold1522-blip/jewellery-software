@@ -17,5 +17,10 @@ class InvoicePayment extends Model
     {
         return $this->belongsTo(Invoice::class);
     }
+
+    public function receipt()
+    {
+        return $this->belongsTo(CustomerReceipt::class, 'receipt_id');
+    }
 }
 

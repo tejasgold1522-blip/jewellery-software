@@ -1,0 +1,274 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\BullionEntry;
+use App\Models\Customer;
+use App\Models\MetalRate;
+use App\Services\AuditService;
+use App\Services\ReceivableAllocator;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class BullionController extends Controller
+{
+    public function index(Request $request)
+    {
+        [$from, $to] = $this->period($request);
+
+        $balances = $this->partyBalances($from, $to);
+        $totals = [
+            'receivable' => $balances->where('close_cash', '>', 0)->sum('close_cash'),
+            'payable' => -$balances->where('close_cash', '<', 0)->sum('close_cash'),
+            'gold_collect' => $balances->where('close_gold', '>', 0)->sum('close_gold'),
+            'gold_give' => -$balances->where('close_gold', '<', 0)->sum('close_gold'),
+            'silver_collect' => $balances->where('close_silver', '>', 0)->sum('close_silver'),
+            'silver_give' => -$balances->where('close_silver', '<', 0)->sum('close_silver'),
+        ];
+
+        $recent = BullionEntry::with('customer')->latest('entry_date')->latest('id')->take(40)->get();
+        $customers = Customer::orderBy('name')->get(['id', 'name', 'phone']);
+        $rates = [
+            'Gold' => MetalRate::latestRate('Gold', '24K'),
+            'Silver' => MetalRate::latestRate('Silver', '999'),
+        ];
+
+        return view('bullion.index', compact('balances', 'totals', 'recent', 'customers', 'rates', 'from', 'to'));
+    }
+
+    public function party(Customer $customer, Request $request)
+    {
+        [$from, $to] = $this->period($request, true);
+
+        $opening = BullionEntry::where('customer_id', $customer->id)->whereDate('entry_date', '<', $from)
+            ->selectRaw("COALESCE(SUM(cash_delta),0) as cash,
+                COALESCE(SUM(CASE WHEN metal = 'Gold' THEN metal_delta ELSE 0 END),0) as gold,
+                COALESCE(SUM(CASE WHEN metal = 'Silver' THEN metal_delta ELSE 0 END),0) as silver")
+            ->first();
+
+        $cash = (float) $opening->cash;
+        $gold = (float) $opening->gold;
+        $silver = (float) $opening->silver;
+        $openingRow = compact('cash', 'gold', 'silver');
+
+        $entries = BullionEntry::where('customer_id', $customer->id)
+            ->whereDate('entry_date', '>=', $from)->whereDate('entry_date', '<=', $to)
+            ->orderBy('entry_date')->orderBy('id')->get()
+            ->map(function ($e) use (&$cash, &$gold, &$silver) {
+                $cash = round($cash + $e->cash_delta, 2);
+                if ($e->metal === 'Gold') {
+                    $gold = round($gold + $e->metal_delta, 3);
+                } elseif ($e->metal === 'Silver') {
+                    $silver = round($silver + $e->metal_delta, 3);
+                }
+                $e->run_cash = $cash;
+                $e->run_gold = $gold;
+                $e->run_silver = $silver;
+                return $e;
+            });
+
+        $closing = compact('cash', 'gold', 'silver');
+
+        return view('bullion.party', compact('customer', 'entries', 'openingRow', 'closing', 'from', 'to'));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'customer_id' => 'required|exists:customers,id',
+            'entry_date' => 'required|date',
+            'type' => ['required', Rule::in(array_diff(array_keys(BullionEntry::TYPES), ['opening']))],
+            'metal' => ['required_if:type,' . implode(',', BullionEntry::METAL_TYPES), 'nullable', Rule::in(['Gold', 'Silver'])],
+            'gross_weight' => 'nullable|numeric|min:0',
+            'purity_pct' => 'nullable|numeric|min:0|max:100',
+            'rate' => 'nullable|numeric|min:0',
+            'gst_rate' => 'nullable|numeric|min:0|max:28',
+            'amount' => 'nullable|numeric|min:0',
+            'settled_now' => 'nullable|numeric|min:0',
+            'payment_method' => 'nullable|string|max:30',
+            'reference_no' => 'nullable|string|max:80',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $type = $data['type'];
+        $isMetal = in_array($type, BullionEntry::METAL_TYPES, true);
+        $isPriced = in_array($type, BullionEntry::PRICED_TYPES, true);
+
+        $gross = $isMetal ? round((float) ($data['gross_weight'] ?? 0), 3) : 0;
+        $purity = $isMetal ? (float) ($data['purity_pct'] ?? 99.9) : 0;
+        $fine = round($gross * $purity / 100, 3);
+        $rate = $isPriced ? (float) ($data['rate'] ?? 0) : 0;
+        $metalAmount = round($fine * $rate, 2);
+        $gstRate = $isPriced ? (float) ($data['gst_rate'] ?? 0) : 0;
+        $gstAmount = round($metalAmount * $gstRate / 100, 2);
+        $total = $isPriced ? round($metalAmount + $gstAmount, 2) : round((float) ($data['amount'] ?? 0), 2);
+
+        if ($isMetal && $fine <= 0) {
+            return back()->withErrors(['gross_weight' => 'Enter the metal weight and purity.'])->withInput();
+        }
+        if ($isPriced && $rate <= 0) {
+            return back()->withErrors(['rate' => 'Enter the rate (₹ per gram fine) being fixed.'])->withInput();
+        }
+        if (!$isMetal && $total <= 0) {
+            return back()->withErrors(['amount' => 'Enter the amount.'])->withInput();
+        }
+
+        [$cashDelta, $metalDelta] = match ($type) {
+            'sale_fixed' => [$total, 0],              // metal delivered and priced: party owes money
+            'metal_issue' => [0, $fine],              // metal given, price open: party owes metal
+            'rate_fix_sale' => [$total, -$fine],      // price booked: metal debt → money debt (or we now owe delivery)
+            'purchase_fixed' => [-$total, 0],         // we received metal and priced it: we owe money
+            'metal_receipt' => [0, -$fine],           // party gave metal, price open: we owe metal
+            'rate_fix_purchase' => [-$total, $fine],  // priced the metal we hold: our metal debt → money debt
+            'cash_receipt' => [-$total, 0],
+            'cash_payment' => [$total, 0],
+        };
+
+        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', 'BUL-' . date('Y') . '-');
+
+        DB::transaction(function () use ($data, $type, $isMetal, $gross, $purity, $fine, $rate, $metalAmount, $gstRate, $gstAmount, $total, $cashDelta, $metalDelta, $voucher, $isPriced) {
+            $common = [
+                'voucher_no' => $voucher,
+                'customer_id' => $data['customer_id'],
+                'branch_id' => Auth::user()->branch_id,
+                'entry_date' => $data['entry_date'],
+                'reference_no' => $data['reference_no'] ?? null,
+                'created_by' => Auth::id(),
+            ];
+
+            BullionEntry::create($common + [
+                'type' => $type,
+                'metal' => $isMetal ? $data['metal'] : null,
+                'gross_weight' => $gross,
+                'purity_pct' => $purity,
+                'fine_weight' => $fine,
+                'rate' => $rate,
+                'metal_amount' => $metalAmount,
+                'gst_rate' => $gstRate,
+                'gst_amount' => $gstAmount,
+                'total_amount' => $total,
+                'cash_delta' => $cashDelta,
+                'metal_delta' => $metalDelta,
+                'payment_method' => $isMetal ? null : ($data['payment_method'] ?? 'cash'),
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            // Money received / paid along with a priced deal (advance on booking, cash on sale…)
+            $settled = round((float) ($data['settled_now'] ?? 0), 2);
+            if ($isPriced && $settled > 0) {
+                $isSale = in_array($type, ['sale_fixed', 'rate_fix_sale'], true);
+                BullionEntry::create($common + [
+                    'type' => $isSale ? 'cash_receipt' : 'cash_payment',
+                    'total_amount' => $settled,
+                    'cash_delta' => $isSale ? -$settled : $settled,
+                    'payment_method' => $data['payment_method'] ?? 'cash',
+                    'notes' => ($isSale ? 'Received' : 'Paid') . " against {$voucher}",
+                ]);
+            }
+        });
+
+        AuditService::log('Bullion', $type, "Bullion {$voucher}: " . BullionEntry::TYPES[$type]);
+        return back()->with('success', "Bullion voucher {$voucher} saved.");
+    }
+
+    public function storeOpening(Request $request)
+    {
+        $data = $request->validate([
+            'customer_id' => 'required|exists:customers,id',
+            'entry_date' => 'required|date',
+            'cash_amount' => 'nullable|numeric|min:0',
+            'cash_side' => 'required|in:receivable,payable',
+            'gold_fine' => 'nullable|numeric|min:0',
+            'gold_side' => 'required|in:collect,give',
+            'silver_fine' => 'nullable|numeric|min:0',
+            'silver_side' => 'required|in:collect,give',
+        ]);
+
+        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', 'BOP-' . date('Y') . '-');
+        $common = [
+            'voucher_no' => $voucher,
+            'customer_id' => $data['customer_id'],
+            'branch_id' => Auth::user()->branch_id,
+            'entry_date' => $data['entry_date'],
+            'type' => 'opening',
+            'created_by' => Auth::id(),
+        ];
+
+        $created = 0;
+        DB::transaction(function () use ($data, $common, &$created) {
+            if (($cash = round((float) ($data['cash_amount'] ?? 0), 2)) > 0) {
+                BullionEntry::create($common + [
+                    'total_amount' => $cash,
+                    'cash_delta' => $data['cash_side'] === 'receivable' ? $cash : -$cash,
+                    'notes' => 'Opening cash balance',
+                ]);
+                $created++;
+            }
+            foreach (['Gold' => 'gold', 'Silver' => 'silver'] as $metal => $key) {
+                if (($fine = round((float) ($data["{$key}_fine"] ?? 0), 3)) > 0) {
+                    BullionEntry::create($common + [
+                        'metal' => $metal,
+                        'fine_weight' => $fine,
+                        'metal_delta' => $data["{$key}_side"] === 'collect' ? $fine : -$fine,
+                        'notes' => "Opening {$metal} balance",
+                    ]);
+                    $created++;
+                }
+            }
+        });
+
+        if (!$created) {
+            return back()->withErrors(['cash_amount' => 'Enter at least one opening amount or metal weight.']);
+        }
+
+        AuditService::log('Bullion', 'opening', "Opening balance {$voucher} recorded");
+        return back()->with('success', "Opening balance {$voucher} recorded.");
+    }
+
+    public function destroy(BullionEntry $entry)
+    {
+        $voucher = $entry->voucher_no;
+        $entry->delete();
+        AuditService::log('Bullion', 'delete', "Deleted bullion entry from {$voucher}");
+        return back()->with('success', "Entry from {$voucher} deleted.");
+    }
+
+    private function period(Request $request, bool $wide = false): array
+    {
+        $from = $request->filled('from') ? Carbon::parse($request->from)->toDateString() : ($wide ? now()->startOfYear()->toDateString() : now()->startOfMonth()->toDateString());
+        $to = $request->filled('to') ? Carbon::parse($request->to)->toDateString() : now()->toDateString();
+        return [$from, $to];
+    }
+
+    /** Opening (before $from), movement within the period, and closing (up to $to) per party. */
+    private function partyBalances(string $from, string $to)
+    {
+        return BullionEntry::with('customer:id,name,phone')
+            ->whereDate('entry_date', '<=', $to)
+            ->selectRaw("customer_id,
+                SUM(CASE WHEN entry_date < ? THEN cash_delta ELSE 0 END) as open_cash,
+                SUM(CASE WHEN entry_date >= ? AND cash_delta > 0 THEN cash_delta ELSE 0 END) as period_debit,
+                SUM(CASE WHEN entry_date >= ? AND cash_delta < 0 THEN -cash_delta ELSE 0 END) as period_credit,
+                SUM(cash_delta) as close_cash,
+                SUM(CASE WHEN metal = 'Gold' AND entry_date < ? THEN metal_delta ELSE 0 END) as open_gold,
+                SUM(CASE WHEN metal = 'Gold' THEN metal_delta ELSE 0 END) as close_gold,
+                SUM(CASE WHEN metal = 'Silver' AND entry_date < ? THEN metal_delta ELSE 0 END) as open_silver,
+                SUM(CASE WHEN metal = 'Silver' THEN metal_delta ELSE 0 END) as close_silver", [$from, $from, $from, $from, $from])
+            ->groupBy('customer_id')
+            ->get()
+            ->map(function ($row) {
+                foreach (['open_cash', 'period_debit', 'period_credit', 'close_cash'] as $k) {
+                    $row->{$k} = round((float) $row->{$k}, 2);
+                }
+                foreach (['open_gold', 'close_gold', 'open_silver', 'close_silver'] as $k) {
+                    $row->{$k} = round((float) $row->{$k}, 3);
+                }
+                return $row;
+            })
+            ->sortByDesc(fn ($r) => abs($r->close_cash))
+            ->values();
+    }
+}

@@ -35,3 +35,18 @@ Artisan::command('rates:sync {--city=guwahati : City for live Indian retail gold
 
 // Automatically run daily at 9:30 AM (bullion market opening)
 Schedule::command('rates:sync')->dailyAt('09:30');
+
+// Create or reset the non-GST panel login (kept separate from staff accounts)
+Artisan::command('nongst:password {username=owner} {--name=Owner}', function (string $username) {
+    $password = $this->secret('New non-GST panel password (min 8 chars)');
+    if (strlen((string) $password) < 8 || $password !== $this->secret('Confirm password')) {
+        $this->error('Passwords must match and be at least 8 characters.');
+        return 1;
+    }
+
+    \App\Models\NonGstAccount::updateOrCreate(
+        ['username' => $username],
+        ['name' => $this->option('name'), 'password' => $password]
+    );
+    $this->info("Non-GST panel login '{$username}' saved. Open /nongst/login to sign in.");
+})->purpose('Create or reset the separate non-GST panel login');

@@ -63,6 +63,26 @@
 - Approval workflows for manager overrides (rate changes, high discounts, invoice cancellations).
 - Tamper-evident activity audit logs and login history tracking.
 
+### 10. Bullion Desk (Gold & Silver Trading)
+- Sell or buy fine gold/silver by gross weight × touch %, with optional GST.
+- **Rate booking / advance**: the party fixes the price now and takes delivery later. Any advance is recorded with it.
+- **Metal on credit**: give metal now and fix the price later. The metal balance converts to money when the rate is fixed.
+- Per-party **money balance** (to collect / to pay) and **metal balance** (gold/silver fine grams to collect / to give).
+- Opening balances carried forward from old books, a period-wise opening → closing summary for all parties, and a printable party ledger with running balances.
+
+### 11. Customer Payments — FIFO Bill Adjustment
+- Each payment is saved as one dated **receipt**, so you can see exactly what a customer paid on each date.
+- The receipt is adjusted against the **oldest unpaid bills first**. Older bills close automatically, the remainder goes to newer bills, and any excess is kept as **advance**, which is applied to the next bill automatically.
+- Works at POS checkout (with a toggle to settle the current bill first instead) and from the customer page ("Receive Payment").
+- The customer page shows a date-wise account statement and each receipt with the bills it settled. Reversing a receipt reopens those bills.
+
+### 12. Private Non-GST Panel (`/nongst`)
+- A standalone panel with its **own login and password**, separate from all staff accounts. Staff credentials do not open it, and it does not need a staff login.
+- Non-GST bills (`NG-` series, no GST, printed as "Estimate") are created here and are **never shown in the main app**, including invoice lists, dashboards, reports, the customer page and customer outstanding.
+- Overview of GST vs Non-GST vs combined sales, collections and outstanding for any date range, plus a combined customer statement across both books.
+- GST and Non-GST dues are settled separately: a payment applies to the book you choose.
+- Locks automatically after 15 minutes of inactivity (`NONGST_IDLE_MINUTES`). "Lock" signs out of the panel only.
+
 ---
 
 ## 🛠️ Technology Stack
@@ -135,6 +155,17 @@ All demo accounts use the default password: `password`
 | **Cashier** | `cashier@jewelerp.in` | `password` | POS, Checkout, Scheme Installments & Repair Receipts |
 | **Salesperson** | `ananya@jewelerp.in` | `password` | POS, Customer CRM & Custom Order Bookings |
 | **Artisan (Karigar)** | `rahim@jewelerp.in` | `password` | Workshop jobs, Manufacturing stages & Repair workbench |
+
+### Private Non-GST Panel Login
+
+Open `http://localhost:8000/nongst/login`. On a fresh seed the login is username `owner` with password `Private@2026`, or the value of `NONGST_PASSWORD` in `.env`. **Change it right away** from the panel's *Password* page.
+
+To create or reset the panel login on an existing installation, run:
+
+```bash
+php artisan migrate
+php artisan nongst:password owner
+```
 
 ---
 

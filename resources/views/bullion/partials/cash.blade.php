@@ -1,0 +1,7 @@
+<td class="px-2 py-2 text-right whitespace-nowrap {{ ($bold ?? false) ? 'font-semibold' : '' }} {{ $v > 0 ? 'text-rose-600' : ($v < 0 ? 'text-emerald-700' : 'text-slate-400') }}">
+    @if(abs($v) >= 0.01)
+        ₹{{ number_format(abs($v), 2) }} {{ $v > 0 ? 'Dr' : 'Cr' }}
+    @else
+        —
+    @endif
+</td>

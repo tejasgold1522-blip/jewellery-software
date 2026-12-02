@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\NonGstAccount;
 use App\Models\User;
 
 return [
@@ -42,6 +43,12 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // Standalone non-GST panel: separate credentials, separate session key
+        'nongst' => [
+            'driver' => 'session',
+            'provider' => 'nongst_accounts',
+        ],
     ],
 
     /*
@@ -65,6 +72,11 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+
+        'nongst_accounts' => [
+            'driver' => 'eloquent',
+            'model' => NonGstAccount::class,
         ],
 
         // 'users' => [

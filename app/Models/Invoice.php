@@ -2,15 +2,32 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Invoice extends Model
 {
+    public const GST_SCOPE = 'gst_book';
+
     protected $guarded = ['id'];
 
     protected function casts(): array
     {
-        return ['billed_at' => 'datetime'];
+        return ['billed_at' => 'datetime', 'is_gst' => 'boolean'];
+    }
+
+    /**
+     * Non-GST bills never appear in the main app. Only the non-GST panel
+     * reads them, via Invoice::allBooks().
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope(self::GST_SCOPE, fn (Builder $q) => $q->where('invoices.is_gst', true));
+    }
+
+    public static function allBooks(): Builder
+    {
+        return static::withoutGlobalScope(self::GST_SCOPE);
     }
 
     public function branch()

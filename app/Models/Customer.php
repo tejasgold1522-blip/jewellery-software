@@ -18,6 +18,16 @@ class Customer extends Model
         return $this->hasMany(Invoice::class);
     }
 
+    public function receipts()
+    {
+        return $this->hasMany(CustomerReceipt::class);
+    }
+
+    public function bullionEntries()
+    {
+        return $this->hasMany(BullionEntry::class);
+    }
+
     public function oldGoldPurchases()
     {
         return $this->hasMany(OldGoldPurchase::class);

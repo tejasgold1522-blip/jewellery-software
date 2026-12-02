@@ -1,6 +1,6 @@
-@extends('layouts.app')
+@extends($layout ?? 'layouts.app')
 
-@section('header', 'Jewellery POS & Advanced Price Calculation Engine')
+@section('header', ($nonGst ?? false) ? 'Non-GST Billing (Estimate / Kacha Bill)' : 'Jewellery POS & Advanced Price Calculation Engine')
 
 @section('content')
 <div x-data="jewelleryPos()" class="grid grid-cols-1 xl:grid-cols-3 gap-6">
@@ -102,7 +102,7 @@
                                 <input type="number" step="1" x-model.number="row.discount" class="w-full border rounded px-2 py-1 bg-white">
                             </div>
                             <div class="flex flex-col justify-end">
-                                <div class="text-[11px] text-slate-500">Line Total (incl. GST)</div>
+                                <div class="text-[11px] text-slate-500" x-text="nonGst ? 'Line Total' : 'Line Total (incl. GST)'"></div>
                                 <div class="font-bold text-amber-700 text-sm">₹<span x-text="calcItem(row).line_total.toLocaleString('en-IN', {minimumFractionDigits: 2})"></span></div>
                             </div>
                         </div>
@@ -119,7 +119,12 @@
     <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4 h-fit">
         <h2 class="text-base font-semibold text-slate-800 border-b border-slate-100 pb-2">Checkout & Settlement</h2>
 
-        <form action="{{ route('pos.store') }}" method="POST" @submit="prepareSubmit($event)">
+        @if($nonGst ?? false)
+            <div class="text-xs bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-lg px-3 py-2">
+                Non-GST book: no GST is charged and this bill is visible only in this panel.
+            </div>
+        @endif
+        <form action="{{ $storeRoute ?? route('pos.store') }}" method="POST" @submit="prepareSubmit($event)">
             @csrf
             <input type="hidden" name="branch_id" :value="branchId">
 
@@ -132,6 +137,14 @@
                             <option value="{{ $c->id }}">{{ $c->name }} ({{ $c->phone }}) — {{ strtoupper($c->group_tier) }}</option>
                         @endforeach
                     </select>
+                    <div x-show="dues[customerId]" class="mt-1.5 text-[11px] rounded-lg bg-rose-50 border border-rose-200 text-rose-800 px-2.5 py-1.5">
+                        <template x-if="dues[customerId] && dues[customerId].due > 0">
+                            <div>Previous dues: <strong>₹<span x-text="dues[customerId].due.toLocaleString('en-IN', {minimumFractionDigits: 2})"></span></strong></div>
+                        </template>
+                        <template x-if="dues[customerId] && dues[customerId].advance > 0">
+                            <div class="text-emerald-700">Advance with us: <strong>₹<span x-text="dues[customerId].advance.toLocaleString('en-IN', {minimumFractionDigits: 2})"></span></strong> (auto-adjusted)</div>
+                        </template>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-2">
@@ -146,15 +159,15 @@
                     <div>
                         <label class="block text-xs font-medium text-slate-600 mb-1">Bill Type</label>
                         <select name="invoice_type" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs">
-                            <option value="sale">Tax Invoice (Sale)</option>
+                            <option value="sale">{{ ($nonGst ?? false) ? 'Cash Bill (Sale)' : 'Tax Invoice (Sale)' }}</option>
                             <option value="credit">Credit Sale</option>
                             <option value="estimate">Estimate / Quotation</option>
                         </select>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
+                <div class="grid {{ ($nonGst ?? false) ? 'grid-cols-1' : 'grid-cols-2' }} gap-2">
+                    <div @class(['hidden' => $nonGst ?? false])>
                         <label class="block text-xs font-medium text-slate-600 mb-1">GST Mode</label>
                         <select name="gst_type" x-model="gstType" class="w-full border border-slate-300 rounded-lg px-2.5 py-2 text-xs">
                             <option value="intra">Intra-State (CGST + SGST)</option>
@@ -186,8 +199,8 @@
                 <div class="bg-slate-900 text-slate-100 rounded-xl p-4 space-y-1.5 text-xs">
                     <div class="flex justify-between"><span>Taxable Subtotal</span><span>₹<span x-text="totals().subtotal.toFixed(2)"></span></span></div>
                     <div class="flex justify-between text-slate-300"><span>Making Charges</span><span>₹<span x-text="totals().makingTotal.toFixed(2)"></span></span></div>
-                    <div class="flex justify-between text-slate-300" x-show="gstType === 'intra'"><span>CGST (1.5%) + SGST (1.5%)</span><span>₹<span x-text="totals().gstTotal.toFixed(2)"></span></span></div>
-                    <div class="flex justify-between text-slate-300" x-show="gstType === 'inter'"><span>IGST (3%)</span><span>₹<span x-text="totals().gstTotal.toFixed(2)"></span></span></div>
+                    <div class="flex justify-between text-slate-300" x-show="!nonGst && gstType === 'intra'"><span>CGST (1.5%) + SGST (1.5%)</span><span>₹<span x-text="totals().gstTotal.toFixed(2)"></span></span></div>
+                    <div class="flex justify-between text-slate-300" x-show="!nonGst && gstType === 'inter'"><span>IGST (3%)</span><span>₹<span x-text="totals().gstTotal.toFixed(2)"></span></span></div>
                     <div class="flex justify-between text-amber-300" x-show="oldGoldDeduction > 0"><span>Old Gold Adjusted</span><span>- ₹<span x-text="oldGoldDeduction.toFixed(2)"></span></span></div>
                     <div class="flex justify-between text-base font-bold text-amber-400 border-t border-slate-700 pt-2 mt-2">
                         <span>Net Payable</span>
@@ -213,11 +226,17 @@
 
                 <input type="text" name="payment_reference" placeholder="UPI / Card /UTR Reference (optional)" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
 
+                <label x-show="customerId" class="flex items-start gap-2 text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2">
+                    <input type="hidden" name="adjust_old_dues" value="0">
+                    <input type="checkbox" name="adjust_old_dues" value="1" checked class="mt-0.5">
+                    <span><strong>Adjust payment against old dues first (FIFO).</strong> Oldest unpaid bills close first, the rest goes to this bill, any excess is kept as advance. The payment is saved as one dated receipt.</span>
+                </label>
+
                 <!-- Hidden serialized items -->
                 <div id="pos-hidden-items"></div>
 
                 <button type="submit" :disabled="cart.length === 0" class="w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-40 text-white font-semibold py-2.5 rounded-lg text-sm transition">
-                    Generate Invoice & Print
+                    {{ ($nonGst ?? false) ? 'Generate Non-GST Bill' : 'Generate Invoice & Print' }}
                 </button>
             </div>
         </form>
@@ -234,6 +253,8 @@ function jewelleryPos() {
         search: '',
         cart: [],
         customerId: '',
+        dues: @json($customerDues ?? []),
+        nonGst: @json($nonGst ?? false),
         gstType: 'intra',
         discountAmount: 0,
         oldGoldDeduction: 0,
@@ -302,7 +323,7 @@ function jewelleryPos() {
                 hallmark_charge: 45,
                 other_charge: 0,
                 discount: 0,
-                gst_rate: 3
+                gst_rate: this.nonGst ? 0 : 3
             });
             this.syncPaid();
         },

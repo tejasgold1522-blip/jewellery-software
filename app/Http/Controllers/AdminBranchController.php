@@ -171,7 +171,7 @@ class AdminBranchController extends Controller
         $dailySales = Invoice::where('status', '!=', 'cancelled')->whereDate('billed_at', today())->sum('grand_total');
         $monthlySales = Invoice::where('status', '!=', 'cancelled')->whereMonth('billed_at', now()->month)->sum('grand_total');
 
-        $puritySales = InvoiceItem::select('purity', DB::raw('SUM(net_weight) as weight'), DB::raw('SUM(line_total) as total'))
+        $puritySales = InvoiceItem::whereHas('invoice')->select('purity', DB::raw('SUM(net_weight) as weight'), DB::raw('SUM(line_total) as total'))
             ->groupBy('purity')->get();
 
         $metalStock = InventoryItem::join('products', 'inventory_items.product_id', '=', 'products.id')

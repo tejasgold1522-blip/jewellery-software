@@ -1,17 +1,24 @@
-@extends('layouts.app')
+@extends($layout ?? 'layouts.app')
 
-@section('header', 'Tax Invoice — ' . $invoice->invoice_no)
+@php($invoiceRoute = $invoiceRoute ?? 'pos.invoice')
+@section('header', ($invoice->is_gst ? 'Tax Invoice — ' : 'Non-GST Bill — ') . $invoice->invoice_no)
 
 @section('content')
 <div class="space-y-4">
     <div class="no-print flex flex-wrap items-center justify-between gap-3">
         <div class="flex gap-2">
-            <a href="{{ route('pos.invoice', ['invoice' => $invoice, 'format' => 'a4']) }}" class="px-3 py-1.5 rounded-lg text-xs font-medium {{ $format === 'a4' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300' }}">A4 Tax Invoice</a>
-            <a href="{{ route('pos.invoice', ['invoice' => $invoice, 'format' => 'thermal']) }}" class="px-3 py-1.5 rounded-lg text-xs font-medium {{ $format === 'thermal' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300' }}">80mm Thermal Receipt</a>
+            <a href="{{ route($invoiceRoute, ['invoice' => $invoice->id, 'format' => 'a4']) }}" class="px-3 py-1.5 rounded-lg text-xs font-medium {{ $format === 'a4' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300' }}">A4 Tax Invoice</a>
+            <a href="{{ route($invoiceRoute, ['invoice' => $invoice->id, 'format' => 'thermal']) }}" class="px-3 py-1.5 rounded-lg text-xs font-medium {{ $format === 'thermal' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300' }}">80mm Thermal Receipt</a>
         </div>
         <div class="flex gap-2">
             <button onclick="window.print()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-1.5 rounded-lg text-xs font-semibold">🖨️ Print Invoice</button>
-            <a href="{{ route('pos.index') }}" class="bg-white border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-medium">← Back to POS</a>
+            @if(!$invoice->is_gst && !in_array($invoice->status, ['cancelled', 'estimate']))
+                <form action="{{ route('nongst.invoice.cancel', $invoice->id) }}" method="POST" onsubmit="return confirm('Cancel this bill and restore stock?')">
+                    @csrf
+                    <button class="bg-white border border-rose-300 text-rose-700 px-3 py-1.5 rounded-lg text-xs font-medium">Cancel Bill</button>
+                </form>
+            @endif
+            <a href="{{ $backUrl ?? route('pos.index') }}" class="bg-white border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-medium">← Back</a>
         </div>
     </div>
 
@@ -19,8 +26,16 @@
         <div class="text-center border-b border-slate-200 pb-4 mb-4">
             <div class="text-xl font-bold text-slate-900">{{ strtoupper($businessName) }}</div>
             <div class="text-xs text-slate-500">{{ $invoice->branch->name }} · {{ $invoice->branch->address }}, {{ $invoice->branch->city }}</div>
-            <div class="text-xs text-slate-500">GSTIN: {{ $invoice->branch->gstin }} · Ph: {{ $invoice->branch->phone }}</div>
-            <div class="mt-2 inline-block px-3 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-xs uppercase">{{ $invoice->invoice_type }} Invoice</div>
+            @if($invoice->is_gst)
+                <div class="text-xs text-slate-500">GSTIN: {{ $invoice->branch->gstin }} · Ph: {{ $invoice->branch->phone }}</div>
+                <div class="mt-2 inline-block px-3 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-xs uppercase">{{ $invoice->invoice_type }} Invoice</div>
+            @else
+                <div class="text-xs text-slate-500">Ph: {{ $invoice->branch->phone }}</div>
+                <div class="mt-2 inline-block px-3 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-xs uppercase">Estimate</div>
+            @endif
+            @if($invoice->status === 'cancelled')
+                <div class="mt-2 text-rose-600 font-bold text-xs uppercase">Cancelled</div>
+            @endif
         </div>
 
         <div class="grid grid-cols-2 gap-4 mb-4 text-xs">
@@ -81,11 +96,29 @@
             <div class="flex justify-between text-base font-bold border-t border-slate-300 pt-1.5">
                 <span>Grand Total:</span><span>₹{{ number_format($invoice->grand_total, 2) }}</span>
             </div>
-            <div class="flex justify-between text-slate-600"><span>Paid:</span><span>₹{{ number_format($invoice->paid_amount, 2) }}</span></div>
+            <div class="flex justify-between text-slate-600"><span>Paid against this bill:</span><span>₹{{ number_format($invoice->paid_amount, 2) }}</span></div>
             @if($invoice->balance_due > 0)
                 <div class="flex justify-between text-rose-600 font-semibold"><span>Balance Due:</span><span>₹{{ number_format($invoice->balance_due, 2) }}</span></div>
             @endif
+            @if($invoice->customer && !in_array($invoice->status, ['cancelled', 'estimate']))
+                @php($allocator = app(\App\Services\ReceivableAllocator::class))
+                @php($accountDue = $allocator->dueFor($invoice->customer, $invoice->is_gst))
+                @php($accountAdvance = $allocator->advanceFor($invoice->customer, $invoice->is_gst))
+                <div class="flex justify-between text-slate-700 border-t border-dashed border-slate-300 pt-1.5 mt-1.5"><span>Total account balance:</span><span class="font-semibold">₹{{ number_format($accountDue, 2) }}</span></div>
+                @if($accountAdvance > 0)
+                    <div class="flex justify-between text-emerald-700"><span>Advance with us:</span><span>₹{{ number_format($accountAdvance, 2) }}</span></div>
+                @endif
+            @endif
         </div>
+
+        @if($invoice->payments->isNotEmpty())
+            <div class="mt-4 text-[11px] text-slate-500">
+                <div class="font-semibold text-slate-600 mb-1">Payments adjusted to this bill</div>
+                @foreach($invoice->payments as $p)
+                    <div class="flex justify-between"><span>{{ $p->paid_at->format('d M Y') }} · {{ strtoupper($p->method) }} {{ $p->reference_no ? '· ' . $p->reference_no : '' }}</span><span>₹{{ number_format($p->amount, 2) }}</span></div>
+                @endforeach
+            </div>
+        @endif
 
         <div class="mt-6 pt-3 border-t border-slate-200 text-center text-[11px] text-slate-500">
             Thank you for shopping with {{ $businessName ?? 'JewelERP' }}. BIS 100% Hallmarked Jewellery.

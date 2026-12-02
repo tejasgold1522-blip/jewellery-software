@@ -2,11 +2,13 @@
 
 use App\Http\Controllers\AdminBranchController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BullionController;
 use App\Http\Controllers\CustomerCrmController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\GoldSchemeController;
 use App\Http\Controllers\MetalRateController;
+use App\Http\Controllers\NonGstController;
 use App\Http\Controllers\OldGoldController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductInventoryController;
@@ -14,6 +16,7 @@ use App\Http\Controllers\PurchaseSupplierController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\WorkshopController;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\NonGstSessionTimeout;
 use Illuminate\Support\Facades\Route;
 
 // Auth
@@ -64,6 +67,8 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/customers/{customer}', [CustomerCrmController::class, 'show'])->name('crm.show');
     Route::delete('/customers/{customer}', [CustomerCrmController::class, 'destroyCustomer'])->name('crm.customers.destroy');
     Route::post('/customers/{customer}/loyalty', [CustomerCrmController::class, 'adjustLoyalty'])->name('crm.loyalty');
+    Route::post('/customers/{customer}/receipts', [CustomerCrmController::class, 'storeReceipt'])->name('crm.receipts.store');
+    Route::delete('/receipts/{receipt}', [CustomerCrmController::class, 'destroyReceipt'])->name('crm.receipts.destroy');
     Route::post('/campaigns', [CustomerCrmController::class, 'storeCampaign'])->name('crm.campaigns.store');
     Route::post('/campaigns/direct-greeting', [CustomerCrmController::class, 'sendDirectGreeting'])->name('crm.campaigns.direct');
     Route::delete('/campaigns/{campaign}', [CustomerCrmController::class, 'destroyCampaign'])->name('crm.campaigns.destroy');
@@ -73,6 +78,13 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/old-gold', [OldGoldController::class, 'store'])->name('old_gold.store');
     Route::delete('/old-gold/{oldGoldPurchase}', [OldGoldController::class, 'destroy'])->name('old_gold.destroy');
     Route::post('/old-gold/{oldGoldPurchase}/refinery', [OldGoldController::class, 'transferRefinery'])->name('old_gold.refinery');
+
+    // Bullion desk: gold/silver sales, rate booking, cash & metal balances
+    Route::get('/bullion', [BullionController::class, 'index'])->name('bullion.index');
+    Route::post('/bullion', [BullionController::class, 'store'])->name('bullion.store');
+    Route::post('/bullion/opening', [BullionController::class, 'storeOpening'])->name('bullion.opening');
+    Route::get('/bullion/party/{customer}', [BullionController::class, 'party'])->name('bullion.party');
+    Route::delete('/bullion/{entry}', [BullionController::class, 'destroy'])->name('bullion.destroy');
 
     // Module 9: Purchases & Suppliers
     Route::get('/purchases', [PurchaseSupplierController::class, 'index'])->name('purchases.index');
@@ -122,4 +134,24 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     // Showroom & Business Settings
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
+});
+
+// Standalone non-GST panel: own login (separate password), independent of staff accounts
+Route::prefix('nongst')->name('nongst.')->group(function () {
+    Route::get('/login', [NonGstController::class, 'showLogin'])->name('login');
+    Route::post('/login', [NonGstController::class, 'login'])->middleware('throttle:10,1')->name('login.post');
+
+    Route::middleware(['auth:nongst', NonGstSessionTimeout::class])->group(function () {
+        Route::post('/logout', [NonGstController::class, 'logout'])->name('logout');
+        Route::get('/', [NonGstController::class, 'dashboard'])->name('dashboard');
+        Route::get('/billing', [NonGstController::class, 'pos'])->name('pos');
+        Route::post('/billing', [NonGstController::class, 'storePos'])->name('pos.store');
+        Route::get('/bills/{invoice}', [NonGstController::class, 'showInvoice'])->whereNumber('invoice')->name('invoice');
+        Route::post('/bills/{invoice}/cancel', [NonGstController::class, 'cancelInvoice'])->whereNumber('invoice')->name('invoice.cancel');
+        Route::get('/customers/{customer}', [NonGstController::class, 'customer'])->name('customer');
+        Route::post('/customers/{customer}/receipts', [NonGstController::class, 'storeReceipt'])->name('receipts.store');
+        Route::delete('/receipts/{receipt}', [NonGstController::class, 'destroyReceipt'])->name('receipts.destroy');
+        Route::get('/password', [NonGstController::class, 'showPassword'])->name('password');
+        Route::post('/password', [NonGstController::class, 'updatePassword'])->name('password.update');
+    });
 });
