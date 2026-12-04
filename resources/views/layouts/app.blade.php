@@ -34,6 +34,9 @@
 
             <div>
                 <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Billing & Exchange</div>
+                <a href="{{ route('quick.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg {{ request()->routeIs('quick.*') ? 'bg-amber-500/15 text-amber-300 font-medium' : 'hover:bg-slate-800/70' }}">
+                    <span>⚡</span> Fast Billing
+                </a>
                 <a href="{{ route('pos.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg {{ request()->routeIs('pos.index') ? 'bg-amber-500/15 text-amber-300 font-medium' : 'hover:bg-slate-800/70' }}">
                     <span>🧾</span> Jewellery POS
                 </a>
@@ -123,7 +126,7 @@
                     <span class="text-amber-300">|</span>
                     <span>Silver: ₹{{ number_format(\App\Models\MetalRate::latestRate('Silver', '999'), 0) }}/g</span>
                 </div>
-                <a href="{{ route('pos.index') }}" class="bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-1.5 rounded-lg font-medium transition">+ New Bill</a>
+                <a href="{{ route('quick.index') }}" class="bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-1.5 rounded-lg font-medium transition">⚡ Fast Bill</a>
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
                     <button type="submit" class="text-slate-500 hover:text-slate-800 font-medium px-2 py-1">Logout</button>

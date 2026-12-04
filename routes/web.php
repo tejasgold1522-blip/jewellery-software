@@ -13,6 +13,7 @@ use App\Http\Controllers\OldGoldController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductInventoryController;
 use App\Http\Controllers\PurchaseSupplierController;
+use App\Http\Controllers\QuickBillingController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\WorkshopController;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -54,6 +55,9 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/pos', [PosController::class, 'index'])->name('pos.index');
     Route::post('/pos/calculate', [PosController::class, 'calculatePreview'])->name('pos.calculate');
     Route::post('/pos/checkout', [PosController::class, 'store'])->name('pos.store');
+    Route::get('/quick-billing', [QuickBillingController::class, 'index'])->name('quick.index');
+    Route::post('/quick-billing', [QuickBillingController::class, 'store'])->name('quick.store');
+    Route::get('/quick-billing/print/{invoice}', [QuickBillingController::class, 'print'])->whereNumber('invoice')->name('quick.print');
     Route::get('/invoices', [PosController::class, 'invoices'])->name('pos.invoices');
     Route::get('/invoices/{invoice}', [PosController::class, 'showInvoice'])->name('pos.invoice');
     Route::delete('/invoices/{invoice}', [PosController::class, 'destroyInvoice'])->name('pos.invoices.destroy');
@@ -147,6 +151,7 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::get('/billing', [NonGstController::class, 'pos'])->name('pos');
         Route::post('/billing', [NonGstController::class, 'storePos'])->name('pos.store');
         Route::get('/bills/{invoice}', [NonGstController::class, 'showInvoice'])->whereNumber('invoice')->name('invoice');
+        Route::get('/bills/{invoice}/print', [QuickBillingController::class, 'print'])->whereNumber('invoice')->name('invoice.print');
         Route::post('/bills/{invoice}/cancel', [NonGstController::class, 'cancelInvoice'])->whereNumber('invoice')->name('invoice.cancel');
         Route::get('/customers/{customer}', [NonGstController::class, 'customer'])->name('customer');
         Route::post('/customers/{customer}/receipts', [NonGstController::class, 'storeReceipt'])->name('receipts.store');

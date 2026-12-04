@@ -11,6 +11,7 @@
             <a href="{{ route($invoiceRoute, ['invoice' => $invoice->id, 'format' => 'thermal']) }}" class="px-3 py-1.5 rounded-lg text-xs font-medium {{ $format === 'thermal' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-300' }}">80mm Thermal Receipt</a>
         </div>
         <div class="flex gap-2">
+            <a href="{{ $invoice->is_gst ? route('quick.print', $invoice->id) : route('nongst.invoice.print', $invoice->id) }}" class="bg-slate-900 hover:bg-black text-white px-4 py-1.5 rounded-lg text-xs font-semibold">{{ $invoice->is_gst ? '🖨️ A5 Tax Invoice' : '🖨️ Thermal Estimate' }}</a>
             <button onclick="window.print()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-1.5 rounded-lg text-xs font-semibold">🖨️ Print Invoice</button>
             @if(!$invoice->is_gst && !in_array($invoice->status, ['cancelled', 'estimate']))
                 <form action="{{ route('nongst.invoice.cancel', $invoice->id) }}" method="POST" onsubmit="return confirm('Cancel this bill and restore stock?')">
