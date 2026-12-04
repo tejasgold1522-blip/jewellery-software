@@ -91,13 +91,10 @@
                                            :placeholder="row.metal_type + ' item'" class="w-full min-w-[140px] border border-slate-300 rounded-lg px-2 py-1.5">
                                 </td>
                                 <td class="py-1.5 px-1">
-                                    <select :name="`items[${i}][purity]`" x-model="row.purity" @change="row.rate = rateFor(row.metal_type, row.purity)"
-                                            :data-cell="`${i}-purity`" @keydown.enter.prevent="next(i, 'purity')"
-                                            class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
-                                        <template x-for="p in purities[row.metal_type]" :key="p">
-                                            <option :value="p" x-text="p" :selected="p === row.purity"></option>
-                                        </template>
-                                    </select>
+                                    <input type="text" maxlength="10" :name="`items[${i}][purity]`" x-model="row.purity" :list="`purity-${row.metal_type}`"
+                                           @change="row.purity = row.purity.trim().toUpperCase(); if (rateFor(row.metal_type, row.purity)) row.rate = rateFor(row.metal_type, row.purity)"
+                                           :data-cell="`${i}-purity`" @keydown.enter.prevent="next(i, 'purity')" @focus="$event.target.select()"
+                                           placeholder="e.g. 22K, 916" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                                 </td>
                                 <td class="py-1.5 px-1">
                                     <input type="number" step="0.001" min="0" :name="`items[${i}][weight]`" x-model.number="row.weight"
@@ -123,7 +120,15 @@
                                            class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-right">
                                 </td>
                                 <td class="py-1.5 px-1 text-right font-bold text-slate-900 whitespace-nowrap">
-                                    ₹<span x-text="inr(line(row).total)"></span>
+                                    <template x-if="isGst">
+                                        <input type="number" step="1" min="0" :value="line(row).total" title="Type the final amount (incl. GST); rate and MC adjust automatically"
+                                               :data-cell="`${i}-total`" @focus="$event.target.select()"
+                                               @change="setTotal(row, $event.target.value)" @keydown.enter.prevent="setTotal(row, $event.target.value); next(i, 'total')"
+                                               class="w-32 border-2 border-emerald-400 rounded-lg px-2 py-1.5 text-right font-bold bg-emerald-50">
+                                    </template>
+                                    <template x-if="!isGst">
+                                        <span>₹<span x-text="inr(line(row).total)"></span></span>
+                                    </template>
                                     <div class="text-[10px] font-normal text-slate-400" x-show="line(row).making > 0">MC ₹<span x-text="inr(line(row).making)"></span></div>
                                 </td>
                                 <td class="py-1.5 pl-1 text-right">
@@ -133,6 +138,11 @@
                         </template>
                     </tbody>
                 </table>
+                @foreach($purities as $metalName => $list)
+                    <datalist id="purity-{{ $metalName }}">
+                        @foreach($list as $p)<option value="{{ $p }}"></option>@endforeach
+                    </datalist>
+                @endforeach
                 <datalist id="quick-items">
                     @foreach(['Ring', 'Chain', 'Necklace', 'Bangle', 'Bracelet', 'Earrings', 'Pendant', 'Mangalsutra', 'Anklet', 'Coin', 'Bar', 'Nose Pin', 'Kada', 'Payal', 'Toe Ring'] as $item)
                         <option value="{{ $item }}">
@@ -275,14 +285,42 @@ function quickBill() {
             this.$nextTick(() => setTimeout(() => this.focusCell(i, field), 0));
         },
 
-        order: ['name', 'purity', 'weight', 'rate', 'mctype', 'mc'],
         next(i, field) {
-            const idx = this.order.indexOf(field);
-            if (idx < this.order.length - 1) return this.focusCell(i, this.order[idx + 1]);
+            // On a tax invoice the amount box is the last stop of each line
+            const order = ['name', 'purity', 'weight', 'rate', 'mctype', 'mc', ...(this.isGst ? ['total'] : [])];
+            const idx = order.indexOf(field);
+            if (idx < order.length - 1) return this.focusCell(i, order[idx + 1]);
             if (i === this.rows.length - 1) {
                 if (+this.rows[i].weight > 0) this.addRow(true);
             } else {
                 this.focusCell(i + 1, 'weight');
+            }
+        },
+
+        /**
+         * Tax invoice: the customer agrees a final amount (incl. 3% GST). Work back to the taxable
+         * value, then scale rate and MC together so the line lands on that amount.
+         */
+        setTotal(row, value) {
+            const w = +row.weight || 0;
+            const target = +value || 0;
+            if (w <= 0 || target <= 0) return;
+
+            const taxable = target / 1.03;
+            const cur = this.line(row);
+            const curTaxable = cur.metal + cur.making;
+
+            if (curTaxable > 0) {
+                row.rate = this.r2((+row.rate || 0) * taxable / curTaxable);
+            } else {
+                row.rate = this.r2(taxable / w);
+            }
+            // MC takes the remainder so the rounding of the rate doesn't move the total
+            const makingTarget = Math.max(0, taxable - this.r2(w * row.rate));
+            row.mc_value = row.mc_type === 'fixed' ? this.r2(makingTarget) : this.r2(makingTarget / w);
+            if (row.mc_type === 'per_gram' && Math.abs(this.line(row).total - target) >= 0.5) {
+                row.mc_type = 'fixed';
+                row.mc_value = this.r2(makingTarget);
             }
         },
 
