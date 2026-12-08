@@ -57,7 +57,17 @@ class QuickBillingController extends Controller
             fn ($r) => is_array($r) && ((float) ($r['weight'] ?? 0) > 0 || (float) ($r['amount'] ?? 0) > 0)
         ))]);
 
+        // Split payment (several modes) is offered on tax invoices only; zero rows are dropped.
+        $request->merge(['payments' => !$request->boolean('is_gst') ? [] : array_values(array_filter(
+            (array) $request->input('payments', []),
+            fn ($p) => is_array($p) && (float) ($p['amount'] ?? 0) > 0
+        ))]);
+
         $data = $request->validate([
+            'payments' => 'array',
+            'payments.*.method' => 'required|in:cash,upi,card,bank_transfer,cheque',
+            'payments.*.amount' => 'required|numeric|gt:0',
+            'payments.*.reference' => 'nullable|string|max:60',
             'exchange' => 'array',
             'exchange.*.metal_type' => ['required', Rule::in(array_keys(self::PURITIES))],
             'exchange.*.purity' => 'nullable|string|max:10',
@@ -76,6 +86,8 @@ class QuickBillingController extends Controller
             'items.*.metal_type' => ['required', Rule::in(array_keys(self::PURITIES))],
             'items.*.purity' => 'required|string|max:10',
             'items.*.weight' => 'required|numeric|gt:0',
+            'items.*.stone_weight' => 'nullable|numeric|min:0',
+            'items.*.wastage_pct' => 'nullable|numeric|min:0|max:100',
             'items.*.rate' => 'required|numeric|gt:0',
             'items.*.mc_type' => 'required|in:per_gram,fixed',
             'items.*.mc_value' => 'nullable|numeric|min:0',
@@ -84,6 +96,12 @@ class QuickBillingController extends Controller
             'items.*.rate.gt' => 'Enter the rate per gram on every line.',
             'exchange.*.weight.gt' => 'Enter the weight of the old metal.',
         ]);
+
+        foreach ($data['items'] as $i => $row) {
+            if ((float) ($row['stone_weight'] ?? 0) >= (float) $row['weight']) {
+                return back()->withInput()->withErrors(["items.{$i}.stone_weight" => 'Stone weight must be less than the gross weight.']);
+            }
+        }
 
         // Value of each old-metal line: the amount typed, else weight × price per gram.
         $exchange = array_map(function ($r) {
@@ -105,8 +123,8 @@ class QuickBillingController extends Controller
 
         $exchangeTotal = round(array_sum(array_column($exchange, 'amount')), 2);
         if ($exchangeTotal > 0) {
-            $billTotal = array_sum(array_map(fn ($r) => (float) $r['weight'] * (float) $r['rate']
-                + ($r['mc_type'] === 'fixed' ? (float) ($r['mc_value'] ?? 0) : (float) $r['weight'] * (float) ($r['mc_value'] ?? 0)), $data['items']))
+            $calculator = app(JewelleryPriceCalculator::class);
+            $billTotal = array_sum(array_map(fn ($r) => $calculator->calculateItem(self::itemInput($r, false))['taxable_value'], $data['items']))
                 - (float) ($data['discount_amount'] ?? 0);
             if ($exchangeTotal > round($billTotal) + 0.5) {
                 return back()->withInput()->withErrors(['exchange' => 'Old metal value is more than the bill. Reduce it or add items.']);
@@ -116,19 +134,7 @@ class QuickBillingController extends Controller
         $isGst = $request->boolean('is_gst');
         $customer = $this->resolveCustomer($data['customer_phone'] ?? null, $data['customer_name'] ?? null);
 
-        $items = array_map(fn ($row) => [
-            'product_name' => trim($row['product_name'] ?? '') ?: ($row['metal_type'] . ' Ornament'),
-            'metal_type' => $row['metal_type'],
-            'purity' => $row['purity'],
-            'gross_weight' => $row['weight'],
-            'stone_weight' => 0,
-            'net_weight' => $row['weight'],
-            'metal_rate' => $row['rate'],
-            'making_charge_type' => $row['mc_type'],
-            'making_charge_rate' => $row['mc_value'] ?? 0,
-            'wastage_pct' => 0,
-            'gst_rate' => $isGst ? 3 : 0,
-        ], array_values($data['items']));
+        $items = array_map(fn ($row) => self::itemInput($row, $isGst), array_values($data['items']));
 
         $request->merge([
             'branch_id' => Auth::user()->branch_id ?? Branch::first()?->id,
@@ -139,6 +145,12 @@ class QuickBillingController extends Controller
             'items' => $items,
             'old_gold_deduction' => $exchangeTotal,
         ]);
+        if (!empty($data['payments'])) {
+            $request->merge([
+                'paid_amount' => round(array_sum(array_column($data['payments'], 'amount')), 2),
+                'payment_method' => count($data['payments']) > 1 ? 'split' : $data['payments'][0]['method'],
+            ]);
+        }
 
         $invoice = DB::transaction(function () use ($service, $request, $isGst, $exchange) {
             $invoice = $service->createFromRequest($request, $isGst, Auth::id());
@@ -158,9 +170,30 @@ class QuickBillingController extends Controller
         return redirect()->route('quick.print', ['invoice' => $invoice->id, 'autoprint' => 1]);
     }
 
+    /** One fast-billing line as calculator input: net = gross − stone, wastage % of net. */
+    private static function itemInput(array $row, bool $isGst): array
+    {
+        $gross = (float) $row['weight'];
+        $stone = max(0, (float) ($row['stone_weight'] ?? 0));
+
+        return [
+            'product_name' => trim($row['product_name'] ?? '') ?: ($row['metal_type'] . ' Ornament'),
+            'metal_type' => $row['metal_type'],
+            'purity' => $row['purity'],
+            'gross_weight' => $gross,
+            'stone_weight' => $stone,
+            'net_weight' => round($gross - $stone, 3),
+            'metal_rate' => $row['rate'],
+            'making_charge_type' => $row['mc_type'],
+            'making_charge_rate' => $row['mc_value'] ?? 0,
+            'wastage_pct' => (float) ($row['wastage_pct'] ?? 0),
+            'gst_rate' => $isGst ? 3 : 0,
+        ];
+    }
+
     public function print(int $invoice, Request $request)
     {
-        $invoice = Invoice::allBooks()->with(['branch', 'customer', 'items', 'exchangeLines'])->findOrFail($invoice);
+        $invoice = Invoice::allBooks()->with(['branch', 'customer', 'items', 'exchangeLines', 'payments'])->findOrFail($invoice);
 
         abort_unless(
             $invoice->is_gst

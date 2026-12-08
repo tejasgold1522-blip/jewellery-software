@@ -114,6 +114,11 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
 
     // Module 12: Gold Savings Schemes
     Route::get('/schemes', [GoldSchemeController::class, 'index'])->name('schemes.index');
+    Route::get('/schemes/scan', [GoldSchemeController::class, 'scan'])->name('schemes.scan');
+    Route::get('/schemes/{scheme}', [GoldSchemeController::class, 'show'])->whereNumber('scheme')->name('schemes.show');
+    Route::get('/schemes/{scheme}/card', [GoldSchemeController::class, 'card'])->name('schemes.card');
+    Route::post('/schemes/{scheme}/collect', [GoldSchemeController::class, 'collect'])->name('schemes.collect');
+    Route::get('/schemes/receipt/{installment}', [GoldSchemeController::class, 'receipt'])->name('schemes.receipt');
     Route::post('/schemes', [GoldSchemeController::class, 'store'])->name('schemes.store');
     Route::delete('/schemes/{scheme}', [GoldSchemeController::class, 'destroy'])->name('schemes.destroy');
     Route::post('/schemes/installments/{installment}/pay', [GoldSchemeController::class, 'payInstallment'])->name('schemes.pay');

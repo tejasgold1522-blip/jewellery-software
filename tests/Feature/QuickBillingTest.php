@@ -144,4 +144,71 @@ class QuickBillingTest extends TestCase
         $this->assertSame('Rupees One Crore Twenty Lakh Five Thousand One Hundred One Only', QuickBillingController::amountInWords(12005101));
         $this->assertSame('Rupees Ninety Nine and Fifty Paise Only', QuickBillingController::amountInWords(99.5));
     }
+
+    public function test_stone_weight_is_deducted_and_wastage_charged_on_net_weight(): void
+    {
+        $this->post(route('quick.store'), $this->payload(false, ['items' => [
+            // gross 10g − stone 1g = 9g net; 9 × 7,000 = 63,000; wastage 10% = 0.9g × 7,000 = 6,300; MC 9 × 500 = 4,500
+            ['product_name' => 'Ring', 'metal_type' => 'Gold', 'purity' => '22K', 'weight' => 10, 'stone_weight' => 1, 'wastage_pct' => 10, 'rate' => 7000, 'mc_type' => 'per_gram', 'mc_value' => 500],
+        ]]))->assertRedirect();
+
+        $invoice = Invoice::allBooks()->latest('id')->firstOrFail();
+        $item = $invoice->items()->firstOrFail();
+        $this->assertEquals(10, $item->gross_weight);
+        $this->assertEquals(1, $item->stone_weight);
+        $this->assertEquals(9, $item->net_weight);
+        $this->assertEquals(0.9, $item->wastage_weight);
+        $this->assertEquals(6300, $item->wastage_value);
+        $this->assertEquals(73800, $invoice->grand_total);
+
+        $this->get(route('quick.print', $invoice->id))->assertOk()->assertSee('Stone 1.000', false)->assertSee('Wastage 10%', false);
+    }
+
+    public function test_stone_weight_cannot_reach_gross_weight(): void
+    {
+        $this->post(route('quick.store'), $this->payload(false, ['items' => [
+            ['metal_type' => 'Gold', 'purity' => '22K', 'weight' => 2, 'stone_weight' => 2, 'rate' => 7000, 'mc_type' => 'per_gram', 'mc_value' => 0],
+        ]]))->assertSessionHasErrors('items.0.stone_weight');
+    }
+
+    public function test_gst_invoice_takes_split_payment_modes(): void
+    {
+        $this->post(route('quick.store'), $this->payload(true, [
+            'customer_phone' => '', 'customer_name' => '',
+            'payments' => [
+                ['method' => 'cash', 'amount' => 50000],
+                ['method' => 'upi', 'amount' => 30000, 'reference' => 'UTR123'],
+                ['method' => 'card', 'amount' => 0],
+            ],
+        ]))->assertRedirect();
+
+        $invoice = Invoice::latest('id')->firstOrFail();
+        $this->assertEquals(80000, $invoice->paid_amount);
+        $this->assertEquals(7550, $invoice->balance_due);
+        $this->assertEquals(['cash' => 50000, 'upi' => 30000], $invoice->payments()->pluck('amount', 'method')->map(fn ($v) => (float) $v)->all());
+
+        $this->get(route('quick.print', $invoice->id))->assertOk()->assertSee('UPI (UTR123)', false);
+    }
+
+    public function test_split_payment_with_customer_goes_through_receipts(): void
+    {
+        $this->post(route('quick.store'), $this->payload(true, [
+            'payments' => [['method' => 'cash', 'amount' => 47550], ['method' => 'upi', 'amount' => 40000]],
+        ]))->assertRedirect();
+
+        $invoice = Invoice::latest('id')->firstOrFail();
+        $this->assertSame('paid', $invoice->status);
+        $this->assertEquals(2, \App\Models\CustomerReceipt::where('customer_id', $invoice->customer_id)->count());
+    }
+
+    public function test_split_payment_is_ignored_on_estimates(): void
+    {
+        $this->post(route('quick.store'), $this->payload(false, [
+            'paid_amount' => 100, 'customer_phone' => '', 'customer_name' => '',
+            'payments' => [['method' => 'upi', 'amount' => 999]],
+        ]))->assertRedirect();
+
+        $invoice = Invoice::allBooks()->latest('id')->firstOrFail();
+        $this->assertEquals(100, $invoice->paid_amount);
+    }
 }

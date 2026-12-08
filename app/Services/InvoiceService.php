@@ -188,12 +188,20 @@ class InvoiceService
                 }
             }
 
+            // One entry per payment mode (split payment), else the single mode/amount
+            $payments = collect((array) $request->input('payments', []))
+                ->map(fn ($p) => ['method' => $p['method'] ?? 'cash', 'amount' => round((float) ($p['amount'] ?? 0), 2), 'reference' => $p['reference'] ?? null])
+                ->filter(fn ($p) => $p['amount'] > 0)->values();
+            if ($payments->isEmpty() && $paidAmount > 0) {
+                $payments = collect([['method' => $request->payment_method, 'amount' => $paidAmount, 'reference' => $request->payment_reference]]);
+            }
+
             if ($useLedger) {
-                if ($paidAmount > 0) {
-                    $receipt = $this->allocator->createReceipt($customer, $isGst, $paidAmount, [
+                foreach ($payments as $p) {
+                    $receipt = $this->allocator->createReceipt($customer, $isGst, $p['amount'], [
                         'branch_id' => $request->branch_id,
-                        'method' => $request->payment_method,
-                        'reference_no' => $request->payment_reference,
+                        'method' => $p['method'],
+                        'reference_no' => $p['reference'],
                         'notes' => "Paid at billing of {$invoiceNo}",
                         'received_by' => $userId,
                     ]);
@@ -204,15 +212,17 @@ class InvoiceService
                 }
                 // Also picks up any earlier advance the customer left with us
                 $this->allocator->allocate($customer, $isGst);
-            } elseif ($paidAmount > 0) {
-                InvoicePayment::create([
-                    'invoice_id' => $invoice->id,
-                    'method' => $request->payment_method,
-                    'amount' => $paidAmount,
-                    'reference_no' => $request->payment_reference,
-                    'paid_at' => now(),
-                    'received_by' => $userId,
-                ]);
+            } else {
+                foreach ($payments as $p) {
+                    InvoicePayment::create([
+                        'invoice_id' => $invoice->id,
+                        'method' => $p['method'],
+                        'amount' => $p['amount'],
+                        'reference_no' => $p['reference'],
+                        'paid_at' => now(),
+                        'received_by' => $userId,
+                    ]);
+                }
             }
 
             if ($customer && $isGst && $invoiceType !== 'estimate') {

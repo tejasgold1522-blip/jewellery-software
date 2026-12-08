@@ -69,7 +69,9 @@
                             <th class="py-2 pr-2 text-left w-8">#</th>
                             <th class="py-2 px-1 text-left">Item</th>
                             <th class="py-2 px-1 text-left w-24">Purity</th>
-                            <th class="py-2 px-1 text-right w-28">Weight (g)</th>
+                            <th class="py-2 px-1 text-right w-28">Gross wt (g)</th>
+                            <th class="py-2 px-1 text-right w-24" title="Stone weight is deducted from the gross weight">Less stone (g)</th>
+                            <th class="py-2 px-1 text-right w-20" title="Wastage % of net weight, charged at the metal rate">Wastage %</th>
                             <th class="py-2 px-1 text-right w-32">Rate ₹/g</th>
                             <th class="py-2 px-1 text-left w-28">MC type</th>
                             <th class="py-2 px-1 text-right w-28">MC</th>
@@ -100,6 +102,19 @@
                                     <input type="number" step="0.001" min="0" :name="`items[${i}][weight]`" x-model.number="row.weight"
                                            :data-cell="`${i}-weight`" @keydown.enter.prevent="next(i, 'weight')" @focus="$event.target.select()"
                                            class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-right font-semibold">
+                                    <div class="text-[10px] text-slate-500 text-right" x-show="+row.stone > 0">Net <span x-text="line(row).net.toFixed(3)"></span> g</div>
+                                </td>
+                                <td class="py-1.5 px-1">
+                                    <input type="number" step="0.001" min="0" :name="`items[${i}][stone_weight]`" x-model.number="row.stone"
+                                           :data-cell="`${i}-stone`" @keydown.enter.prevent="next(i, 'stone')" @focus="$event.target.select()"
+                                           :class="line(row).stoneTooHigh ? 'border-rose-500 bg-rose-50' : 'border-slate-300'"
+                                           placeholder="0" class="w-full border rounded-lg px-2 py-1.5 text-right">
+                                </td>
+                                <td class="py-1.5 px-1">
+                                    <input type="number" step="0.01" min="0" max="100" :name="`items[${i}][wastage_pct]`" x-model.number="row.wastage"
+                                           :data-cell="`${i}-wastage`" @keydown.enter.prevent="next(i, 'wastage')" @focus="$event.target.select()"
+                                           placeholder="0" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-right">
+                                    <div class="text-[10px] text-slate-500 text-right" x-show="line(row).wastageWt > 0"><span x-text="line(row).wastageWt.toFixed(3)"></span> g</div>
                                 </td>
                                 <td class="py-1.5 px-1">
                                     <input type="number" step="0.01" min="0" :name="`items[${i}][rate]`" x-model.number="row.rate"
@@ -129,6 +144,7 @@
                                     <template x-if="!isGst">
                                         <span>₹<span x-text="inr(line(row).total)"></span></span>
                                     </template>
+                                    <div class="text-[10px] font-normal text-slate-400" x-show="line(row).wastage > 0">Wastage ₹<span x-text="inr(line(row).wastage)"></span></div>
                                     <div class="text-[10px] font-normal text-slate-400" x-show="line(row).making > 0">MC ₹<span x-text="inr(line(row).making)"></span></div>
                                 </td>
                                 <td class="py-1.5 pl-1 text-right">
@@ -152,7 +168,7 @@
 
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <button type="button" @click="addRow(true)" class="px-3 py-1.5 rounded-lg border border-dashed border-slate-300 hover:border-amber-500 hover:text-amber-700 font-semibold">+ Add line <span class="font-normal">(Alt+N)</span></button>
-                <span><kbd class="px-1 border rounded">Enter</kbd> next box · <kbd class="px-1 border rounded">Enter</kbd> on MC adds a line · <kbd class="px-1 border rounded">F9</kbd> / <kbd class="px-1 border rounded">Ctrl+S</kbd> save &amp; print</span>
+                <span>Amount = (gross − stone) × rate + wastage + MC · <kbd class="px-1 border rounded">Enter</kbd> next box · <kbd class="px-1 border rounded">Enter</kbd> on MC adds a line · <kbd class="px-1 border rounded">F9</kbd> / <kbd class="px-1 border rounded">Ctrl+S</kbd> save &amp; print</span>
             </div>
         </div>
 
@@ -203,9 +219,11 @@
              x-text="isGst ? 'Tax Invoice (A5)' : 'Estimate (Thermal)'"></div>
 
         <div class="space-y-1.5 text-xs">
-            <div class="flex justify-between"><span class="text-slate-500">Gold weight</span><span x-text="totals().goldWt.toFixed(3) + ' g'"></span></div>
-            <div class="flex justify-between"><span class="text-slate-500">Silver weight</span><span x-text="totals().silverWt.toFixed(3) + ' g'"></span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Gold net weight</span><span x-text="totals().goldWt.toFixed(3) + ' g'"></span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Silver net weight</span><span x-text="totals().silverWt.toFixed(3) + ' g'"></span></div>
             <div class="flex justify-between"><span class="text-slate-500">Metal value</span><span>₹<span x-text="inr(totals().metal)"></span></span></div>
+            <div class="flex justify-between" x-show="totals().stoneWt > 0"><span class="text-slate-500">Less stone weight</span><span x-text="'- ' + totals().stoneWt.toFixed(3) + ' g'"></span></div>
+            <div class="flex justify-between" x-show="totals().wastage > 0"><span class="text-slate-500">Wastage</span><span>₹<span x-text="inr(totals().wastage)"></span></span></div>
             <div class="flex justify-between"><span class="text-slate-500">Making charges</span><span>₹<span x-text="inr(totals().making)"></span></span></div>
             <div class="flex justify-between items-center">
                 <span class="text-slate-500">Discount ₹</span>
@@ -222,10 +240,39 @@
             <span class="text-2xl font-extrabold text-amber-600">₹<span x-text="inr(totals().total)"></span></span>
         </div>
 
-        <div class="grid grid-cols-2 gap-2">
+        <!-- Tax invoice: split the payment across several modes -->
+        <template x-if="isGst">
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-slate-500 uppercase">Payment modes</span>
+                    <button type="button" @click="addPayment()" class="text-[11px] font-semibold text-emerald-700 hover:underline">+ Add mode</button>
+                </div>
+                <template x-for="(p, j) in payments" :key="p.key">
+                    <div class="flex gap-1 items-center">
+                        <select :name="`payments[${j}][method]`" x-model="p.method" class="w-20 border border-slate-300 rounded-lg px-1 py-1.5 text-xs">
+                            <option value="cash">Cash</option>
+                            <option value="upi">UPI</option>
+                            <option value="card">Card</option>
+                            <option value="bank_transfer">Bank</option>
+                            <option value="cheque">Cheque</option>
+                        </select>
+                        <input type="number" step="0.01" min="0" :name="`payments[${j}][amount]`" :value="payAmount(j)"
+                               @input="p.amount = $event.target.value; p.touched = true" :data-pay="j"
+                               class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-semibold text-right">
+                        <input type="text" maxlength="60" :name="`payments[${j}][reference]`" x-model="p.reference" placeholder="Ref / UTR"
+                               x-show="p.method !== 'cash'" class="w-20 border border-slate-300 rounded-lg px-1.5 py-1.5 text-[11px]">
+                        <button type="button" x-show="payments.length > 1" @click="payments.splice(j, 1)" class="text-rose-500 font-bold px-1">✕</button>
+                    </div>
+                </template>
+                <div class="text-[10px] text-slate-500" x-show="payments.length > 1">First row fills the remaining amount automatically.</div>
+                <input type="hidden" name="payment_method" :value="payments.length > 1 ? 'split' : payments[0].method">
+                <input type="hidden" name="paid_amount" :value="paidValue()">
+            </div>
+        </template>
+        <div class="grid grid-cols-2 gap-2" x-show="!isGst">
             <div>
                 <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Mode</label>
-                <select name="payment_method" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs">
+                <select name="payment_method" :disabled="isGst" class="w-full border border-slate-300 rounded-lg px-2 py-2 text-xs">
                     <option value="cash">Cash</option>
                     <option value="upi">UPI</option>
                     <option value="card">Card</option>
@@ -234,7 +281,7 @@
             </div>
             <div>
                 <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Paid ₹</label>
-                <input type="number" step="0.01" min="0" name="paid_amount" :value="paidValue()" @input="paid = $event.target.value === '' ? 0 : +$event.target.value; paidTouched = true"
+                <input type="number" step="0.01" min="0" name="paid_amount" :disabled="isGst" :value="paidValue()" @input="paid = $event.target.value === '' ? 0 : +$event.target.value; paidTouched = true"
                        class="w-full border border-slate-300 rounded-lg px-2 py-1.5 font-semibold text-right">
             </div>
         </div>
@@ -272,6 +319,7 @@ function quickBill() {
         discount: 0,
         paid: 0,
         paidTouched: false,
+        payments: [{ key: 1, method: 'cash', amount: '', reference: '', touched: false }],
         keySeq: 0,
 
         init() {
@@ -293,6 +341,8 @@ function quickBill() {
                 product_name: '',
                 purity,
                 weight: '',
+                stone: '',
+                wastage: last ? last.wastage : '',
                 rate: last ? last.rate : this.rateFor(metal, purity),
                 mc_type: last ? last.mc_type : 'per_gram',
                 mc_value: last ? last.mc_value : '',
@@ -329,7 +379,7 @@ function quickBill() {
 
         next(i, field) {
             // On a tax invoice the amount box is the last stop of each line
-            const order = ['name', 'purity', 'weight', 'rate', 'mctype', 'mc', ...(this.isGst ? ['total'] : [])];
+            const order = ['name', 'purity', 'weight', 'stone', 'wastage', 'rate', 'mctype', 'mc', ...(this.isGst ? ['total'] : [])];
             const idx = order.indexOf(field);
             if (idx < order.length - 1) return this.focusCell(i, order[idx + 1]);
             if (i === this.rows.length - 1) {
@@ -344,21 +394,22 @@ function quickBill() {
          * value, then scale rate and MC together so the line lands on that amount.
          */
         setTotal(row, value) {
-            const w = +row.weight || 0;
+            const cur = this.line(row);
+            const w = cur.net;
             const target = +value || 0;
             if (w <= 0 || target <= 0) return;
 
             const taxable = target / 1.03;
-            const cur = this.line(row);
-            const curTaxable = cur.metal + cur.making;
+            const curTaxable = cur.metal + cur.wastage + cur.making;
 
             if (curTaxable > 0) {
                 row.rate = this.r2((+row.rate || 0) * taxable / curTaxable);
             } else {
-                row.rate = this.r2(taxable / w);
+                row.rate = this.r2(taxable / (w + cur.wastageWt));
             }
             // MC takes the remainder so the rounding of the rate doesn't move the total
-            const makingTarget = Math.max(0, taxable - this.r2(w * row.rate));
+            const after = this.line(row);
+            const makingTarget = Math.max(0, taxable - after.metal - after.wastage);
             row.mc_value = row.mc_type === 'fixed' ? this.r2(makingTarget) : this.r2(makingTarget / w);
             if (row.mc_type === 'per_gram' && Math.abs(this.line(row).total - target) >= 0.5) {
                 row.mc_type = 'fixed';
@@ -378,22 +429,30 @@ function quickBill() {
         },
 
         r2(v) { return Math.round((+v || 0) * 100) / 100; },
+        r3(v) { return Math.round((+v || 0) * 1000) / 1000; },
 
+        // Same maths as JewelleryPriceCalculator: net = gross − stone; wastage % of net at the metal rate; MC per gram on net
         line(row) {
-            const w = +row.weight || 0;
-            const metal = this.r2(w * (+row.rate || 0));
+            const gross = +row.weight || 0;
+            const stone = Math.max(0, +row.stone || 0);
+            const w = Math.max(0, this.r3(gross - stone));
+            const rate = +row.rate || 0;
+            const metal = this.r2(w * rate);
+            const wastageWt = this.r3(w * Math.max(0, +row.wastage || 0) / 100);
+            const wastage = this.r2(wastageWt * rate);
             const making = row.mc_type === 'fixed' ? this.r2(row.mc_value) : this.r2(w * (+row.mc_value || 0));
-            const taxable = this.r2(metal + making);
+            const taxable = this.r2(metal + wastage + making);
             const gst = this.isGst ? this.r2(taxable * 0.03) : 0;
-            return { metal, making, taxable, gst, total: this.r2(taxable + gst) };
+            return { net: w, stone, stoneTooHigh: gross > 0 && stone >= gross, metal, wastageWt, wastage, making, taxable, gst, total: this.r2(taxable + gst) };
         },
 
         totals() {
-            let metal = 0, making = 0, taxable = 0, gst = 0, goldWt = 0, silverWt = 0;
+            let metal = 0, making = 0, wastage = 0, taxable = 0, gst = 0, goldWt = 0, silverWt = 0, stoneWt = 0;
             this.rows.forEach(r => {
                 const l = this.line(r);
-                metal += l.metal; making += l.making; taxable += l.taxable; gst += l.gst;
-                if (r.metal_type === 'Gold') goldWt += +r.weight || 0; else silverWt += +r.weight || 0;
+                metal += l.metal; wastage += l.wastage; making += l.making; taxable += l.taxable; gst += l.gst;
+                stoneWt += +r.weight > 0 ? l.stone : 0;
+                if (r.metal_type === 'Gold') goldWt += l.net; else silverWt += l.net;
             });
             const disc = Math.max(0, +this.discount || 0);
             const net = Math.max(0, taxable - disc);
@@ -402,7 +461,7 @@ function quickBill() {
             const rounded = Math.round(gross);
             const exchange = this.isGst ? 0 : this.r2(this.exchange.reduce((s, e) => s + this.exAmount(e), 0));
             const total = Math.max(0, this.r2(rounded - exchange));
-            return { metal, making, taxable: net, gst, roundOff: rounded - gross, total, goldWt, silverWt,
+            return { metal, wastage, stoneWt, making, taxable: net, gst, roundOff: rounded - gross, total, goldWt, silverWt,
                      exchange, exchangeTooHigh: exchange > rounded + 0.5 };
         },
 
@@ -416,11 +475,29 @@ function quickBill() {
         },
 
         paidValue() {
+            if (this.isGst) return this.r2(this.payments.reduce((s, p, j) => s + this.payAmount(j), 0));
             return this.paidTouched ? this.paid : this.totals().total;
         },
 
+        // Row 1 takes whatever the other modes leave, until the cashier types in it
+        payAmount(j) {
+            const p = this.payments[j];
+            if (j === 0 && !p.touched) {
+                const others = this.payments.slice(1).reduce((s, q) => s + (+q.amount || 0), 0);
+                return this.r2(Math.max(0, this.totals().total - others));
+            }
+            return +p.amount || 0;
+        },
+
+        addPayment() {
+            const used = this.payments.map(p => p.method);
+            const method = ['upi', 'card', 'bank_transfer', 'cash', 'cheque'].find(m => !used.includes(m)) || 'upi';
+            this.payments.push({ key: Date.now(), method, amount: '', reference: '', touched: false });
+            this.$nextTick(() => setTimeout(() => document.querySelector(`[data-pay="${this.payments.length - 1}"]`)?.focus(), 30));
+        },
+
         canSave() {
-            return this.rows.some(r => +r.weight > 0) && this.rows.every(r => !(+r.weight) || +r.rate > 0)
+            return this.rows.some(r => +r.weight > 0) && this.rows.every(r => !(+r.weight) || (+r.rate > 0 && !this.line(r).stoneTooHigh))
                 && !this.totals().exchangeTooHigh
                 && (this.isGst || this.exchange.every(e => !(+e.weight) || this.exAmount(e) > 0));
         },
@@ -432,12 +509,18 @@ function quickBill() {
             // Drop empty trailing lines before posting
             this.rows = this.rows.filter(r => +r.weight > 0);
             this.exchange = this.exchange.filter(e => +e.weight > 0);
+            if (this.isGst) {
+                this.payments.forEach((p, j) => { p.amount = this.payAmount(j); p.touched = true; });
+                this.payments = this.payments.filter(p => +p.amount > 0);
+                if (!this.payments.length) this.payments = [{ key: Date.now(), method: 'cash', amount: 0, reference: '', touched: true }];
+            }
             this.$nextTick(() => this.$refs.form.submit());
         },
 
         reset() {
             this.rows = []; this.phone = ''; this.name = ''; this.customerNote = '';
             this.discount = 0; this.paid = 0; this.paidTouched = false; this.exchange = [];
+            this.payments = [{ key: Date.now(), method: 'cash', amount: '', reference: '', touched: false }];
             this.addRow(true);
         },
     };

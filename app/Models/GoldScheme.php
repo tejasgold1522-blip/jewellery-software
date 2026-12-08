@@ -25,7 +25,34 @@ class GoldScheme extends Model
 
     public function installments()
     {
-        return $this->hasMany(SchemeInstallment::class);
+        return $this->hasMany(SchemeInstallment::class)->orderBy('installment_no');
+    }
+
+    /** Full amount the member pays over the whole scheme. */
+    public function totalPayable(): float
+    {
+        return round((float) $this->monthly_amount * (int) $this->duration_months, 2);
+    }
+
+    public function remainingAmount(): float
+    {
+        return max(0, round($this->totalPayable() - (float) $this->total_paid, 2));
+    }
+
+    public function paidCount(): int
+    {
+        return $this->installments->where('status', 'paid')->count();
+    }
+
+    public function nextPending(): ?SchemeInstallment
+    {
+        return $this->installments->where('status', 'pending')->sortBy('installment_no')->first();
+    }
+
+    /** What the member gets on maturity when every instalment is paid. */
+    public function maturityValue(): float
+    {
+        return round($this->totalPayable() + (float) $this->bonus_amount, 2);
     }
 }
 

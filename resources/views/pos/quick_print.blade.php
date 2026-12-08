@@ -79,7 +79,10 @@
                 @foreach($invoice->items as $i => $item)
                     <tr class="border-b border-slate-200 align-top">
                         <td class="py-1">{{ $i + 1 }}</td>
-                        <td class="py-1">{{ $item->product_name }}<div class="text-[10px] text-slate-500">{{ $item->metal_type }} {{ $item->purity }}</div></td>
+                        <td class="py-1">{{ $item->product_name }}<div class="text-[10px] text-slate-500">{{ $item->metal_type }} {{ $item->purity }}</div>
+                            @if($item->stone_weight > 0)<div class="text-[10px] text-slate-600">Gross {{ \App\Support\Inr::format($item->gross_weight, 3) }} − Stone {{ \App\Support\Inr::format($item->stone_weight, 3) }} = Net {{ \App\Support\Inr::format($item->net_weight, 3) }} g</div>@endif
+                            @if($item->wastage_value > 0)<div class="text-[10px] text-slate-600">Wastage {{ (float) $item->wastage_pct }}% ({{ \App\Support\Inr::format($item->wastage_weight, 3) }} g) ₹{{ $inr($item->wastage_value) }}</div>@endif
+                        </td>
                         <td class="py-1">7113</td>
                         <td class="py-1 text-right">{{ \App\Support\Inr::format($item->net_weight, 3) }}</td>
                         <td class="py-1 text-right">{{ $inr($item->metal_rate) }}</td>
@@ -110,6 +113,9 @@
                 <div class="flex justify-between"><span>Round off</span><span>{{ $inr($invoice->round_off) }}</span></div>
                 <div class="flex justify-between border-t-2 border-slate-800 pt-1 text-[13px] font-extrabold"><span>Grand Total</span><span>₹{{ $inr($invoice->grand_total) }}</span></div>
                 <div class="flex justify-between text-slate-600"><span>Paid</span><span>{{ $inr($invoice->paid_amount) }}</span></div>
+                @foreach($invoice->payments->groupBy('method') as $method => $rows)
+                    <div class="flex justify-between text-[10px] text-slate-600 pl-2"><span>{{ ['cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card', 'bank_transfer' => 'Bank', 'cheque' => 'Cheque'][$method] ?? ucfirst($method) }}{{ $rows->pluck('reference_no')->filter()->isNotEmpty() ? ' (' . $rows->pluck('reference_no')->filter()->implode(', ') . ')' : '' }}</span><span>{{ $inr($rows->sum('amount')) }}</span></div>
+                @endforeach
                 @if($invoice->balance_due > 0)
                     <div class="flex justify-between font-bold"><span>Balance due</span><span>{{ $inr($invoice->balance_due) }}</span></div>
                 @endif
@@ -139,6 +145,12 @@
             <div class="py-0.5">
                 <div class="flex justify-between font-bold"><span>{{ $i + 1 }}. {{ $item->product_name }}</span><span>{{ $item->purity }}</span></div>
                 <div class="flex justify-between"><span>{{ \App\Support\Inr::format($item->net_weight, 3) }}g x {{ $inr($item->metal_rate) }}</span><span>{{ $inr($item->metal_value) }}</span></div>
+                @if($item->stone_weight > 0)
+                    <div>Gross {{ \App\Support\Inr::format($item->gross_weight, 3) }} - Stone {{ \App\Support\Inr::format($item->stone_weight, 3) }}</div>
+                @endif
+                @if($item->wastage_value > 0)
+                    <div class="flex justify-between"><span>Wastage {{ (float) $item->wastage_pct }}% ({{ \App\Support\Inr::format($item->wastage_weight, 3) }}g)</span><span>{{ $inr($item->wastage_value) }}</span></div>
+                @endif
                 @if($item->making_charge_amount > 0)
                     <div class="flex justify-between"><span>MC{{ $item->making_charge_type === 'per_gram' ? ' @' . $inr($item->making_charge_rate) . '/g' : '' }}</span><span>{{ $inr($item->making_charge_amount) }}</span></div>
                 @endif
