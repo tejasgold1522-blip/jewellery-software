@@ -165,6 +165,15 @@
     </div>
 </div>
 @stack('scripts')
+<script>
+    // Ctrl+Alt+P opens the password-protected Private Books panel (no visible link for staff)
+    document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey && e.altKey && (e.key === 'p' || e.key === 'P')) {
+            e.preventDefault();
+            window.location.href = @json(route('nongst.dashboard'));
+        }
+    });
+</script>
 </body>
 </html>
 
