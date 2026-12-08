@@ -178,6 +178,7 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         // Backup & delete of the non-GST book
         Route::get('/data', [NonGstDataController::class, 'index'])->name('data');
         Route::get('/data/backup/{what}', [NonGstDataController::class, 'download'])->whereIn('what', ['bills', 'bullion'])->name('data.backup');
+        Route::post('/data/restore', [NonGstDataController::class, 'restore'])->name('data.restore');
         Route::get('/data/file/{name}', [NonGstDataController::class, 'file'])->name('data.file');
         Route::post('/data/delete/{what}', [NonGstDataController::class, 'destroy'])->whereIn('what', ['bills', 'bullion'])->name('data.delete');
         Route::post('/password', [NonGstController::class, 'updatePassword'])->name('password.update');

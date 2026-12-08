@@ -47,6 +47,21 @@
     @endforeach
 </div>
 
+<form action="{{ route('nongst.data.restore') }}" method="POST" enctype="multipart/form-data"
+      onsubmit="this.querySelector('button').disabled = true"
+      class="bg-white rounded-xl border-2 border-emerald-300 p-5 mt-5 space-y-3 text-sm">
+    @csrf
+    <div>
+        <h2 class="font-bold text-slate-900">♻️ Restore from backup</h2>
+        <p class="text-xs text-slate-500">Pick a backup file (bills or bullion). Records already in the books are skipped, so restoring the same file twice is safe. Parties that were removed are re-created by mobile number.</p>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+        <input type="file" name="backup" accept=".json,application/json" required class="md:col-span-2 border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
+        <input type="password" name="password" required placeholder="Panel password" autocomplete="current-password" class="border border-slate-300 rounded-lg px-3 py-2">
+    </div>
+    <button class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-lg">Restore</button>
+</form>
+
 <div class="bg-white rounded-xl border border-slate-200 p-5 mt-5">
     <h2 class="font-bold text-slate-900 mb-1">Backups saved before deleting</h2>
     <p class="text-xs text-slate-500 mb-3">Kept on this computer in <code>storage/app/private/backups/nongst</code>. Download one to keep it on a pen drive.</p>

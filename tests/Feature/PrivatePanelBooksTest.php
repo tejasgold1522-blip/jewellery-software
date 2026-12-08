@@ -9,6 +9,7 @@ use App\Models\CustomerReceipt;
 use App\Models\Invoice;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -124,5 +125,63 @@ class PrivatePanelBooksTest extends TestCase
         $this->get(route('nongst.data'))->assertRedirect('/nongst/login');
         $this->get(route('nongst.bullion.index'))->assertRedirect('/nongst/login');
         $this->post(route('nongst.data.delete', 'bills'), ['confirm' => 'DELETE', 'password' => 'Private@2026'])->assertRedirect('/nongst/login');
+    }
+
+    private function upload(string $json): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent('backup.json', $json);
+    }
+
+    public function test_restore_brings_back_deleted_bills_and_bullion_without_doubling(): void
+    {
+        $this->unlockPanel();
+        $this->cashReceipt('nongst.bullion.', 2500, ['book' => 'nongst']);
+        $this->post(route('nongst.pos.store'), [
+            'branch_id' => Branch::firstOrFail()->id, 'customer_id' => $this->party->id, 'invoice_type' => 'sale', 'gst_type' => 'intra',
+            'payment_method' => 'upi', 'paid_amount' => 3000,
+            'items' => [['product_name' => 'Ring', 'metal_type' => 'Gold', 'purity' => '22K', 'gross_weight' => 1, 'net_weight' => 1,
+                'metal_rate' => 7000, 'making_charge_type' => 'fixed', 'making_charge_rate' => 0, 'gst_rate' => 0]],
+        ])->assertRedirect();
+        $bill = Invoice::allBooks()->where('is_gst', false)->with(['items', 'payments'])->firstOrFail();
+        $receipt = CustomerReceipt::where('is_gst', false)->firstOrFail();
+
+        $billsJson = $this->get(route('nongst.data.backup', 'bills'))->streamedContent();
+        $bullionJson = $this->get(route('nongst.data.backup', 'bullion'))->streamedContent();
+        $this->post(route('nongst.data.delete', 'bills'), ['confirm' => 'DELETE', 'password' => 'Private@2026']);
+        $this->post(route('nongst.data.delete', 'bullion'), ['confirm' => 'DELETE', 'password' => 'Private@2026']);
+        $this->party->delete(); // even the party is gone
+
+        // Wrong password / wrong file are refused
+        $this->post(route('nongst.data.restore'), ['backup' => $this->upload($billsJson), 'password' => 'nope'])->assertSessionHasErrors('password');
+        $this->post(route('nongst.data.restore'), ['backup' => $this->upload('{"type":"other"}'), 'password' => 'Private@2026'])->assertSessionHasErrors('backup');
+
+        $this->post(route('nongst.data.restore'), ['backup' => $this->upload($billsJson), 'password' => 'Private@2026'])
+            ->assertRedirect(route('nongst.data'))->assertSessionHas('success');
+        $this->post(route('nongst.data.restore'), ['backup' => $this->upload($bullionJson), 'password' => 'Private@2026'])->assertSessionHas('success');
+
+        $party = Customer::where('phone', '9000077777')->firstOrFail();
+        $restored = Invoice::allBooks()->where('invoice_no', $bill->invoice_no)->with(['items', 'payments'])->firstOrFail();
+        $this->assertFalse($restored->is_gst);
+        $this->assertSame($party->id, $restored->customer_id);
+        $this->assertEquals($bill->grand_total, $restored->grand_total);
+        $this->assertEquals($bill->balance_due, $restored->balance_due);
+        $this->assertSame($bill->billed_at->toDateTimeString(), $restored->billed_at->toDateTimeString());
+        $this->assertCount(1, $restored->items);
+        $this->assertEquals($bill->payments->sum('amount'), $restored->payments->sum('amount'));
+        $newReceipt = CustomerReceipt::where('receipt_no', $receipt->receipt_no)->firstOrFail();
+        $this->assertSame($newReceipt->id, $restored->payments->first()->receipt_id);
+
+        $entry = BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->firstOrFail();
+        $this->assertSame($party->id, $entry->customer_id);
+        $this->assertEquals(2500, $entry->cash_delta);
+        $this->get(route('nongst.bullion.index'))->assertOk()->assertSee($entry->voucher_no);
+        $this->get(route('nongst.invoice', $restored->id))->assertOk();
+
+        // Restoring again changes nothing
+        $this->post(route('nongst.data.restore'), ['backup' => $this->upload($billsJson), 'password' => 'Private@2026'])->assertSessionHas('success');
+        $this->post(route('nongst.data.restore'), ['backup' => $this->upload($bullionJson), 'password' => 'Private@2026'])->assertSessionHas('success');
+        $this->assertSame(1, Invoice::allBooks()->where('is_gst', false)->count());
+        $this->assertSame(1, CustomerReceipt::where('is_gst', false)->count());
+        $this->assertSame(1, BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->count());
     }
 }

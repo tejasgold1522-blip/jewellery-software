@@ -11,7 +11,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Carbon;
 
 /**
  * Private panel: download a backup of the non-GST book (bills or bullion) and wipe it.
@@ -106,6 +108,167 @@ class NonGstDataController extends Controller
         AuditService::log('NonGst', 'wipe_' . $what, "Deleted non-GST {$what} ({$counts}); backup {$name}");
 
         return redirect()->route('nongst.data')->with('success', "Deleted {$counts}. Backup saved as {$name} (listed below).");
+    }
+
+    /**
+     * Load a backup file back in. Records get new ids (links between bills, items, payments and
+     * receipts are re-pointed); anything whose number is already in the books is skipped, so
+     * restoring the same file twice never doubles it. Missing parties are re-created by mobile.
+     */
+    public function restore(Request $request)
+    {
+        $request->validate([
+            'backup' => 'required|file|max:51200',
+            'password' => 'required|string',
+        ]);
+
+        if (!Hash::check($request->password, Auth::guard('nongst')->user()->password)) {
+            return back()->withErrors(['password' => 'Wrong panel password. Nothing was restored.']);
+        }
+
+        $data = json_decode((string) file_get_contents($request->file('backup')->getRealPath()), true);
+        $type = is_array($data) ? ($data['type'] ?? null) : null;
+        if (!in_array($type, ['nongst-bills', 'nongst-bullion'], true)) {
+            return back()->withErrors(['backup' => 'This is not a JewelERP non-GST backup file.']);
+        }
+
+        try {
+            $message = DB::transaction(function () use ($data, $type) {
+                $customers = $this->restoreCustomers($data['customers'] ?? []);
+                return $type === 'nongst-bills'
+                    ? $this->restoreBills($data, $customers)
+                    : $this->restoreBullion($data, $customers);
+            });
+        } catch (\Throwable $e) {
+            report($e);
+            return back()->withErrors(['backup' => 'Restore failed and nothing was changed: ' . $e->getMessage()]);
+        }
+
+        AuditService::log('NonGst', 'restore', "Restored {$type}: {$message}");
+        return redirect()->route('nongst.data')->with('success', "Restored {$message}.");
+    }
+
+    /** Old customer id → current id: same id if it is still the same person, else found by mobile, else re-created. */
+    private function restoreCustomers(array $rows): array
+    {
+        $map = [];
+        foreach ($rows as $c) {
+            $existing = Customer::find($c['id']);
+            if ($existing && (!$c['phone'] || $existing->phone === $c['phone'])) {
+                $map[$c['id']] = $existing->id;
+                continue;
+            }
+            $byPhone = $c['phone'] ? Customer::where('phone', $c['phone'])->first() : null;
+            $map[$c['id']] = ($byPhone ?? Customer::create([
+                'customer_code' => 'CUST-' . str_pad((Customer::max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT),
+                'name' => $c['name'] ?: 'Restored customer',
+                'phone' => $c['phone'],
+            ]))->id;
+        }
+        return $map;
+    }
+
+    private function restoreBills(array $data, array $customers): string
+    {
+        $receiptMap = [];
+        $receipts = $skippedReceipts = 0;
+        foreach ($data['receipts'] ?? [] as $r) {
+            $existing = DB::table('customer_receipts')->where('receipt_no', $r['receipt_no'])->value('id');
+            if ($existing) {
+                $receiptMap[$r['id']] = $existing;
+                $skippedReceipts++;
+                continue;
+            }
+            $receiptMap[$r['id']] = $this->insert('customer_receipts', $r, ['customer_id' => $customers[$r['customer_id']] ?? null]);
+            $receipts++;
+        }
+
+        $bills = $skipped = 0;
+        foreach ($data['invoices'] ?? [] as $inv) {
+            if (DB::table('invoices')->where('invoice_no', $inv['invoice_no'])->exists()) {
+                $skipped++;
+                continue;
+            }
+            $id = $this->insert('invoices', $inv, [
+                'customer_id' => $inv['customer_id'] ? ($customers[$inv['customer_id']] ?? null) : null,
+                'is_gst' => false,
+            ]);
+            foreach ($inv['items'] ?? [] as $item) {
+                $this->insert('invoice_items', $item, ['invoice_id' => $id]);
+            }
+            foreach ($inv['exchange_lines'] ?? [] as $line) {
+                $this->insert('estimate_exchange_lines', $line, ['invoice_id' => $id]);
+            }
+            foreach ($inv['payments'] ?? [] as $pay) {
+                $this->insert('invoice_payments', $pay, [
+                    'invoice_id' => $id,
+                    'receipt_id' => $pay['receipt_id'] ? ($receiptMap[$pay['receipt_id']] ?? null) : null,
+                ]);
+            }
+            $bills++;
+        }
+
+        return "{$bills} bills and {$receipts} receipts" . ($skipped + $skippedReceipts ? " (" . ($skipped + $skippedReceipts) . " already present, skipped)" : '');
+    }
+
+    private function restoreBullion(array $data, array $customers): string
+    {
+        $restored = 0;
+        $skippedVouchers = [];
+        $restoredVouchers = []; // a voucher can have several rows; only the first checks the books
+        foreach ($data['bullion_entries'] ?? [] as $e) {
+            $voucher = $e['voucher_no'];
+            if (isset($skippedVouchers[$voucher])
+                || (!isset($restoredVouchers[$voucher]) && DB::table('bullion_entries')->where('voucher_no', $voucher)->exists())) {
+                $skippedVouchers[$voucher] = true;
+                continue;
+            }
+            $restoredVouchers[$voucher] = true;
+            $this->insert('bullion_entries', $e, ['customer_id' => $customers[$e['customer_id']] ?? null, 'is_gst' => false]);
+            $restored++;
+        }
+
+        return "{$restored} bullion entries" . ($skippedVouchers ? ' (' . count($skippedVouchers) . ' vouchers already present, skipped)' : '');
+    }
+
+    /** Insert one backed-up row: only real columns, new id, dates back to DB format, dead links cleared. */
+    private function insert(string $table, array $row, array $override = []): int
+    {
+        static $columns = [];
+        $columns[$table] ??= Schema::getColumnListing($table);
+
+        $values = [];
+        foreach ($columns[$table] as $col) {
+            if ($col === 'id' || !array_key_exists($col, $row)) {
+                continue;
+            }
+            $v = $row[$col];
+            if (is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/', $v)) {
+                $v = Carbon::parse($v)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s');
+            } elseif (is_bool($v)) {
+                $v = (int) $v;
+            } elseif (is_array($v)) {
+                continue;
+            }
+            $values[$col] = $v;
+        }
+        $values = array_merge($values, $override);
+
+        // Links to people/stock that no longer exist are cleared rather than failing the restore
+        foreach (['salesperson_id' => 'users', 'cashier_id' => 'users', 'received_by' => 'users', 'created_by' => 'users',
+                  'inventory_item_id' => 'inventory_items'] as $col => $ref) {
+            if (!empty($values[$col]) && !DB::table($ref)->where('id', $values[$col])->exists()) {
+                $values[$col] = null;
+            }
+        }
+        if (array_key_exists('branch_id', $values) && $values['branch_id'] && !DB::table('branches')->where('id', $values['branch_id'])->exists()) {
+            $values['branch_id'] = DB::table('branches')->value('id');
+        }
+        if (array_key_exists('customer_id', $values) && $values['customer_id'] === null && in_array($table, ['customer_receipts', 'bullion_entries'], true)) {
+            throw new \RuntimeException("a {$table} row has no customer");
+        }
+
+        return DB::table($table)->insertGetId($values);
     }
 
     private function fileName(string $what): string
