@@ -96,6 +96,31 @@ class BullionDeskTest extends TestCase
             ->assertSessionHasErrors('gross_weight');
     }
 
+    public function test_booked_gold_can_be_delivered_without_charging_again(): void
+    {
+        $party = Customer::create(['customer_code' => 'CUST-9003', 'name' => 'Booking Party', 'phone' => '9000044444']);
+        $base = ['customer_id' => $party->id, 'entry_date' => now()->toDateString()];
+
+        // Book 100g at ₹13,000 → 100g pending to give, ₹13,00,000 to collect
+        $this->post(route('bullion.store'), $base + ['type' => 'rate_fix_sale', 'metal' => 'Gold', 'gross_weight' => 100, 'purity_pct' => 100, 'rate' => 13000, 'gst_rate' => 0]);
+        $this->get(route('bullion.index', ['party' => $party->id, 'deliver' => 'Gold']))->assertOk()
+            ->assertSee('Give Gold')->assertSee('Deliver booked / pending metal');
+
+        // Deliver 40g now, 60g later
+        $this->post(route('bullion.store'), $base + ['type' => 'metal_delivery', 'metal' => 'Gold', 'gross_weight' => 40, 'purity_pct' => 100, 'print_slip' => 1])
+            ->assertSessionHasNoErrors();
+        $sum = fn ($col) => round((float) BullionEntry::where('customer_id', $party->id)->sum($col), 3);
+        $this->assertEquals(-60, $sum('metal_delta'));
+        $this->assertEquals(1300000, $sum('cash_delta')); // no new charge
+
+        $delivery = BullionEntry::where('customer_id', $party->id)->where('type', 'metal_delivery')->firstOrFail();
+        $this->get(route('bullion.print', $delivery->id))->assertOk()
+            ->assertSee('Booked metal delivered to you')->assertSee('100.000 g Due to you', false)->assertSee('60.000 g Due to you', false);
+
+        $this->post(route('bullion.store'), $base + ['type' => 'metal_delivery', 'metal' => 'Gold', 'gross_weight' => 60, 'purity_pct' => 100]);
+        $this->assertEquals(0, $sum('metal_delta'));
+    }
+
     public function test_indian_digit_grouping(): void
     {
         $this->assertSame('1,23,45,678.50', \App\Support\Inr::format(12345678.5));

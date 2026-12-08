@@ -286,6 +286,7 @@ class BullionController extends Controller
         [$cashDelta, $metalDelta] = match ($type) {
             'sale_fixed' => [$total, 0],              // metal delivered and priced: party owes money
             'metal_issue' => [0, $fine],              // metal given, price open: party owes metal
+            'metal_delivery' => [0, $fine],           // handing over metal already booked/paid: clears metal we owe
             'rate_fix_sale' => [$total, -$fine],      // price booked: metal debt → money debt (or we now owe delivery)
             'purchase_fixed' => [-$total, 0],         // we received metal and priced it: we owe money
             'metal_receipt' => [0, -$fine],           // party gave metal, price open: we owe metal

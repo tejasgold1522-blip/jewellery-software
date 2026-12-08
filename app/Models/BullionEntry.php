@@ -8,6 +8,7 @@ class BullionEntry extends Model
 {
     public const TYPES = [
         'sale_fixed' => 'Sale — Metal delivered, rate fixed',
+        'metal_delivery' => 'Delivery of booked / pending metal to party',
         'metal_issue' => 'Metal issued on credit / delivery against booking (rate unfixed)',
         'rate_fix_sale' => 'Rate fix / advance booking (sale)',
         'purchase_fixed' => 'Purchase — Metal received, rate fixed',
@@ -18,7 +19,7 @@ class BullionEntry extends Model
         'opening' => 'Opening balance',
     ];
 
-    public const METAL_TYPES = ['sale_fixed', 'metal_issue', 'rate_fix_sale', 'purchase_fixed', 'metal_receipt', 'rate_fix_purchase'];
+    public const METAL_TYPES = ['sale_fixed', 'metal_delivery', 'metal_issue', 'rate_fix_sale', 'purchase_fixed', 'metal_receipt', 'rate_fix_purchase'];
     public const PRICED_TYPES = ['sale_fixed', 'rate_fix_sale', 'purchase_fixed', 'rate_fix_purchase'];
 
     protected $guarded = ['id'];
@@ -55,6 +56,7 @@ class BullionEntry extends Model
     {
         return [
             'sale_fixed' => 'Sale (rate fixed)',
+            'metal_delivery' => 'Booked metal delivered to you',
             'metal_issue' => 'Metal given to you (rate open)',
             'rate_fix_sale' => 'Rate booked (sale)',
             'purchase_fixed' => 'Purchase (rate fixed)',

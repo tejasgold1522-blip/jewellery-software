@@ -47,6 +47,7 @@
                     <label class="block text-slate-500 mb-1">Transaction type</label>
                     <select name="type" x-model="type" class="w-full border border-slate-300 rounded-lg px-2 py-2">
                         <optgroup label="Selling">
+                            <option value="metal_delivery">Deliver booked / pending metal to party (no new charge)</option>
                             <option value="sale_fixed">Sale — deliver metal now, rate fixed now</option>
                             <option value="metal_issue">Give metal on credit (rate fix later) / deliver against booking</option>
                             <option value="rate_fix_sale">Rate booking / advance — fix sale price (deliver later or against credit metal)</option>
@@ -93,8 +94,21 @@
                         <div class="text-sm font-bold" :class="bal(k) > 0.0005 ? 'text-rose-700' : (bal(k) < -0.0005 ? 'text-emerald-700' : 'text-slate-400')" x-text="fmtBal(k)"></div>
                         <div class="text-[10px] font-semibold" :class="bal(k) > 0.0005 ? 'text-rose-600' : 'text-emerald-600'"
                              x-text="bal(k) > 0.0005 ? 'To collect from party' : (bal(k) < -0.0005 ? 'To give to party' : 'Settled')"></div>
+                        <button type="button" x-show="k !== 'cash' && bal(k) < -0.0005" @click="deliverPending(k)"
+                                class="mt-1.5 w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md px-2 py-1 text-[11px]"
+                                x-text="'Give ' + Math.abs(bal(k)).toFixed(3) + ' g now'"></button>
                     </div>
                 </template>
+            </div>
+            <div x-show="party && pendingFor(metal) > 0.0005 && ['sale_fixed', 'metal_issue'].includes(type)" x-cloak
+                 class="rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                ⚠️ This party already has <strong x-text="pendingFor(metal).toFixed(3) + ' g ' + metal"></strong> booked and waiting to be given.
+                To hand that over without charging again, use
+                <button type="button" class="underline font-bold" @click="deliverPending(metal.toLowerCase())">Deliver booked / pending metal</button>.
+            </div>
+            <div x-show="type === 'metal_delivery' && party && fine() - pendingFor(metal) > 0.0005" x-cloak
+                 class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">
+                Giving <strong x-text="(fine() - pendingFor(metal)).toFixed(3) + ' g'"></strong> more fine than is pending — the extra will show as metal due from the party.
             </div>
 
             <div x-show="isMetal()" class="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -278,6 +292,7 @@
                         <th class="px-2 py-2 text-right">Gold Close</th>
                         <th class="px-2 py-2 text-right">Silver Open</th>
                         <th class="px-2 py-2 text-right">Silver Close</th>
+                        <th class="px-2 py-2"></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -292,9 +307,16 @@
                             @include('bullion.partials.metal', ['v' => $b->close_gold, 'bold' => true])
                             @include('bullion.partials.metal', ['v' => $b->open_silver])
                             @include('bullion.partials.metal', ['v' => $b->close_silver, 'bold' => true])
+                            <td class="px-2 py-2 text-right whitespace-nowrap">
+                                @foreach(['Gold' => $b->close_gold, 'Silver' => $b->close_silver] as $m => $v)
+                                    @if($v < -0.0005)
+                                        <a href="{{ route('bullion.index', ['party' => $b->customer_id, 'deliver' => $m]) }}" class="inline-block bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded px-2 py-0.5 ml-1">Give {{ $m }}</a>
+                                    @endif
+                                @endforeach
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="px-2 py-6 text-center text-slate-400">No bullion transactions yet.</td></tr>
+                        <tr><td colspan="10" class="px-2 py-6 text-center text-slate-400">No bullion transactions yet.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -342,7 +364,21 @@ function bullionForm() {
     return {
         rates: @json($rates),
         live: @json($live),
-        party: '{{ old('customer_id', session('new_party_id')) }}',
+        party: '{{ old('customer_id', session('new_party_id') ?? request('party')) }}',
+        init() {
+            const m = '{{ request('deliver') }}';
+            if (m && this.party) this.$nextTick(() => this.deliverPending(m.toLowerCase()));
+        },
+        pendingFor(metal) { const v = this.bal(String(metal).toLowerCase()); return v < 0 ? -v : 0; },
+        deliverPending(k) {
+            const pending = this.pendingFor(k);
+            if (pending <= 0) return;
+            this.type = 'metal_delivery';
+            this.metal = k === 'gold' ? 'Gold' : 'Silver';
+            this.purity = this.metal === 'Gold' ? 99.5 : 99.9;
+            this.gross = +(pending * 100 / this.purity).toFixed(3);
+            this.$nextTick(() => document.querySelector('[name=gross_weight]')?.focus());
+        },
         bal(k) { return +((this.live[this.party] || {})[k] || 0); },
         fmtBal(k) {
             const v = Math.abs(this.bal(k));
@@ -372,6 +408,7 @@ function bullionForm() {
         help() {
             return {
                 sale_fixed: 'Metal handed over and price fixed now. Party owes the amount; enter anything received now.',
+                metal_delivery: 'Hand over metal the party already booked / paid for. No new amount is charged — it only reduces the metal we owe them. Weight is filled for the full pending fine; change it for a part delivery.',
                 metal_issue: 'Metal handed over without fixing the price → party owes us this fine metal. Use "Rate booking" when they fix the price. Also use this to deliver metal against an earlier booking.',
                 rate_fix_sale: 'Party fixes/books the price for this weight. If they already hold our metal on credit, it closes that metal balance. Otherwise we now owe them the metal (delivery pending). Enter the advance received.',
                 purchase_fixed: 'Metal received from party and price fixed now → we owe the amount.',
