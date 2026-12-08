@@ -21,9 +21,9 @@
         @foreach(['Opening (' . \Carbon\Carbon::parse($from)->format('d M Y') . ')' => $openingRow, 'Closing (' . \Carbon\Carbon::parse($to)->format('d M Y') . ')' => $closing] as $label => $bal)
             <div class="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
                 <div class="uppercase font-semibold text-slate-500">{{ $label }}</div>
-                <div>Money: <strong class="{{ $bal['cash'] > 0 ? 'text-rose-600' : 'text-emerald-700' }}">₹{{ number_format(abs($bal['cash']), 2) }} {{ $bal['cash'] > 0 ? '(party owes us)' : ($bal['cash'] < 0 ? '(we owe party)' : '') }}</strong></div>
-                <div>Gold: <strong>{{ number_format(abs($bal['gold']), 3) }}g {{ $bal['gold'] > 0 ? '(to collect)' : ($bal['gold'] < 0 ? '(to give)' : '') }}</strong></div>
-                <div>Silver: <strong>{{ number_format(abs($bal['silver']), 3) }}g {{ $bal['silver'] > 0 ? '(to collect)' : ($bal['silver'] < 0 ? '(to give)' : '') }}</strong></div>
+                <div>Money: <strong class="{{ $bal['cash'] > 0 ? 'text-rose-600' : 'text-emerald-700' }}">₹{{ \App\Support\Inr::format(abs($bal['cash']), 2) }} {{ $bal['cash'] > 0 ? '(party owes us)' : ($bal['cash'] < 0 ? '(we owe party)' : '') }}</strong></div>
+                <div>Gold: <strong>{{ \App\Support\Inr::format(abs($bal['gold']), 3) }}g {{ $bal['gold'] > 0 ? '(to collect)' : ($bal['gold'] < 0 ? '(to give)' : '') }}</strong></div>
+                <div>Silver: <strong>{{ \App\Support\Inr::format(abs($bal['silver']), 3) }}g {{ $bal['silver'] > 0 ? '(to collect)' : ($bal['silver'] < 0 ? '(to give)' : '') }}</strong></div>
             </div>
         @endforeach
         <div class="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
@@ -56,8 +56,8 @@
                         <td class="px-2 py-2 whitespace-nowrap">{{ $e->entry_date->format('d M Y') }}</td>
                         <td class="px-2 py-2">{{ $e->voucher_no }}</td>
                         <td class="px-2 py-2 text-slate-600">{{ $e->typeLabel() }}{{ $e->payment_method ? ' · ' . strtoupper($e->payment_method) : '' }}{{ $e->notes ? ' · ' . $e->notes : '' }}</td>
-                        <td class="px-2 py-2 text-right whitespace-nowrap">{{ $e->fine_weight > 0 ? number_format($e->fine_weight, 3) . 'g ' . $e->metal : '' }}</td>
-                        <td class="px-2 py-2 text-right">{{ $e->rate > 0 ? '₹' . number_format($e->rate, 2) : '' }}</td>
+                        <td class="px-2 py-2 text-right whitespace-nowrap">{{ $e->fine_weight > 0 ? \App\Support\Inr::format($e->fine_weight, 3) . 'g ' . $e->metal : '' }}</td>
+                        <td class="px-2 py-2 text-right">{{ $e->rate > 0 ? '₹' . \App\Support\Inr::format($e->rate, 2) : '' }}</td>
                         @include('bullion.partials.cash', ['v' => $e->cash_delta])
                         @include('bullion.partials.cash', ['v' => $e->run_cash, 'bold' => true])
                         @include('bullion.partials.metal', ['v' => $e->run_gold])

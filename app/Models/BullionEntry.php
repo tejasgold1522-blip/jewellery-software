@@ -38,8 +38,34 @@ class BullionEntry extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** Rows written by an impure → pure exchange voucher (not chosen directly in the form). */
+    public const EXCHANGE_TYPES = [
+        'exchange_in' => 'Exchange — impure metal received',
+        'exchange_out' => 'Exchange — pure metal given',
+        'exchange_charge' => 'Exchange — refining / labour charge',
+    ];
+
     public function typeLabel(): string
     {
-        return self::TYPES[$this->type] ?? $this->type;
+        return self::TYPES[$this->type] ?? self::EXCHANGE_TYPES[$this->type] ?? $this->type;
+    }
+
+    /** Short wording for the thermal slip, written for the party. */
+    public function slipLabel(): string
+    {
+        return [
+            'sale_fixed' => 'Sale (rate fixed)',
+            'metal_issue' => 'Metal given to you (rate open)',
+            'rate_fix_sale' => 'Rate booked (sale)',
+            'purchase_fixed' => 'Purchase (rate fixed)',
+            'metal_receipt' => 'Metal received from you (rate open)',
+            'rate_fix_purchase' => 'Rate fixed (purchase)',
+            'cash_receipt' => 'Payment received',
+            'cash_payment' => 'Payment made',
+            'opening' => 'Opening balance',
+            'exchange_in' => 'Impure metal received from you',
+            'exchange_out' => 'Pure metal given to you',
+            'exchange_charge' => 'Refining / labour charge',
+        ][$this->type] ?? $this->typeLabel();
     }
 }

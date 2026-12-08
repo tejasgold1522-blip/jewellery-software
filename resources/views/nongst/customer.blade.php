@@ -8,12 +8,12 @@
         <div class="bg-white border border-slate-200 rounded-xl p-5 text-xs space-y-1.5">
             <div class="text-sm font-bold text-slate-900">{{ $customer->name }}</div>
             <div class="text-slate-500">{{ $customer->phone }} · {{ $customer->customer_code }}</div>
-            <div class="border-t border-slate-100 pt-2 mt-2 flex justify-between"><span>GST dues</span><strong class="text-rose-600">₹{{ number_format($gstDue, 2) }}</strong></div>
-            <div class="flex justify-between"><span>Non-GST dues</span><strong class="text-rose-600">₹{{ number_format($nongstDue, 2) }}</strong></div>
+            <div class="border-t border-slate-100 pt-2 mt-2 flex justify-between"><span>GST dues</span><strong class="text-rose-600">₹{{ \App\Support\Inr::format($gstDue, 2) }}</strong></div>
+            <div class="flex justify-between"><span>Non-GST dues</span><strong class="text-rose-600">₹{{ \App\Support\Inr::format($nongstDue, 2) }}</strong></div>
             @if($gstAdvance + $nongstAdvance > 0)
-                <div class="flex justify-between"><span>Advance (GST / Non-GST)</span><strong class="text-emerald-700">₹{{ number_format($gstAdvance, 2) }} / ₹{{ number_format($nongstAdvance, 2) }}</strong></div>
+                <div class="flex justify-between"><span>Advance (GST / Non-GST)</span><strong class="text-emerald-700">₹{{ \App\Support\Inr::format($gstAdvance, 2) }} / ₹{{ \App\Support\Inr::format($nongstAdvance, 2) }}</strong></div>
             @endif
-            <div class="flex justify-between border-t border-slate-100 pt-1.5 text-sm"><span class="font-semibold">Total due</span><strong class="text-rose-600">₹{{ number_format($gstDue + $nongstDue, 2) }}</strong></div>
+            <div class="flex justify-between border-t border-slate-100 pt-1.5 text-sm"><span class="font-semibold">Total due</span><strong class="text-rose-600">₹{{ \App\Support\Inr::format($gstDue + $nongstDue, 2) }}</strong></div>
         </div>
 
         <form action="{{ route('nongst.receipts.store', $customer) }}" method="POST" class="bg-white border border-slate-200 rounded-xl p-5 space-y-2 text-xs">
@@ -60,9 +60,9 @@
                         </td>
                         <td class="px-2 py-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold {{ $row['is_gst'] ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-800' }}">{{ $row['is_gst'] ? 'GST' : 'NON-GST' }}</span></td>
                         <td class="px-2 py-2 text-slate-500">{{ $row['type'] }} · {{ $row['details'] }}</td>
-                        <td class="px-2 py-2 text-right">{{ $row['debit'] ? '₹' . number_format($row['debit'], 2) : '' }}</td>
-                        <td class="px-2 py-2 text-right text-emerald-700">{{ $row['credit'] ? '₹' . number_format($row['credit'], 2) : '' }}</td>
-                        <td class="px-2 py-2 text-right font-semibold {{ $row['balance'] > 0 ? 'text-rose-600' : 'text-emerald-700' }}">₹{{ number_format(abs($row['balance']), 2) }} {{ $row['balance'] < 0 ? 'Adv' : '' }}</td>
+                        <td class="px-2 py-2 text-right">{{ $row['debit'] ? '₹' . \App\Support\Inr::format($row['debit'], 2) : '' }}</td>
+                        <td class="px-2 py-2 text-right text-emerald-700">{{ $row['credit'] ? '₹' . \App\Support\Inr::format($row['credit'], 2) : '' }}</td>
+                        <td class="px-2 py-2 text-right font-semibold {{ $row['balance'] > 0 ? 'text-rose-600' : 'text-emerald-700' }}">₹{{ \App\Support\Inr::format(abs($row['balance']), 2) }} {{ $row['balance'] < 0 ? 'Adv' : '' }}</td>
                         <td class="px-2 py-2 text-right">
                             @isset($row['receipt'])
                                 <form action="{{ route('nongst.receipts.destroy', $row['receipt']) }}" method="POST" onsubmit="return confirm('Reverse this payment? Bills it settled will reopen.')">

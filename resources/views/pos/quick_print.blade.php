@@ -11,19 +11,23 @@
             .sheet { width: 132mm; min-height: 190mm; }
         @else
             @page { size: 80mm auto; margin: 2mm; }
-            .sheet { width: 72mm; font-family: 'Courier New', ui-monospace, monospace; }
+            .sheet { width: 72mm; font-family: Arial, Helvetica, sans-serif; font-size: 12px !important; line-height: 1.3 !important; font-weight: 600; color: #000; }
+            /* Thermal heads can't print grey: everything solid black and heavy */
+            .sheet * { color: #000 !important; }
+            .sheet .font-bold, .sheet .font-semibold, .sheet .font-extrabold { font-weight: 800 !important; }
+            .sheet .text-\[10px\] { font-size: 11px !important; }
         @endif
         @media print {
             body { background: #fff !important; }
             .sheet { box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
         }
-        .dash { border-top: 1px dashed #64748b; }
+        .dash { border-top: 1.5px dashed #000; }
     </style>
 </head>
 <body class="bg-slate-200 text-slate-900 antialiased">
 @php
     $gstTotal = $invoice->cgst_amount + $invoice->sgst_amount + $invoice->igst_amount;
-    $inr = fn ($v) => number_format((float) $v, 2);
+    $inr = fn ($v) => \App\Support\Inr::format((float) $v, 2);
 @endphp
 
 <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -77,7 +81,7 @@
                         <td class="py-1">{{ $i + 1 }}</td>
                         <td class="py-1">{{ $item->product_name }}<div class="text-[10px] text-slate-500">{{ $item->metal_type }} {{ $item->purity }}</div></td>
                         <td class="py-1">7113</td>
-                        <td class="py-1 text-right">{{ number_format($item->net_weight, 3) }}</td>
+                        <td class="py-1 text-right">{{ \App\Support\Inr::format($item->net_weight, 3) }}</td>
                         <td class="py-1 text-right">{{ $inr($item->metal_rate) }}</td>
                         <td class="py-1 text-right">{{ $inr($item->making_charge_amount) }}</td>
                         <td class="py-1 text-right font-semibold">{{ $inr($item->taxable_value) }}</td>
@@ -90,7 +94,7 @@
             <div class="flex-1 text-[10px]">
                 <div class="text-slate-500">Amount in words</div>
                 <div class="font-semibold">{{ $amountInWords }}</div>
-                <div class="mt-2 text-slate-500">Total weight: {{ number_format($invoice->items->sum('net_weight'), 3) }} g</div>
+                <div class="mt-2 text-slate-500">Total weight: {{ \App\Support\Inr::format($invoice->items->sum('net_weight'), 3) }} g</div>
             </div>
             <div class="w-52 space-y-0.5">
                 <div class="flex justify-between"><span>Taxable value</span><span>{{ $inr($invoice->subtotal) }}</span></div>
@@ -134,7 +138,7 @@
         @foreach($invoice->items as $i => $item)
             <div class="py-0.5">
                 <div class="flex justify-between font-bold"><span>{{ $i + 1 }}. {{ $item->product_name }}</span><span>{{ $item->purity }}</span></div>
-                <div class="flex justify-between"><span>{{ number_format($item->net_weight, 3) }}g x {{ $inr($item->metal_rate) }}</span><span>{{ $inr($item->metal_value) }}</span></div>
+                <div class="flex justify-between"><span>{{ \App\Support\Inr::format($item->net_weight, 3) }}g x {{ $inr($item->metal_rate) }}</span><span>{{ $inr($item->metal_value) }}</span></div>
                 @if($item->making_charge_amount > 0)
                     <div class="flex justify-between"><span>MC{{ $item->making_charge_type === 'per_gram' ? ' @' . $inr($item->making_charge_rate) . '/g' : '' }}</span><span>{{ $inr($item->making_charge_amount) }}</span></div>
                 @endif
@@ -143,7 +147,7 @@
         @endforeach
 
         <div class="dash my-1"></div>
-        <div class="flex justify-between"><span>Total Wt</span><span>{{ number_format($invoice->items->sum('net_weight'), 3) }} g</span></div>
+        <div class="flex justify-between"><span>Total Wt</span><span>{{ \App\Support\Inr::format($invoice->items->sum('net_weight'), 3) }} g</span></div>
         @if($invoice->discount_amount > 0)
             <div class="flex justify-between"><span>Discount</span><span>- {{ $inr($invoice->discount_amount) }}</span></div>
         @endif
@@ -155,7 +159,7 @@
             <div class="font-bold">Old metal exchange</div>
             @foreach($invoice->exchangeLines as $ex)
                 <div class="flex justify-between">
-                    <span>{{ $ex->metal_type }}{{ $ex->purity ? ' ' . $ex->purity : '' }} {{ number_format($ex->weight, 3) }}g{{ $ex->rate ? ' x ' . $inr($ex->rate) : '' }}</span>
+                    <span>{{ $ex->metal_type }}{{ $ex->purity ? ' ' . $ex->purity : '' }} {{ \App\Support\Inr::format($ex->weight, 3) }}g{{ $ex->rate ? ' x ' . $inr($ex->rate) : '' }}</span>
                     <span>- {{ $inr($ex->amount) }}</span>
                 </div>
             @endforeach

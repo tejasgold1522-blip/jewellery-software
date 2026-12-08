@@ -3,7 +3,7 @@
 @section('header', 'Overview — ' . $from->format('d M Y') . ' to ' . $to->format('d M Y'))
 
 @php
-    $inr = fn ($v) => '₹' . number_format($v, 2);
+    $inr = fn ($v) => '₹' . \App\Support\Inr::format($v, 2);
     $tabs = ['nongst' => 'Non-GST Bills', 'all' => 'All Bills (GST + Non-GST)', 'receipts' => 'Payments Received', 'customers' => 'Customer Balances'];
 @endphp
 

@@ -72,50 +72,50 @@
                                 <div class="text-[10px] text-slate-500">HUID: {{ $item->inventoryItem->huid }}</div>
                             @endif
                         </td>
-                        <td class="py-2 px-2 text-right">{{ number_format($item->net_weight, 3) }}g</td>
-                        <td class="py-2 px-2 text-right">₹{{ number_format($item->metal_rate, 0) }}</td>
-                        <td class="py-2 px-2 text-right">₹{{ number_format($item->making_charge_amount, 2) }}</td>
-                        <td class="py-2 px-2 text-right">₹{{ number_format($item->gst_amount, 2) }}</td>
-                        <td class="py-2 px-2 text-right font-semibold">₹{{ number_format($item->line_total, 2) }}</td>
+                        <td class="py-2 px-2 text-right">{{ \App\Support\Inr::format($item->net_weight, 3) }}g</td>
+                        <td class="py-2 px-2 text-right">₹{{ \App\Support\Inr::format($item->metal_rate, 0) }}</td>
+                        <td class="py-2 px-2 text-right">₹{{ \App\Support\Inr::format($item->making_charge_amount, 2) }}</td>
+                        <td class="py-2 px-2 text-right">₹{{ \App\Support\Inr::format($item->gst_amount, 2) }}</td>
+                        <td class="py-2 px-2 text-right font-semibold">₹{{ \App\Support\Inr::format($item->line_total, 2) }}</td>
                     </tr>
                 @endforeach
             </tbody>
         </table>
 
         <div class="border-t border-slate-300 pt-3 space-y-1 text-xs max-w-xs ml-auto">
-            <div class="flex justify-between"><span>Taxable Subtotal:</span><span>₹{{ number_format($invoice->subtotal, 2) }}</span></div>
+            <div class="flex justify-between"><span>Taxable Subtotal:</span><span>₹{{ \App\Support\Inr::format($invoice->subtotal, 2) }}</span></div>
             @if($invoice->cgst_amount > 0)
-                <div class="flex justify-between"><span>CGST (1.5%):</span><span>₹{{ number_format($invoice->cgst_amount, 2) }}</span></div>
-                <div class="flex justify-between"><span>SGST (1.5%):</span><span>₹{{ number_format($invoice->sgst_amount, 2) }}</span></div>
+                <div class="flex justify-between"><span>CGST (1.5%):</span><span>₹{{ \App\Support\Inr::format($invoice->cgst_amount, 2) }}</span></div>
+                <div class="flex justify-between"><span>SGST (1.5%):</span><span>₹{{ \App\Support\Inr::format($invoice->sgst_amount, 2) }}</span></div>
             @endif
             @if($invoice->igst_amount > 0)
-                <div class="flex justify-between"><span>IGST (3%):</span><span>₹{{ number_format($invoice->igst_amount, 2) }}</span></div>
+                <div class="flex justify-between"><span>IGST (3%):</span><span>₹{{ \App\Support\Inr::format($invoice->igst_amount, 2) }}</span></div>
             @endif
             @if($invoice->old_gold_deduction > 0)
-                <div class="flex justify-between text-emerald-700"><span>Old Gold Exchange:</span><span>- ₹{{ number_format($invoice->old_gold_deduction, 2) }}</span></div>
+                <div class="flex justify-between text-emerald-700"><span>Old Gold Exchange:</span><span>- ₹{{ \App\Support\Inr::format($invoice->old_gold_deduction, 2) }}</span></div>
                 @if(! $invoice->is_gst)
                     @foreach($invoice->exchangeLines as $ex)
                         <div class="flex justify-between text-[11px] text-emerald-700/80 pl-3">
-                            <span>{{ $ex->metal_type }}{{ $ex->purity ? ' ' . $ex->purity : '' }} · {{ number_format($ex->weight, 3) }} g{{ $ex->rate ? ' @ ₹' . number_format($ex->rate, 2) : '' }}</span>
-                            <span>₹{{ number_format($ex->amount, 2) }}</span>
+                            <span>{{ $ex->metal_type }}{{ $ex->purity ? ' ' . $ex->purity : '' }} · {{ \App\Support\Inr::format($ex->weight, 3) }} g{{ $ex->rate ? ' @ ₹' . \App\Support\Inr::format($ex->rate, 2) : '' }}</span>
+                            <span>₹{{ \App\Support\Inr::format($ex->amount, 2) }}</span>
                         </div>
                     @endforeach
                 @endif
             @endif
             <div class="flex justify-between text-base font-bold border-t border-slate-300 pt-1.5">
-                <span>Grand Total:</span><span>₹{{ number_format($invoice->grand_total, 2) }}</span>
+                <span>Grand Total:</span><span>₹{{ \App\Support\Inr::format($invoice->grand_total, 2) }}</span>
             </div>
-            <div class="flex justify-between text-slate-600"><span>Paid against this bill:</span><span>₹{{ number_format($invoice->paid_amount, 2) }}</span></div>
+            <div class="flex justify-between text-slate-600"><span>Paid against this bill:</span><span>₹{{ \App\Support\Inr::format($invoice->paid_amount, 2) }}</span></div>
             @if($invoice->balance_due > 0)
-                <div class="flex justify-between text-rose-600 font-semibold"><span>Balance Due:</span><span>₹{{ number_format($invoice->balance_due, 2) }}</span></div>
+                <div class="flex justify-between text-rose-600 font-semibold"><span>Balance Due:</span><span>₹{{ \App\Support\Inr::format($invoice->balance_due, 2) }}</span></div>
             @endif
             @if($invoice->customer && !in_array($invoice->status, ['cancelled', 'estimate']))
                 @php($allocator = app(\App\Services\ReceivableAllocator::class))
                 @php($accountDue = $allocator->dueFor($invoice->customer, $invoice->is_gst))
                 @php($accountAdvance = $allocator->advanceFor($invoice->customer, $invoice->is_gst))
-                <div class="flex justify-between text-slate-700 border-t border-dashed border-slate-300 pt-1.5 mt-1.5"><span>Total account balance:</span><span class="font-semibold">₹{{ number_format($accountDue, 2) }}</span></div>
+                <div class="flex justify-between text-slate-700 border-t border-dashed border-slate-300 pt-1.5 mt-1.5"><span>Total account balance:</span><span class="font-semibold">₹{{ \App\Support\Inr::format($accountDue, 2) }}</span></div>
                 @if($accountAdvance > 0)
-                    <div class="flex justify-between text-emerald-700"><span>Advance with us:</span><span>₹{{ number_format($accountAdvance, 2) }}</span></div>
+                    <div class="flex justify-between text-emerald-700"><span>Advance with us:</span><span>₹{{ \App\Support\Inr::format($accountAdvance, 2) }}</span></div>
                 @endif
             @endif
         </div>
@@ -124,7 +124,7 @@
             <div class="mt-4 text-[11px] text-slate-500">
                 <div class="font-semibold text-slate-600 mb-1">Payments adjusted to this bill</div>
                 @foreach($invoice->payments as $p)
-                    <div class="flex justify-between"><span>{{ $p->paid_at->format('d M Y') }} · {{ strtoupper($p->method) }} {{ $p->reference_no ? '· ' . $p->reference_no : '' }}</span><span>₹{{ number_format($p->amount, 2) }}</span></div>
+                    <div class="flex justify-between"><span>{{ $p->paid_at->format('d M Y') }} · {{ strtoupper($p->method) }} {{ $p->reference_no ? '· ' . $p->reference_no : '' }}</span><span>₹{{ \App\Support\Inr::format($p->amount, 2) }}</span></div>
                 @endforeach
             </div>
         @endif

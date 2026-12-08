@@ -7,20 +7,34 @@
     @vite(['resources/css/app.css'])
     <style>
         @page { size: 80mm auto; margin: 2mm; }
-        .sheet { width: 72mm; font-family: 'Courier New', ui-monospace, monospace; }
+        /* Thermal heads can't print grey: everything solid black and heavy */
+        .sheet { width: 72mm; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.3; font-weight: 600; color: #000; }
+        .sheet * { color: #000 !important; }
+        .sheet b, .sheet .big { font-weight: 800; }
+        .sheet .big { font-size: 14px; }
+        .dash { border-top: 1.5px dashed #000; margin: 4px 0; }
+        .solid { border-top: 2px solid #000; margin: 4px 0; }
+        .row { display: flex; justify-content: space-between; gap: 6px; }
+        .row > :last-child { text-align: right; }
+        .box { border: 2px solid #000; padding: 3px 4px; margin-top: 3px; }
         @media print {
             body { background: #fff !important; }
             .no-print { display: none !important; }
             .sheet { box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
         }
-        .dash { border-top: 1px dashed #64748b; }
     </style>
 </head>
-<body class="bg-slate-200 text-slate-900 antialiased">
+<body class="bg-slate-200 antialiased">
 @php
-    $inr = fn ($v) => number_format(abs((float) $v), 2);
-    $g = fn ($v) => number_format(abs((float) $v), 3) . 'g';
-    $side = fn ($v, $eps) => $v > $eps ? 'COLLECT' : ($v < -$eps ? 'GIVE' : '');
+    $inr = fn ($v) => '₹' . \App\Support\Inr::format(abs((float) $v), 2);
+    $g = fn ($v) => \App\Support\Inr::format(abs((float) $v), 3) . ' g';
+    $eps = ['cash' => 0.005, 'gold' => 0.0005, 'silver' => 0.0005];
+    $fmt = fn ($k, $v) => $k === 'cash' ? $inr($v) : $g($v);
+    // Written for the party reading the slip: positive = they owe us
+    $state = fn ($k, $v) => abs($v) < $eps[$k] ? 'NIL' : ($fmt($k, $v) . ($v > 0 ? ' Due from you' : ' Due to you'));
+    $labels = ['cash' => 'AMOUNT', 'gold' => 'GOLD (fine)', 'silver' => 'SILVER (fine)'];
+    $show = fn ($k) => collect([$previous[$k] ?? 0, $effect[$k] ?? 0, $balance[$k] ?? 0, $openingRow[$k] ?? 0])->contains(fn ($v) => abs($v) >= $eps[$k]);
+    $pct = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
 @endphp
 
 <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -31,66 +45,84 @@
     </div>
 </div>
 
-<div class="sheet mx-auto my-6 bg-white shadow-lg p-3 text-[11px] leading-tight">
-    <div class="text-center text-sm font-extrabold tracking-[0.2em] py-1">{{ $mode === 'voucher' ? 'BULLION SLIP' : 'BULLION STATEMENT' }}</div>
-    <div class="dash my-1"></div>
+<div class="sheet mx-auto my-6 bg-white shadow-lg p-3">
+    <div class="text-center big" style="letter-spacing: .15em">{{ $mode === 'voucher' ? 'BULLION SLIP' : 'BULLION STATEMENT' }}</div>
+    <div class="dash"></div>
     @if($mode === 'voucher')
-        <div class="flex justify-between"><span>No: {{ $entries->first()->voucher_no }}</span><span>{{ $entries->first()->entry_date->format('d-m-Y') }}</span></div>
+        <div class="row"><span>No: {{ $entries->first()->voucher_no }}</span><span>{{ $entries->first()->entry_date->format('d-m-Y') }}</span></div>
     @else
         <div>{{ \Carbon\Carbon::parse($from)->format('d-m-Y') }} to {{ \Carbon\Carbon::parse($to)->format('d-m-Y') }}</div>
     @endif
-    <div class="font-bold">{{ $customer->name ?? '-' }}</div>
+    <div><b>{{ $customer->name ?? '-' }}</b></div>
     @if($customer?->phone)<div>Mob: {{ $customer->phone }}</div>@endif
-    <div class="dash my-1"></div>
+    <div class="dash"></div>
 
     @if($mode === 'statement')
-        <div class="flex justify-between font-semibold"><span>Opening</span><span>{{ $side($openingRow['cash'], 0.005) ? '₹' . $inr($openingRow['cash']) . ' ' . $side($openingRow['cash'], 0.005) : '₹0.00' }}</span></div>
-        @foreach(['gold' => 'Gold', 'silver' => 'Silver'] as $k => $label)
-            @if(abs($openingRow[$k]) >= 0.0005)
-                <div class="flex justify-between"><span>{{ $label }}</span><span>{{ $g($openingRow[$k]) }} {{ $side($openingRow[$k], 0.0005) }}</span></div>
+        <div><b>OPENING BALANCE</b></div>
+        @foreach($labels as $k => $label)
+            @if($k === 'cash' || $show($k))
+                <div>{{ $label }}</div>
+                <div style="text-align: right">{{ $state($k, $openingRow[$k]) }}</div>
             @endif
         @endforeach
-        <div class="dash my-1"></div>
+        <div class="dash"></div>
     @endif
 
     @forelse($entries as $e)
-        <div class="py-0.5">
-            <div class="flex justify-between font-bold">
-                <span>{{ $mode === 'statement' ? $e->entry_date->format('d-m') . ' ' : '' }}{{ \Illuminate\Support\Str::before($e->typeLabel(), ' — ') }}</span>
-            </div>
+        <div style="padding: 2px 0">
+            <div><b>{{ $mode === 'statement' ? $e->entry_date->format('d-m') . ' ' : '' }}{{ $e->slipLabel() }}</b></div>
             @if($e->fine_weight > 0)
-                <div class="flex justify-between"><span>{{ $e->metal }} {{ number_format($e->gross_weight, 3) }}g @ {{ rtrim(rtrim(number_format($e->purity_pct, 2), '0'), '.') }}%</span><span>Fine {{ $g($e->fine_weight) }}</span></div>
+                <div class="row"><span>{{ $e->metal }} {{ \App\Support\Inr::format($e->gross_weight, 3) }}g @ {{ $pct($e->purity_pct) }}%</span><span>Fine {{ $g($e->fine_weight) }}</span></div>
             @endif
             @if($e->rate > 0)
-                <div class="flex justify-between"><span>Rate ₹{{ $inr($e->rate) }}/g</span><span>{{ $inr($e->metal_amount) }}</span></div>
+                <div class="row"><span>Rate {{ $inr($e->rate) }}/g</span><span>{{ $inr($e->metal_amount) }}</span></div>
                 @if($e->gst_amount > 0)
-                    <div class="flex justify-between"><span>GST {{ rtrim(rtrim(number_format($e->gst_rate, 2), '0'), '.') }}%</span><span>{{ $inr($e->gst_amount) }}</span></div>
+                    <div class="row"><span>GST {{ $pct($e->gst_rate) }}%</span><span>{{ $inr($e->gst_amount) }}</span></div>
                 @endif
             @endif
             @if($e->total_amount > 0)
-                <div class="flex justify-between font-semibold"><span>{{ in_array($e->type, ['cash_receipt', 'cash_payment']) ? ($e->type === 'cash_receipt' ? 'Received' : 'Paid') . ($e->payment_method ? ' (' . $e->payment_method . ')' : '') : 'Amount' }}</span><span>₹{{ $inr($e->total_amount) }}</span></div>
+                <div class="row"><b>{{ in_array($e->type, ['cash_receipt', 'cash_payment']) ? ($e->type === 'cash_receipt' ? 'Received from you' : 'Paid to you') . ($e->payment_method ? ' (' . $e->payment_method . ')' : '') : 'Amount' }}</b><b>{{ $inr($e->total_amount) }}</b></div>
             @endif
-            @if($e->notes)<div class="text-[10px]">{{ $e->notes }}</div>@endif
+            @if($e->notes)<div style="font-size: 11px">{{ $e->notes }}</div>@endif
         </div>
     @empty
-        <div class="text-center py-2">No entries in this period.</div>
+        <div class="text-center" style="padding: 6px 0">No entries in this period.</div>
     @endforelse
 
-    <div class="dash my-1"></div>
-    <div class="text-center font-bold py-0.5">{{ $mode === 'voucher' ? 'BALANCE AFTER THIS SLIP' : 'CLOSING BALANCE' }}</div>
-    <div class="flex justify-between text-sm font-extrabold">
-        <span>Amount</span>
-        <span>{{ abs($balance['cash']) >= 0.005 ? '₹' . $inr($balance['cash']) . ' ' . $side($balance['cash'], 0.005) : 'NIL' }}</span>
-    </div>
-    <div class="flex justify-between font-bold">
-        <span>Gold</span><span>{{ abs($balance['gold']) >= 0.0005 ? $g($balance['gold']) . ' ' . $side($balance['gold'], 0.0005) : 'NIL' }}</span>
-    </div>
-    <div class="flex justify-between font-bold">
-        <span>Silver</span><span>{{ abs($balance['silver']) >= 0.0005 ? $g($balance['silver']) . ' ' . $side($balance['silver'], 0.0005) : 'NIL' }}</span>
-    </div>
-    <div class="text-[9px] mt-1">COLLECT = due from you · GIVE = due to you</div>
-    <div class="dash my-1"></div>
-    <div class="flex justify-between pt-4 text-[10px]"><span>Party sign</span><span>Auth. sign</span></div>
+    <div class="solid"></div>
+    @if($mode === 'voucher')
+        {{-- Old balance → what this slip changed → new balance, so the party can follow it --}}
+        @foreach($labels as $k => $label)
+            @if($k === 'cash' || $show($k))
+                <div class="box">
+                    <div><b>{{ $label }}</b></div>
+                    <div>Previous balance</div>
+                    <div style="text-align: right">{{ $state($k, $previous[$k]) }}</div>
+                    <div class="row">
+                        <span>This slip</span>
+                        <span>
+                            @if(abs($effect[$k]) < $eps[$k]) —
+                            @elseif($effect[$k] > 0) + {{ $fmt($k, $effect[$k]) }} {{ $k === 'cash' ? '(added)' : '(given to you)' }}
+                            @else − {{ $fmt($k, $effect[$k]) }} {{ $k === 'cash' ? '(less)' : '(received from you)' }}
+                            @endif
+                        </span>
+                    </div>
+                    <div class="big" style="border-top: 1px solid #000; margin-top: 2px; padding-top: 2px">NEW BALANCE</div>
+                    <div class="big" style="text-align: right">{{ $state($k, $balance[$k]) }}</div>
+                </div>
+            @endif
+        @endforeach
+    @else
+        <div><b>CLOSING BALANCE</b></div>
+        @foreach($labels as $k => $label)
+            @if($k === 'cash' || $show($k))
+                <div><b>{{ $label }}</b></div>
+                <div class="big" style="text-align: right">{{ $state($k, $balance[$k]) }}</div>
+            @endif
+        @endforeach
+    @endif
+    <div class="dash"></div>
+    <div class="row" style="padding-top: 18px"><span>Party sign</span><span>Auth. sign</span></div>
 </div>
 
 <script>

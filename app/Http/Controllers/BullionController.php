@@ -89,11 +89,25 @@ class BullionController extends Controller
                 COALESCE(SUM(CASE WHEN metal = 'Silver' THEN metal_delta ELSE 0 END),0) as silver")
             ->first();
 
+        $balance = ['cash' => round((float) $after->cash, 2), 'gold' => round((float) $after->gold, 3), 'silver' => round((float) $after->silver, 3)];
+        $effect = [
+            'cash' => round((float) $entries->sum('cash_delta'), 2),
+            'gold' => round((float) $entries->where('metal', 'Gold')->sum('metal_delta'), 3),
+            'silver' => round((float) $entries->where('metal', 'Silver')->sum('metal_delta'), 3),
+        ];
+        $previous = [
+            'cash' => round($balance['cash'] - $effect['cash'], 2),
+            'gold' => round($balance['gold'] - $effect['gold'], 3),
+            'silver' => round($balance['silver'] - $effect['silver'], 3),
+        ];
+
         return view('bullion.print', [
             'mode' => 'voucher',
             'customer' => $entry->customer,
             'entries' => $entries,
-            'balance' => ['cash' => (float) $after->cash, 'gold' => (float) $after->gold, 'silver' => (float) $after->silver],
+            'previous' => $previous,
+            'effect' => $effect,
+            'balance' => $balance,
             'autoprint' => $request->boolean('autoprint'),
         ]);
     }
@@ -147,8 +161,89 @@ class BullionController extends Controller
         return view('bullion.party',compact('customer', 'entries', 'openingRow', 'closing', 'from', 'to'));
     }
 
+    /**
+     * Impure → pure exchange: the party hands over old / impure metal (weight × touch = fine) and
+     * takes pure metal back. Whatever fine is not given back stays as metal due to the party;
+     * extra pure given becomes metal due from them. Refining / labour charge goes to the money balance.
+     */
+    private function storeExchange(Request $request)
+    {
+        $data = $request->validate([
+            'customer_id' => 'required|exists:customers,id',
+            'entry_date' => 'required|date',
+            'metal' => ['required', Rule::in(['Gold', 'Silver'])],
+            'gross_weight' => 'required|numeric|gt:0',
+            'purity_pct' => 'required|numeric|gt:0|max:100',
+            'pure_purity' => 'required|numeric|gt:0|max:100',
+            'pure_weight' => 'nullable|numeric|min:0',
+            'exchange_charge' => 'nullable|numeric|min:0',
+            'settled_now' => 'nullable|numeric|min:0',
+            'payment_method' => 'nullable|string|max:30',
+            'reference_no' => 'nullable|string|max:80',
+            'notes' => 'nullable|string|max:500',
+        ], [
+            'gross_weight.gt' => 'Enter the weight of the impure metal received.',
+            'purity_pct.gt' => 'Enter the touch / purity of the impure metal.',
+        ]);
+
+        $inGross = round((float) $data['gross_weight'], 3);
+        $inPurity = (float) $data['purity_pct'];
+        $inFine = round($inGross * $inPurity / 100, 3);
+        $outPurity = (float) $data['pure_purity'];
+        $outGross = ($data['pure_weight'] ?? '') === '' || $data['pure_weight'] === null
+            ? round($inFine * 100 / $outPurity, 3)
+            : round((float) $data['pure_weight'], 3);
+        $outFine = round($outGross * $outPurity / 100, 3);
+        $charge = round((float) ($data['exchange_charge'] ?? 0), 2);
+        $settled = round((float) ($data['settled_now'] ?? 0), 2);
+
+        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', 'BUL-' . date('Y') . '-');
+        $common = [
+            'voucher_no' => $voucher,
+            'customer_id' => $data['customer_id'],
+            'branch_id' => Auth::user()->branch_id,
+            'entry_date' => $data['entry_date'],
+            'reference_no' => $data['reference_no'] ?? null,
+            'created_by' => Auth::id(),
+        ];
+
+        DB::transaction(function () use ($common, $data, $inGross, $inPurity, $inFine, $outGross, $outPurity, $outFine, $charge, $settled) {
+            BullionEntry::create($common + [
+                'type' => 'exchange_in', 'metal' => $data['metal'], 'gross_weight' => $inGross, 'purity_pct' => $inPurity,
+                'fine_weight' => $inFine, 'metal_delta' => -$inFine, 'notes' => $data['notes'] ?? null,
+            ]);
+            if ($outFine > 0) {
+                BullionEntry::create($common + [
+                    'type' => 'exchange_out', 'metal' => $data['metal'], 'gross_weight' => $outGross, 'purity_pct' => $outPurity,
+                    'fine_weight' => $outFine, 'metal_delta' => $outFine,
+                ]);
+            }
+            if ($charge > 0) {
+                BullionEntry::create($common + ['type' => 'exchange_charge', 'total_amount' => $charge, 'cash_delta' => $charge]);
+            }
+            if ($settled > 0) {
+                BullionEntry::create($common + [
+                    'type' => 'cash_receipt', 'total_amount' => $settled, 'cash_delta' => -$settled,
+                    'payment_method' => $data['payment_method'] ?? 'cash', 'notes' => 'Received against exchange',
+                ]);
+            }
+        });
+
+        AuditService::log('Bullion', 'exchange', "Bullion {$voucher}: {$data['metal']} impure {$inGross}g @ {$inPurity}% exchanged for {$outGross}g @ {$outPurity}%");
+
+        if ($request->boolean('print_slip')) {
+            $first = BullionEntry::where('voucher_no', $voucher)->orderBy('id')->first();
+            return redirect()->route('bullion.print', ['entry' => $first->id, 'autoprint' => 1]);
+        }
+        return back()->with('success', "Exchange voucher {$voucher} saved.");
+    }
+
     public function store(Request $request)
     {
+        if ($request->input('type') === 'exchange') {
+            return $this->storeExchange($request);
+        }
+
         $data = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'entry_date' => 'required|date',

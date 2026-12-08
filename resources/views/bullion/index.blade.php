@@ -3,7 +3,7 @@
 @section('header', 'Bullion Desk — Gold & Silver Trading')
 
 @php
-    $metalFmt = fn ($v) => number_format(abs($v), 3) . 'g';
+    $metalFmt = fn ($v) => \App\Support\Inr::format(abs($v), 3) . 'g';
 @endphp
 
 @section('content')
@@ -12,11 +12,11 @@
     <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="text-[11px] uppercase text-slate-500 font-semibold">Money to collect</div>
-            <div class="text-lg font-bold text-rose-600">₹{{ number_format($totals['receivable'], 2) }}</div>
+            <div class="text-lg font-bold text-rose-600">₹{{ \App\Support\Inr::format($totals['receivable'], 2) }}</div>
         </div>
         <div class="bg-white border border-slate-200 rounded-xl p-4">
             <div class="text-[11px] uppercase text-slate-500 font-semibold">Money to pay</div>
-            <div class="text-lg font-bold text-emerald-700">₹{{ number_format($totals['payable'], 2) }}</div>
+            <div class="text-lg font-bold text-emerald-700">₹{{ \App\Support\Inr::format($totals['payable'], 2) }}</div>
         </div>
         <div class="bg-white border border-amber-200 rounded-xl p-4">
             <div class="text-[11px] uppercase text-amber-700 font-semibold">Gold to collect</div>
@@ -55,6 +55,9 @@
                             <option value="purchase_fixed">Purchase — receive metal now, rate fixed now</option>
                             <option value="metal_receipt">Receive metal (rate fix later) / party returns metal</option>
                             <option value="rate_fix_purchase">Fix purchase price against metal received</option>
+                        </optgroup>
+                        <optgroup label="Exchange">
+                            <option value="exchange">Impure → pure exchange (old / impure metal in, pure metal out)</option>
                         </optgroup>
                         <optgroup label="Money">
                             <option value="cash_receipt">Payment received from party</option>
@@ -97,22 +100,52 @@
             <div x-show="isMetal()" class="grid grid-cols-2 md:grid-cols-4 gap-2">
                 <div>
                     <label class="block text-slate-500 mb-1">Metal</label>
-                    <select name="metal" x-model="metal" @change="rate = rates[metal]; purity = metal === 'Gold' ? 99.5 : 99.9" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                    <select name="metal" x-model="metal" @change="rate = rates[metal]; purity = metal === 'Gold' ? 99.5 : 99.9; purePurity = metal === 'Gold' ? 99.5 : 99.9" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                         <option value="Gold">Gold</option>
                         <option value="Silver">Silver</option>
                     </select>
                 </div>
                 <div>
-                    <label class="block text-slate-500 mb-1">Gross weight (g)</label>
+                    <label class="block text-slate-500 mb-1" x-text="isExchange() ? 'Impure weight received (g)' : 'Gross weight (g)'"></label>
                     <input type="number" step="0.001" min="0" name="gross_weight" x-model.number="gross" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                 </div>
                 <div>
-                    <label class="block text-slate-500 mb-1">Purity / Touch %</label>
+                    <label class="block text-slate-500 mb-1" x-text="isExchange() ? 'Touch / purity of impure %' : 'Purity / Touch %'"></label>
                     <input type="number" step="0.01" min="0" max="100" name="purity_pct" x-model.number="purity" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                 </div>
                 <div>
                     <label class="block text-slate-500 mb-1">Fine weight</label>
                     <div class="px-2 py-1.5 bg-amber-50 border border-amber-200 rounded-lg font-semibold" x-text="fine().toFixed(3) + ' g'"></div>
+                </div>
+            </div>
+
+            <!-- Impure → pure exchange -->
+            <div x-show="isExchange()" x-cloak class="space-y-2 border border-amber-200 bg-amber-50/50 rounded-lg p-3">
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                    <div>
+                        <label class="block text-slate-500 mb-1">Pure metal purity %</label>
+                        <input type="number" step="0.01" min="0" max="100" name="pure_purity" x-model.number="purePurity" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                    </div>
+                    <div>
+                        <label class="block text-slate-500 mb-1">Pure weight given (g)</label>
+                        <input type="number" step="0.001" min="0" name="pure_weight" x-model="pureWeight" :placeholder="autoPure().toFixed(3)" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                        <div class="text-[10px] text-slate-400 mt-0.5">Blank = full fine value</div>
+                    </div>
+                    <div>
+                        <label class="block text-slate-500 mb-1">Refining / labour ₹</label>
+                        <input type="number" step="0.01" min="0" name="exchange_charge" x-model.number="exCharge" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                    </div>
+                    <div>
+                        <label class="block text-slate-500 mb-1">Metal balance effect</label>
+                        <div class="px-2 py-1.5 rounded-lg border font-semibold"
+                             :class="Math.abs(exNet()) < 0.0005 ? 'bg-slate-50 border-slate-200' : (exNet() > 0 ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700')"
+                             x-text="Math.abs(exNet()) < 0.0005 ? 'Even' : Math.abs(exNet()).toFixed(3) + ' g ' + (exNet() > 0 ? 'to collect' : 'to give')"></div>
+                    </div>
+                </div>
+                <div class="text-[11px] text-slate-600">
+                    Fine received <strong x-text="fine().toFixed(3) + ' g'"></strong> ·
+                    Pure given <strong x-text="pureGross().toFixed(3) + ' g @ ' + (purePurity || 0) + '%'"></strong>
+                    = fine <strong x-text="pureFine().toFixed(3) + ' g'"></strong>
                 </div>
             </div>
 
@@ -141,9 +174,9 @@
                 <input type="number" step="0.01" min="0" name="amount" class="w-full md:w-1/2 border border-slate-300 rounded-lg px-2 py-1.5 text-sm font-semibold">
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-2" x-show="isPriced() || !isMetal()">
-                <div x-show="isPriced()">
-                    <label class="block text-slate-500 mb-1" x-text="isSale() ? 'Received now / advance ₹' : 'Paid now ₹'"></label>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2" x-show="isPriced() || !isMetal() || isExchange()">
+                <div x-show="isPriced() || isExchange()">
+                    <label class="block text-slate-500 mb-1" x-text="isExchange() ? 'Charge received now ₹' : (isSale() ? 'Received now / advance ₹' : 'Paid now ₹')"></label>
                     <input type="number" step="0.01" min="0" name="settled_now" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                 </div>
                 <div>
@@ -252,8 +285,8 @@
                         <tr>
                             <td class="px-2 py-2 font-medium"><a href="{{ route('bullion.party', ['customer' => $b->customer_id, 'from' => $from, 'to' => $to]) }}" class="text-amber-700 hover:underline">{{ $b->customer->name ?? '#' . $b->customer_id }}</a></td>
                             @include('bullion.partials.cash', ['v' => $b->open_cash])
-                            <td class="px-2 py-2 text-right">₹{{ number_format($b->period_debit, 2) }}</td>
-                            <td class="px-2 py-2 text-right">₹{{ number_format($b->period_credit, 2) }}</td>
+                            <td class="px-2 py-2 text-right">₹{{ \App\Support\Inr::format($b->period_debit, 2) }}</td>
+                            <td class="px-2 py-2 text-right">₹{{ \App\Support\Inr::format($b->period_credit, 2) }}</td>
                             @include('bullion.partials.cash', ['v' => $b->close_cash, 'bold' => true])
                             @include('bullion.partials.metal', ['v' => $b->open_gold])
                             @include('bullion.partials.metal', ['v' => $b->close_gold, 'bold' => true])
@@ -283,8 +316,8 @@
                             <td class="px-2 py-2 font-medium">{{ $e->voucher_no }}</td>
                             <td class="px-2 py-2">{{ $e->customer->name ?? '-' }}</td>
                             <td class="px-2 py-2 text-slate-600">{{ $e->typeLabel() }}</td>
-                            <td class="px-2 py-2 text-right">{{ $e->fine_weight > 0 ? number_format($e->fine_weight, 3) . 'g ' . $e->metal : '' }}</td>
-                            <td class="px-2 py-2 text-right">{{ $e->rate > 0 ? '₹' . number_format($e->rate, 2) : '' }}</td>
+                            <td class="px-2 py-2 text-right">{{ $e->fine_weight > 0 ? \App\Support\Inr::format($e->fine_weight, 3) . 'g ' . $e->metal : '' }}</td>
+                            <td class="px-2 py-2 text-right">{{ $e->rate > 0 ? '₹' . \App\Support\Inr::format($e->rate, 2) : '' }}</td>
                             @include('bullion.partials.cash', ['v' => $e->cash_delta])
                             @include('bullion.partials.metal', ['v' => $e->metal_delta, 'metal' => $e->metal])
                             <td class="px-2 py-2 text-right">
@@ -323,6 +356,14 @@ function bullionForm() {
         gst: 3,
         isMetal() { return !['cash_receipt', 'cash_payment'].includes(this.type); },
         isPriced() { return ['sale_fixed', 'rate_fix_sale', 'purchase_fixed', 'rate_fix_purchase'].includes(this.type); },
+        purePurity: 99.5,
+        pureWeight: '',
+        exCharge: 0,
+        isExchange() { return this.type === 'exchange'; },
+        autoPure() { return (this.purePurity || 0) > 0 ? this.fine() * 100 / this.purePurity : 0; },
+        pureGross() { return this.pureWeight === '' || this.pureWeight === null ? +this.autoPure().toFixed(3) : (+this.pureWeight || 0); },
+        pureFine() { return +(this.pureGross() * (this.purePurity || 0) / 100).toFixed(3); },
+        exNet() { return +(this.pureFine() - this.fine()).toFixed(3); },
         isSale() { return ['sale_fixed', 'rate_fix_sale'].includes(this.type); },
         fine() { return +((this.gross || 0) * (this.purity || 0) / 100).toFixed(3); },
         metalValue() { return +(this.fine() * (this.rate || 0)).toFixed(2); },
@@ -336,6 +377,7 @@ function bullionForm() {
                 purchase_fixed: 'Metal received from party and price fixed now → we owe the amount.',
                 metal_receipt: 'Metal received without fixing price (or party returns metal) → reduces what they owe / we owe them metal.',
                 rate_fix_purchase: 'Fix the price for metal we hold from the party → metal balance converts to money we owe.',
+                exchange: 'Party gives old / impure metal; we give pure metal back. Fine metal not given back stays as metal due to the party; pure given extra is metal due from them. Refining / labour charge is added to their money balance.',
                 cash_receipt: 'Money received from the party; reduces their ₹ balance.',
                 cash_payment: 'Money paid to the party; reduces what we owe them.',
             }[this.type];

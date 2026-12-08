@@ -53,16 +53,55 @@ class BullionDeskTest extends TestCase
         // Slip for the first voucher shows the balance as it stood then
         $this->get(route('bullion.print', $first->id))->assertOk()
             ->assertSee('BULLION SLIP')->assertSee('size: 80mm', false)
-            ->assertSee('₹50,000.00 COLLECT', false)->assertSee('Received (cash)', false);
+            ->assertSee('Previous balance')->assertSee('NEW BALANCE')
+            ->assertSee('+ ₹50,000.00 (added)', false)
+            ->assertSee('₹50,000.00 Due from you', false)->assertSee('Received from you (cash)', false);
 
         // Desk shows the party's live position; statement prints on thermal with closing balances
         $this->get(route('bullion.index'))->assertOk()->assertSee('+ New Party')->assertSee('"silver":2000', false);
         $this->get(route('bullion.party', ['customer' => $party->id, 'thermal' => 1]))->assertOk()
-            ->assertSee('BULLION STATEMENT')->assertSee('2,000.000g COLLECT', false)->assertSee('5.000g GIVE', false);
+            ->assertSee('BULLION STATEMENT')->assertSee('2,000.000 g Due from you', false)->assertSee('5.000 g Due to you', false);
 
         // Without the tick it stays on the desk
         $this->post(route('bullion.store'), ['customer_id' => $party->id, 'entry_date' => now()->toDateString(), 'type' => 'cash_receipt', 'amount' => 100, 'payment_method' => 'cash'])
             ->assertRedirect();
         $this->assertStringNotContainsString('/bullion/print', $this->post(route('bullion.store'), ['customer_id' => $party->id, 'entry_date' => now()->toDateString(), 'type' => 'cash_receipt', 'amount' => 100, 'payment_method' => 'cash'])->headers->get('Location'));
+    }
+
+    public function test_impure_to_pure_exchange_moves_only_the_fine_difference_and_adds_charge(): void
+    {
+        $party = Customer::create(['customer_code' => 'CUST-9002', 'name' => 'Exchange Party', 'phone' => '9000033333']);
+        $base = ['customer_id' => $party->id, 'entry_date' => now()->toDateString(), 'type' => 'exchange', 'metal' => 'Gold'];
+
+        // 20g old gold @ 75% = 15g fine; pure 99.5 given back for the full fine (auto weight), ₹500 refining charge
+        $this->post(route('bullion.store'), $base + [
+            'gross_weight' => 20, 'purity_pct' => 75, 'pure_purity' => 99.5, 'pure_weight' => '', 'exchange_charge' => 500, 'print_slip' => 1,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $sum = fn ($col) => round((float) BullionEntry::where('customer_id', $party->id)->sum($col), 3);
+        $this->assertEqualsWithDelta(0, $sum('metal_delta'), 0.001);   // 15.075g @ 99.5 = 15.000 fine back
+        $this->assertEquals(500, $sum('cash_delta'));
+        $this->assertSame(['exchange_in', 'exchange_out', 'exchange_charge'], BullionEntry::where('customer_id', $party->id)->orderBy('id')->pluck('type')->all());
+
+        $first = BullionEntry::where('customer_id', $party->id)->orderBy('id')->first();
+        $this->get(route('bullion.print', $first->id))->assertOk()
+            ->assertSee('Impure metal received from you')->assertSee('Pure metal given to you')->assertSee('Refining / labour charge');
+
+        // Only 10g pure given back → 5g fine still due to the party
+        $this->post(route('bullion.store'), $base + ['gross_weight' => 20, 'purity_pct' => 75, 'pure_purity' => 100, 'pure_weight' => 10])
+            ->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(-5, $sum('metal_delta'), 0.001);
+
+        $this->post(route('bullion.store'), $base + ['gross_weight' => 0, 'purity_pct' => 75, 'pure_purity' => 99.5])
+            ->assertSessionHasErrors('gross_weight');
+    }
+
+    public function test_indian_digit_grouping(): void
+    {
+        $this->assertSame('1,23,45,678.50', \App\Support\Inr::format(12345678.5));
+        $this->assertSame('1,34,275.85', \App\Support\Inr::format(134275.85));
+        $this->assertSame('999.00', \App\Support\Inr::format(999));
+        $this->assertSame('-1,50,000.00', \App\Support\Inr::format(-150000));
+        $this->assertSame('2,000.000', \App\Support\Inr::format(2000, 3));
     }
 }
