@@ -12,7 +12,8 @@
                 <div><label class="block text-slate-500">To</label><input type="date" name="to" value="{{ $to }}" class="border border-slate-300 rounded-lg px-2 py-1"></div>
                 <button class="bg-slate-900 text-white px-3 py-1.5 rounded-lg">Apply</button>
             </form>
-            <button onclick="window.print()" class="bg-amber-600 text-white px-3 py-1.5 rounded-lg">🖨️ Print</button>
+            <a href="{{ route('bullion.party', ['customer' => $customer->id, 'from' => $from, 'to' => $to, 'thermal' => 1, 'autoprint' => 1]) }}" class="bg-slate-900 text-white px-3 py-1.5 rounded-lg">🧾 Thermal statement</a>
+            <button onclick="window.print()" class="bg-amber-600 text-white px-3 py-1.5 rounded-lg">🖨️ Print A4</button>
         </div>
     </div>
 

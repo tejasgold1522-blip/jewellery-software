@@ -88,7 +88,9 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/bullion', [BullionController::class, 'store'])->name('bullion.store');
     Route::post('/bullion/opening', [BullionController::class, 'storeOpening'])->name('bullion.opening');
     Route::get('/bullion/party/{customer}', [BullionController::class, 'party'])->name('bullion.party');
-    Route::delete('/bullion/{entry}', [BullionController::class, 'destroy'])->name('bullion.destroy');
+    Route::post('/bullion/party', [BullionController::class, 'storeParty'])->name('bullion.party.store');
+    Route::get('/bullion/print/{entry}', [BullionController::class, 'printEntry'])->name('bullion.print');
+    Route::delete('/bullion/{entry}',[BullionController::class, 'destroy'])->name('bullion.destroy');
 
     // Module 9: Purchases & Suppliers
     Route::get('/purchases', [PurchaseSupplierController::class, 'index'])->name('purchases.index');

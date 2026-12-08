@@ -70,12 +70,28 @@
 
             <div>
                 <label class="block text-slate-500 mb-1">Party</label>
-                <select name="customer_id" required class="w-full border border-slate-300 rounded-lg px-2 py-2">
-                    <option value="">Select party / customer…</option>
-                    @foreach($customers as $c)
-                        <option value="{{ $c->id }}" @selected(old('customer_id') == $c->id)>{{ $c->name }} ({{ $c->phone }})</option>
-                    @endforeach
-                </select>
+                <div class="flex gap-2">
+                    <select name="customer_id" required x-model="party" class="w-full border border-slate-300 rounded-lg px-2 py-2">
+                        <option value="">Select party / customer…</option>
+                        @foreach($customers as $c)
+                            <option value="{{ $c->id }}" @selected(old('customer_id', session('new_party_id')) == $c->id)>{{ $c->name }} ({{ $c->phone }})</option>
+                        @endforeach
+                    </select>
+                    <button type="button" @click="document.getElementById('party_name').focus()" class="whitespace-nowrap px-3 rounded-lg border border-dashed border-amber-400 text-amber-700 font-semibold hover:bg-amber-50">+ New party</button>
+                </div>
+            </div>
+
+            <!-- Selected party's position right now -->
+            <div x-show="party" x-cloak class="grid grid-cols-3 gap-2">
+                <template x-for="k in ['cash', 'gold', 'silver']" :key="k">
+                    <div class="rounded-lg border px-3 py-2"
+                         :class="bal(k) > 0.0005 ? 'border-rose-200 bg-rose-50' : (bal(k) < -0.0005 ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50')">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-500" x-text="k === 'cash' ? 'Amount' : (k === 'gold' ? 'Gold (fine)' : 'Silver (fine)')"></div>
+                        <div class="text-sm font-bold" :class="bal(k) > 0.0005 ? 'text-rose-700' : (bal(k) < -0.0005 ? 'text-emerald-700' : 'text-slate-400')" x-text="fmtBal(k)"></div>
+                        <div class="text-[10px] font-semibold" :class="bal(k) > 0.0005 ? 'text-rose-600' : 'text-emerald-600'"
+                             x-text="bal(k) > 0.0005 ? 'To collect from party' : (bal(k) < -0.0005 ? 'To give to party' : 'Settled')"></div>
+                    </div>
+                </template>
             </div>
 
             <div x-show="isMetal()" class="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -149,7 +165,24 @@
 
             <div class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2" x-text="help()"></div>
 
-            <button class="bg-amber-600 hover:bg-amber-700 text-white font-semibold px-4 py-2 rounded-lg">Save Transaction</button>
+            <div class="flex flex-wrap items-center gap-4">
+                <button class="bg-amber-600 hover:bg-amber-700 text-white font-semibold px-4 py-2 rounded-lg">Save Transaction</button>
+                <label class="flex items-center gap-1.5 text-slate-600">
+                    <input type="checkbox" name="print_slip" value="1" checked class="accent-amber-600"> Print thermal slip after saving
+                </label>
+            </div>
+        </form>
+
+        <div class="space-y-6">
+        <!-- Quick new party -->
+        <form action="{{ route('bullion.party.store') }}" method="POST" class="bg-white border border-amber-200 rounded-xl p-5 space-y-2 text-xs">
+            @csrf
+            <h2 class="text-sm font-semibold text-slate-800">+ New Party</h2>
+            <input id="party_name" type="text" name="party_name" value="{{ old('party_name') }}" required maxlength="120" placeholder="Party / firm name" class="w-full border border-slate-300 rounded-lg px-2 py-2">
+            <input type="text" name="party_phone" value="{{ old('party_phone') }}" required maxlength="30" placeholder="Mobile number" class="w-full border border-slate-300 rounded-lg px-2 py-2">
+            @error('party_phone')<div class="text-rose-600">{{ $message }}</div>@enderror
+            <button class="w-full bg-slate-900 hover:bg-black text-white font-semibold px-4 py-2 rounded-lg">Add party</button>
+            <p class="text-slate-400">The new party is selected in the transaction form. Use Opening Balance below to bring forward old dues or metal.</p>
         </form>
 
         <!-- Opening balance -->
@@ -160,7 +193,7 @@
             <select name="customer_id" required class="w-full border border-slate-300 rounded-lg px-2 py-2">
                 <option value="">Select party…</option>
                 @foreach($customers as $c)
-                    <option value="{{ $c->id }}">{{ $c->name }} ({{ $c->phone }})</option>
+                    <option value="{{ $c->id }}" @selected(session('new_party_id') == $c->id)>{{ $c->name }} ({{ $c->phone }})</option>
                 @endforeach
             </select>
             <input type="date" name="entry_date" value="{{ now()->startOfYear()->toDateString() }}" required class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
@@ -183,6 +216,7 @@
             </div>
             <button class="w-full bg-slate-900 text-white py-1.5 rounded-lg font-semibold">Save Opening</button>
         </form>
+        </div>
     </div>
 
     <!-- Party balances -->
@@ -190,7 +224,7 @@
         <div class="flex flex-wrap items-end justify-between gap-3 mb-3">
             <div>
                 <h2 class="text-sm font-semibold text-slate-800">Party Balances — Opening & Closing</h2>
-                <p class="text-xs text-slate-500">₹ Dr = party owes us · Cr = we owe party. Metal: Collect = party owes us · Give = we owe party.</p>
+                <p class="text-xs text-slate-500">Collect = party has to give us (money or metal) · Give = we have to give the party.</p>
             </div>
             <form method="GET" class="flex items-end gap-2 text-xs">
                 <div><label class="block text-slate-500">From</label><input type="date" name="from" value="{{ $from }}" class="border border-slate-300 rounded-lg px-2 py-1"></div>
@@ -254,7 +288,8 @@
                             @include('bullion.partials.cash', ['v' => $e->cash_delta])
                             @include('bullion.partials.metal', ['v' => $e->metal_delta, 'metal' => $e->metal])
                             <td class="px-2 py-2 text-right">
-                                <form action="{{ route('bullion.destroy', $e) }}" method="POST" onsubmit="return confirm('Delete this entry?')">
+                                <a href="{{ route('bullion.print', $e) }}" class="text-amber-700 hover:underline mr-2">Print</a>
+                                <form class="inline" action="{{ route('bullion.destroy', $e) }}" method="POST" onsubmit="return confirm('Delete this entry?')">
                                     @csrf @method('DELETE')
                                     <button class="text-rose-600 hover:underline">Delete</button>
                                 </form>
@@ -273,6 +308,13 @@
 function bullionForm() {
     return {
         rates: @json($rates),
+        live: @json($live),
+        party: '{{ old('customer_id', session('new_party_id')) }}',
+        bal(k) { return +((this.live[this.party] || {})[k] || 0); },
+        fmtBal(k) {
+            const v = Math.abs(this.bal(k));
+            return k === 'cash' ? '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v.toFixed(3) + ' g';
+        },
         type: '{{ old('type', 'sale_fixed') }}',
         metal: 'Gold',
         gross: 0,

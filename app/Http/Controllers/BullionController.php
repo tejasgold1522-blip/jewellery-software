@@ -36,7 +36,66 @@ class BullionController extends Controller
             'Silver' => MetalRate::latestRate('Silver', '999'),
         ];
 
-        return view('bullion.index', compact('balances', 'totals', 'recent', 'customers', 'rates', 'from', 'to'));
+        // Current position of every party, for the live card next to the party picker.
+        $live = BullionEntry::selectRaw("customer_id, SUM(cash_delta) as cash,
+                SUM(CASE WHEN metal = 'Gold' THEN metal_delta ELSE 0 END) as gold,
+                SUM(CASE WHEN metal = 'Silver' THEN metal_delta ELSE 0 END) as silver")
+            ->groupBy('customer_id')->get()
+            ->mapWithKeys(fn ($r) => [$r->customer_id => [
+                'cash' => round((float) $r->cash, 2), 'gold' => round((float) $r->gold, 3), 'silver' => round((float) $r->silver, 3),
+            ]]);
+
+        return view('bullion.index', compact('balances', 'totals', 'recent', 'customers', 'rates', 'from', 'to', 'live'));
+    }
+
+    /** Quick-add a bullion party straight from the desk; it comes back pre-selected. */
+    public function storeParty(Request $request)
+    {
+        $data = $request->validate([
+            'party_name' => 'required|string|max:120',
+            'party_phone' => 'required|string|max:30|unique:customers,phone',
+        ], [
+            'party_phone.unique' => 'A party with this mobile number already exists. Pick it from the list.',
+        ]);
+
+        $customer = DB::transaction(function () use ($data) {
+            $next = (Customer::max('id') ?? 0) + 1;
+            return Customer::create([
+                'customer_code' => 'CUST-' . str_pad($next, 4, '0', STR_PAD_LEFT),
+                'name' => trim($data['party_name']),
+                'phone' => trim($data['party_phone']),
+            ]);
+        });
+
+        return redirect()->route('bullion.index')
+            ->with('success', "Party {$customer->name} added.")
+            ->with('new_party_id', $customer->id);
+    }
+
+    /** 80mm slip for one voucher, with the party's balance right after it. */
+    public function printEntry(BullionEntry $entry, Request $request)
+    {
+        $entries = $entry->voucher_no
+            ? BullionEntry::where('voucher_no', $entry->voucher_no)->orderBy('id')->get()
+            : collect([$entry]);
+        $lastId = $entries->max('id');
+        $date = $entry->entry_date->toDateString();
+
+        $after = BullionEntry::where('customer_id', $entry->customer_id)
+            ->where(fn ($q) => $q->whereDate('entry_date', '<', $date)
+                ->orWhere(fn ($q) => $q->whereDate('entry_date', $date)->where('id', '<=', $lastId)))
+            ->selectRaw("COALESCE(SUM(cash_delta),0) as cash,
+                COALESCE(SUM(CASE WHEN metal = 'Gold' THEN metal_delta ELSE 0 END),0) as gold,
+                COALESCE(SUM(CASE WHEN metal = 'Silver' THEN metal_delta ELSE 0 END),0) as silver")
+            ->first();
+
+        return view('bullion.print', [
+            'mode' => 'voucher',
+            'customer' => $entry->customer,
+            'entries' => $entries,
+            'balance' => ['cash' => (float) $after->cash, 'gold' => (float) $after->gold, 'silver' => (float) $after->silver],
+            'autoprint' => $request->boolean('autoprint'),
+        ]);
     }
 
     public function party(Customer $customer, Request $request)
@@ -72,7 +131,20 @@ class BullionController extends Controller
 
         $closing = compact('cash', 'gold', 'silver');
 
-        return view('bullion.party', compact('customer', 'entries', 'openingRow', 'closing', 'from', 'to'));
+        if ($request->boolean('thermal')) {
+            return view('bullion.print', [
+                'mode' => 'statement',
+                'customer' => $customer,
+                'entries' => $entries,
+                'openingRow' => $openingRow,
+                'balance' => $closing,
+                'from' => $from,
+                'to' => $to,
+                'autoprint' => $request->boolean('autoprint'),
+            ]);
+        }
+
+        return view('bullion.party',compact('customer', 'entries', 'openingRow', 'closing', 'from', 'to'));
     }
 
     public function store(Request $request)
@@ -171,6 +243,11 @@ class BullionController extends Controller
         });
 
         AuditService::log('Bullion', $type, "Bullion {$voucher}: " . BullionEntry::TYPES[$type]);
+
+        if ($request->boolean('print_slip')) {
+            $first = BullionEntry::where('voucher_no', $voucher)->orderBy('id')->first();
+            return redirect()->route('bullion.print', ['entry' => $first->id, 'autoprint' => 1]);
+        }
         return back()->with('success', "Bullion voucher {$voucher} saved.");
     }
 
