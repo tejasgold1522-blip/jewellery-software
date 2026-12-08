@@ -98,6 +98,47 @@ class QuickBillingTest extends TestCase
         $this->post(route('quick.store'), $bad)->assertSessionHasErrors('items.0.weight');
     }
 
+    public function test_old_metal_exchange_on_estimate_is_deducted_and_kept_in_non_gst_book_only(): void
+    {
+        $this->post(route('quick.store'), $this->payload(false, [
+            'paid_amount' => 0,
+            'exchange' => [
+                // 5g old gold, no purity, @ ₹6,000 = 30,000
+                ['metal_type' => 'Gold', 'purity' => '', 'weight' => 5, 'rate' => 6000, 'amount' => ''],
+                // old silver at an agreed value
+                ['metal_type' => 'Silver', 'purity' => '', 'weight' => 50, 'rate' => '', 'amount' => 4000],
+                // blank row is ignored
+                ['metal_type' => 'Gold', 'purity' => '', 'weight' => '', 'rate' => '', 'amount' => ''],
+            ],
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $estimate = Invoice::allBooks()->where('is_gst', false)->latest('id')->firstOrFail();
+        $this->assertEquals(34000, $estimate->old_gold_deduction);
+        $this->assertEquals(51000, $estimate->grand_total); // 85,000 - 34,000
+        $this->assertCount(2, $estimate->exchangeLines);
+        $this->assertNull($estimate->exchangeLines->firstWhere('metal_type', 'Gold')->purity);
+        $this->assertNull(Invoice::find($estimate->id)); // not in the main books
+        $this->assertEquals(0, Invoice::sum('old_gold_deduction'));
+
+        $this->get(route('quick.print', $estimate->id))->assertOk()->assertSee('Old metal exchange')->assertSee('- 30,000.00');
+    }
+
+    public function test_exchange_is_ignored_on_gst_invoice_and_rejected_when_above_bill(): void
+    {
+        $this->post(route('quick.store'), $this->payload(true, [
+            'exchange' => [['metal_type' => 'Gold', 'weight' => 5, 'rate' => 6000]],
+        ]))->assertSessionHasNoErrors();
+        $invoice = Invoice::latest('id')->firstOrFail();
+        $this->assertEquals(0, $invoice->old_gold_deduction);
+        $this->assertCount(0, $invoice->exchangeLines);
+
+        $count = Invoice::allBooks()->count();
+        $this->post(route('quick.store'), $this->payload(false, [
+            'exchange' => [['metal_type' => 'Gold', 'weight' => 20, 'rate' => 7000]],
+        ]))->assertSessionHasErrors('exchange');
+        $this->assertSame($count, Invoice::allBooks()->count());
+    }
+
     public function test_amount_in_words_uses_indian_numbering(): void
     {
         $this->assertSame('Rupees One Crore Twenty Lakh Five Thousand One Hundred One Only', QuickBillingController::amountInWords(12005101));

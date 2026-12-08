@@ -157,7 +157,7 @@ class NonGstController extends Controller
 
     public function showInvoice(int $invoice, Request $request)
     {
-        $invoice = Invoice::allBooks()->with(['branch', 'customer', 'salesperson', 'cashier', 'items.inventoryItem', 'payments'])->findOrFail($invoice);
+        $invoice = Invoice::allBooks()->with(['branch', 'customer', 'salesperson', 'cashier', 'items.inventoryItem', 'payments', 'exchangeLines'])->findOrFail($invoice);
 
         return view('pos.invoice', [
             'invoice' => $invoice,

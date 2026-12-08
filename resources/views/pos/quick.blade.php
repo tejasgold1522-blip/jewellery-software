@@ -155,6 +155,45 @@
                 <span><kbd class="px-1 border rounded">Enter</kbd> next box · <kbd class="px-1 border rounded">Enter</kbd> on MC adds a line · <kbd class="px-1 border rounded">F9</kbd> / <kbd class="px-1 border rounded">Ctrl+S</kbd> save &amp; print</span>
             </div>
         </div>
+
+        <!-- Old metal exchange: estimates only, kept in the non-GST book -->
+        <div class="bg-white rounded-xl border border-slate-200 p-4" x-show="!isGst" x-cloak>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div>
+                    <div class="font-bold text-slate-800">♻️ Old Metal Exchange</div>
+                    <div class="text-[11px] text-slate-500">Deducted from this estimate. Saved only in the Non-GST panel. Purity optional.</div>
+                </div>
+                <button type="button" @click="addExchange()" class="px-3 py-1.5 rounded-lg border border-dashed border-slate-300 hover:border-emerald-500 hover:text-emerald-700 text-xs font-semibold">+ Add old metal</button>
+            </div>
+            @error('exchange')<div class="text-xs text-rose-600 mb-2">{{ $message }}</div>@enderror
+            <template x-if="!isGst && exchange.length">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-[11px] uppercase text-slate-500 text-left">
+                            <th class="py-1 px-1">Metal</th><th class="py-1 px-1">Purity</th><th class="py-1 px-1">Weight (g)</th>
+                            <th class="py-1 px-1">Price ₹/g</th><th class="py-1 px-1 text-right">Value ₹</th><th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="(ex, j) in exchange" :key="ex.key">
+                            <tr>
+                                <td class="py-1 px-1">
+                                    <select :name="`exchange[${j}][metal_type]`" x-model="ex.metal_type" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                                        <option value="Gold">Gold</option><option value="Silver">Silver</option>
+                                    </select>
+                                </td>
+                                <td class="py-1 px-1"><input type="text" maxlength="10" :name="`exchange[${j}][purity]`" x-model="ex.purity" :list="`purity-${ex.metal_type}`" placeholder="optional" class="w-full border border-slate-300 rounded-lg px-2 py-1.5"></td>
+                                <td class="py-1 px-1"><input type="number" step="0.001" min="0" :name="`exchange[${j}][weight]`" x-model="ex.weight" :data-ex="`${j}-weight`" class="w-full border border-slate-300 rounded-lg px-2 py-1.5"></td>
+                                <td class="py-1 px-1"><input type="number" step="0.01" min="0" :name="`exchange[${j}][rate]`" x-model="ex.rate" @input="ex.amount = ''" class="w-full border border-slate-300 rounded-lg px-2 py-1.5"></td>
+                                <td class="py-1 px-1"><input type="number" step="1" min="0" :name="`exchange[${j}][amount]`" x-model="ex.amount" :placeholder="exAmount(ex) ? exAmount(ex).toFixed(2) : 'or type value'"
+                                           title="Leave blank to use weight × price, or type the agreed value" class="w-32 border border-emerald-300 rounded-lg px-2 py-1.5 text-right font-semibold"></td>
+                                <td class="py-1 px-1 text-center"><button type="button" @click="exchange.splice(j, 1)" class="text-rose-500 hover:text-rose-700 font-bold">✕</button></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </template>
+        </div>
     </div>
 
     <!-- Totals & payment -->
@@ -174,6 +213,8 @@
             </div>
             <div class="flex justify-between" x-show="isGst"><span class="text-slate-500">GST 3%</span><span>₹<span x-text="inr(totals().gst)"></span></span></div>
             <div class="flex justify-between"><span class="text-slate-500">Round off</span><span>₹<span x-text="totals().roundOff.toFixed(2)"></span></span></div>
+            <div class="flex justify-between text-emerald-700 font-semibold" x-show="totals().exchange > 0"><span>Less: old metal</span><span>- ₹<span x-text="inr(totals().exchange)"></span></span></div>
+            <div class="text-rose-600 font-semibold" x-show="totals().exchangeTooHigh">Old metal value is more than the bill.</div>
         </div>
 
         <div class="flex justify-between items-baseline border-t border-slate-200 pt-3">
@@ -227,6 +268,7 @@ function quickBill() {
         name: '',
         customerNote: '',
         rows: [],
+        exchange: [],
         discount: 0,
         paid: 0,
         paidTouched: false,
@@ -357,8 +399,20 @@ function quickBill() {
             const net = Math.max(0, taxable - disc);
             if (taxable > 0 && disc > 0) gst = this.r2(gst * net / taxable);
             const gross = net + gst;
-            const total = Math.round(gross);
-            return { metal, making, taxable: net, gst, roundOff: total - gross, total, goldWt, silverWt };
+            const rounded = Math.round(gross);
+            const exchange = this.isGst ? 0 : this.r2(this.exchange.reduce((s, e) => s + this.exAmount(e), 0));
+            const total = Math.max(0, this.r2(rounded - exchange));
+            return { metal, making, taxable: net, gst, roundOff: rounded - gross, total, goldWt, silverWt,
+                     exchange, exchangeTooHigh: exchange > rounded + 0.5 };
+        },
+
+        exAmount(e) {
+            return +e.amount > 0 ? +e.amount : this.r2((+e.weight || 0) * (+e.rate || 0));
+        },
+
+        addExchange() {
+            this.exchange.push({ key: Date.now() + Math.random(), metal_type: this.metal, purity: '', weight: '', rate: '', amount: '' });
+            this.$nextTick(() => setTimeout(() => document.querySelector(`[data-ex="${this.exchange.length - 1}-weight"]`)?.focus(), 30));
         },
 
         paidValue() {
@@ -366,7 +420,9 @@ function quickBill() {
         },
 
         canSave() {
-            return this.rows.some(r => +r.weight > 0) && this.rows.every(r => !(+r.weight) || +r.rate > 0);
+            return this.rows.some(r => +r.weight > 0) && this.rows.every(r => !(+r.weight) || +r.rate > 0)
+                && !this.totals().exchangeTooHigh
+                && (this.isGst || this.exchange.every(e => !(+e.weight) || this.exAmount(e) > 0));
         },
 
         inr(v) { return (+v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
@@ -375,12 +431,13 @@ function quickBill() {
             if (!this.canSave()) return;
             // Drop empty trailing lines before posting
             this.rows = this.rows.filter(r => +r.weight > 0);
+            this.exchange = this.exchange.filter(e => +e.weight > 0);
             this.$nextTick(() => this.$refs.form.submit());
         },
 
         reset() {
             this.rows = []; this.phone = ''; this.name = ''; this.customerNote = '';
-            this.discount = 0; this.paid = 0; this.paidTouched = false;
+            this.discount = 0; this.paid = 0; this.paidTouched = false; this.exchange = [];
             this.addRow(true);
         },
     };

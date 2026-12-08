@@ -55,6 +55,12 @@ class Invoice extends Model
         return $this->hasMany(InvoiceItem::class);
     }
 
+    /** Old metal taken against a non-GST estimate (never on GST invoices). */
+    public function exchangeLines()
+    {
+        return $this->hasMany(EstimateExchangeLine::class);
+    }
+
     public function payments()
     {
         return $this->hasMany(InvoicePayment::class);

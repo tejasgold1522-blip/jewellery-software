@@ -150,6 +150,16 @@
         @if(abs($invoice->round_off) > 0)
             <div class="flex justify-between"><span>Round off</span><span>{{ $inr($invoice->round_off) }}</span></div>
         @endif
+        @if($invoice->exchangeLines->isNotEmpty())
+            <div class="dash my-1"></div>
+            <div class="font-bold">Old metal exchange</div>
+            @foreach($invoice->exchangeLines as $ex)
+                <div class="flex justify-between">
+                    <span>{{ $ex->metal_type }}{{ $ex->purity ? ' ' . $ex->purity : '' }} {{ number_format($ex->weight, 3) }}g{{ $ex->rate ? ' x ' . $inr($ex->rate) : '' }}</span>
+                    <span>- {{ $inr($ex->amount) }}</span>
+                </div>
+            @endforeach
+        @endif
         <div class="flex justify-between text-sm font-extrabold py-0.5"><span>TOTAL</span><span>{{ $inr($invoice->grand_total) }}</span></div>
         <div class="flex justify-between"><span>Paid</span><span>{{ $inr($invoice->paid_amount) }}</span></div>
         @if($invoice->balance_due > 0)

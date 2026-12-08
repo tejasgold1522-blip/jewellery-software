@@ -51,7 +51,19 @@ class QuickBillingController extends Controller
 
     public function store(Request $request, InvoiceService $service)
     {
+        // Old metal exchange is for estimates only; blank exchange rows are ignored.
+        $request->merge(['exchange' => $request->boolean('is_gst') ? [] : array_values(array_filter(
+            (array) $request->input('exchange', []),
+            fn ($r) => is_array($r) && ((float) ($r['weight'] ?? 0) > 0 || (float) ($r['amount'] ?? 0) > 0)
+        ))]);
+
         $data = $request->validate([
+            'exchange' => 'array',
+            'exchange.*.metal_type' => ['required', Rule::in(array_keys(self::PURITIES))],
+            'exchange.*.purity' => 'nullable|string|max:10',
+            'exchange.*.weight' => 'required|numeric|gt:0',
+            'exchange.*.rate' => 'nullable|numeric|min:0',
+            'exchange.*.amount' => 'nullable|numeric|min:0',
             'is_gst' => 'nullable|boolean',
             'gst_type' => 'nullable|in:intra,inter',
             'customer_phone' => 'nullable|string|max:30',
@@ -70,7 +82,36 @@ class QuickBillingController extends Controller
         ], [
             'items.*.weight.gt' => 'Enter the weight on every line.',
             'items.*.rate.gt' => 'Enter the rate per gram on every line.',
+            'exchange.*.weight.gt' => 'Enter the weight of the old metal.',
         ]);
+
+        // Value of each old-metal line: the amount typed, else weight × price per gram.
+        $exchange = array_map(function ($r) {
+            $amount = (float) ($r['amount'] ?? 0) > 0 ? (float) $r['amount'] : (float) $r['weight'] * (float) ($r['rate'] ?? 0);
+            return [
+                'metal_type' => $r['metal_type'],
+                'purity' => trim((string) ($r['purity'] ?? '')) ?: null,
+                'weight' => (float) $r['weight'],
+                'rate' => isset($r['rate']) && $r['rate'] !== '' ? (float) $r['rate'] : null,
+                'amount' => round($amount, 2),
+            ];
+        }, $data['exchange'] ?? []);
+
+        foreach ($exchange as $i => $line) {
+            if ($line['amount'] <= 0) {
+                return back()->withInput()->withErrors(["exchange.{$i}.rate" => 'Enter the price per gram or the amount for the old metal.']);
+            }
+        }
+
+        $exchangeTotal = round(array_sum(array_column($exchange, 'amount')), 2);
+        if ($exchangeTotal > 0) {
+            $billTotal = array_sum(array_map(fn ($r) => (float) $r['weight'] * (float) $r['rate']
+                + ($r['mc_type'] === 'fixed' ? (float) ($r['mc_value'] ?? 0) : (float) $r['weight'] * (float) ($r['mc_value'] ?? 0)), $data['items']))
+                - (float) ($data['discount_amount'] ?? 0);
+            if ($exchangeTotal > round($billTotal) + 0.5) {
+                return back()->withInput()->withErrors(['exchange' => 'Old metal value is more than the bill. Reduce it or add items.']);
+            }
+        }
 
         $isGst = $request->boolean('is_gst');
         $customer = $this->resolveCustomer($data['customer_phone'] ?? null, $data['customer_name'] ?? null);
@@ -96,9 +137,16 @@ class QuickBillingController extends Controller
             'invoice_type' => 'sale',
             'gst_type' => $data['gst_type'] ?? 'intra',
             'items' => $items,
+            'old_gold_deduction' => $exchangeTotal,
         ]);
 
-        $invoice = $service->createFromRequest($request, $isGst, Auth::id());
+        $invoice = DB::transaction(function () use ($service, $request, $isGst, $exchange) {
+            $invoice = $service->createFromRequest($request, $isGst, Auth::id());
+            foreach ($exchange as $line) {
+                $invoice->exchangeLines()->create($line);
+            }
+            return $invoice;
+        });
 
         if ($isGst) {
             AuditService::log('POS', 'quick_invoice', "Fast billing invoice {$invoice->invoice_no} for ₹{$invoice->grand_total}", $invoice);
@@ -112,7 +160,7 @@ class QuickBillingController extends Controller
 
     public function print(int $invoice, Request $request)
     {
-        $invoice = Invoice::allBooks()->with(['branch', 'customer', 'items'])->findOrFail($invoice);
+        $invoice = Invoice::allBooks()->with(['branch', 'customer', 'items', 'exchangeLines'])->findOrFail($invoice);
 
         abort_unless(
             $invoice->is_gst

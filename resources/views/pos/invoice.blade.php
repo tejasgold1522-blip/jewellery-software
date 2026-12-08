@@ -93,6 +93,14 @@
             @endif
             @if($invoice->old_gold_deduction > 0)
                 <div class="flex justify-between text-emerald-700"><span>Old Gold Exchange:</span><span>- ₹{{ number_format($invoice->old_gold_deduction, 2) }}</span></div>
+                @if(! $invoice->is_gst)
+                    @foreach($invoice->exchangeLines as $ex)
+                        <div class="flex justify-between text-[11px] text-emerald-700/80 pl-3">
+                            <span>{{ $ex->metal_type }}{{ $ex->purity ? ' ' . $ex->purity : '' }} · {{ number_format($ex->weight, 3) }} g{{ $ex->rate ? ' @ ₹' . number_format($ex->rate, 2) : '' }}</span>
+                            <span>₹{{ number_format($ex->amount, 2) }}</span>
+                        </div>
+                    @endforeach
+                @endif
             @endif
             <div class="flex justify-between text-base font-bold border-t border-slate-300 pt-1.5">
                 <span>Grand Total:</span><span>₹{{ number_format($invoice->grand_total, 2) }}</span>
