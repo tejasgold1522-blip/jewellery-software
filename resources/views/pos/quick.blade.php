@@ -3,7 +3,7 @@
 @section('header', 'Fast Billing')
 
 @section('content')
-<form x-data="quickBill()" action="{{ route('quick.store') }}" method="POST"
+<form x-data="quickBill()" x-effect="document.body.classList.toggle('nongst-mode', !isGst)" action="{{ route('quick.store') }}" method="POST"
       @keydown.window.f9.prevent="submit()" @keydown.window.ctrl.s.prevent="submit()"
       @keydown.window.alt.g.prevent="setMetal('Gold')" @keydown.window.alt.s.prevent="setMetal('Silver')"
       @keydown.window.alt.n.prevent="addRow(true)" x-ref="form"

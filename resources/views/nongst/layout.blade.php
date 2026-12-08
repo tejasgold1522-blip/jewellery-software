@@ -8,7 +8,8 @@
     <title>Private Books — {{ $businessName }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased">
+<body class="bg-slate-50 text-slate-800 antialiased nongst-mode">
+<div class="nongst-banner no-print">🔒 NON-GST VIEW</div>
 <div class="min-h-screen flex flex-col">
     <header class="no-print bg-indigo-950 text-indigo-100 px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">

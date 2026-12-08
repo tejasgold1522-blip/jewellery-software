@@ -15,3 +15,20 @@
         background: #fff !important;
     }
 }
+
+/* Non-GST (private book) screens get a rose, striped background and a banner,
+   so nobody mistakes them for the GST books. */
+body.nongst-mode {
+    background-color: #ffe4e6 !important;
+    background-image: repeating-linear-gradient(135deg, rgba(225, 29, 72, 0.06) 0 14px, transparent 14px 28px);
+}
+.nongst-banner { display: none; }
+body.nongst-mode .nongst-banner {
+    display: block; position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 60;
+    background: #e11d48; color: #fff; font-weight: 800; font-size: 12px; letter-spacing: 0.12em;
+    padding: 3px 18px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+@media print {
+    body.nongst-mode { background: #fff !important; }
+    .nongst-banner { display: none !important; }
+}
