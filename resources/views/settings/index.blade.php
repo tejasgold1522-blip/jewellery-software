@@ -10,7 +10,7 @@
             <p class="text-xs text-slate-500 mt-0.5">Change your jewellery showroom name, branding, tax registration, and billing defaults.</p>
         </div>
 
-        <form action="{{ route('settings.update') }}" method="POST" class="space-y-4 text-xs">
+        <form action="{{ route('settings.update') }}" method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
             @csrf
 
             <!-- Business Name & Tagline -->
@@ -22,6 +22,25 @@
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 uppercase mb-1">Brand Tagline</label>
                     <input type="text" name="tagline" value="{{ old('tagline', $settings['tagline']) }}" placeholder="e.g. Pure Gold & Diamond Craftsmanship" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                </div>
+            </div>
+
+            <!-- Business logo -->
+            <div class="flex flex-wrap items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4"
+                 x-data="{ preview: @js($logoUrl), remove: false }">
+                <div class="w-24 h-24 rounded-xl border-2 border-dashed border-slate-300 bg-white flex items-center justify-center overflow-hidden">
+                    <template x-if="preview && !remove"><img :src="preview" alt="Business logo" class="max-w-full max-h-full object-contain"></template>
+                    <template x-if="!preview || remove"><span class="text-[11px] text-slate-400 text-center px-2">No logo</span></template>
+                </div>
+                <div class="flex-1 min-w-[220px] space-y-2">
+                    <label class="block text-xs font-semibold text-slate-700 uppercase">Business Logo</label>
+                    <input type="file" name="logo" accept="image/png,image/jpeg,image/webp"
+                           @change="const f = $event.target.files[0]; if (f) { preview = URL.createObjectURL(f); remove = false; }"
+                           class="block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-amber-600 file:px-3 file:py-1.5 file:font-semibold file:text-white hover:file:bg-amber-700">
+                    <p class="text-[11px] text-slate-500">PNG, JPG or WebP, up to 2 MB. A square logo or one with a transparent background looks best. Shown in the menu, on the login page and on A4 / A5 GST invoices. Never on thermal prints or estimates.</p>
+                    @if($logoUrl)
+                        <label class="inline-flex items-center gap-2 text-rose-700 font-semibold"><input type="checkbox" name="remove_logo" value="1" x-model="remove"> Remove logo</label>
+                    @endif
                 </div>
             </div>
 

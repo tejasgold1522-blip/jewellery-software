@@ -61,8 +61,8 @@
                     <option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank_transfer">Bank</option>
                 </select>
             </div>
-            <button class="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg">Enroll &amp; Print Barcode Card</button>
-            <p class="text-[11px] text-slate-500">A thermal card with the barcode prints after enrolment. Scan it on the next visit to collect.</p>
+            <button class="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg">Enroll &amp; Print Barcode Sticker</button>
+            <p class="text-[11px] text-slate-500">A barcode sticker (for your label printer) prints after enrolment — stick it on the scheme book and scan it on the next visit to collect.</p>
         </form>
     </div>
 
@@ -82,7 +82,7 @@
                     <div class="text-rose-600">Remaining ₹{{ $inr($scheme->remainingAmount()) }}</div>
                     <div class="flex gap-2 justify-end">
                         <a href="{{ route('schemes.show', $scheme) }}" class="px-3 py-1 rounded bg-amber-600 text-white font-semibold">Open / Collect</a>
-                        <a href="{{ route('schemes.card', $scheme) }}" class="px-3 py-1 rounded border border-slate-300 font-semibold">🏷️ Card</a>
+                        <a href="{{ route('schemes.label', $scheme) }}" class="px-3 py-1 rounded border border-slate-300 font-semibold">🏷️ Barcode</a>
                     </div>
                 </div>
             </div>

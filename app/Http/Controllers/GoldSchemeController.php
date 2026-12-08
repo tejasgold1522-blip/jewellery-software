@@ -132,8 +132,8 @@ class GoldSchemeController extends Controller
             $this->markPaid($first, $data['method'] ?? 'cash');
         }
 
-        // Print the member card (barcode) straight away
-        return redirect()->route('schemes.card', ['scheme' => $scheme, 'autoprint' => 1])
+        // Print the barcode sticker for the scheme book straight away
+        return redirect()->route('schemes.label', ['scheme' => $scheme, 'autoprint' => 1])
             ->with('success', "Scheme {$scheme->scheme_no} enrolled.");
     }
 
@@ -162,6 +162,23 @@ class GoldSchemeController extends Controller
 
         return redirect()->route('schemes.receipt', ['installment' => $installment, 'autoprint' => 1])
             ->with('success', "Instalment #{$installment->installment_no} collected.");
+    }
+
+    public const LABEL_SIZES = ['50x25', '38x25', '40x30', '50x30', '75x50', '100x50'];
+
+    /** Barcode-only sticker for the scheme book, sized for a barcode label printer. */
+    public function label(GoldScheme $scheme, Request $request)
+    {
+        $size = in_array($request->query('size'), self::LABEL_SIZES, true) ? $request->query('size') : '50x25';
+        [$w, $h] = array_map('intval', explode('x', $size));
+
+        return view('schemes.label', [
+            'scheme' => $scheme,
+            'size' => $size, 'w' => $w, 'h' => $h,
+            'sizes' => self::LABEL_SIZES,
+            'explicit' => $request->has('size'),
+            'autoprint' => $request->boolean('autoprint'),
+        ]);
     }
 
     public function card(GoldScheme $scheme, Request $request)

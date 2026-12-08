@@ -95,7 +95,8 @@
         <div class="bg-white rounded-xl border border-slate-200 p-5 text-center">
             <div class="[&>svg]:w-full [&>svg]:h-14">{!! \App\Support\Barcode128::svg($scheme->scheme_no, 2, 56) !!}</div>
             <div class="font-mono font-bold text-sm">{{ $scheme->scheme_no }}</div>
-            <a href="{{ route('schemes.card', $scheme) }}" class="mt-2 inline-block px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold hover:bg-slate-50">🏷️ Print member card</a>
+            <a href="{{ route('schemes.label', $scheme) }}" class="mt-2 inline-block px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-black">🏷️ Print barcode sticker</a>
+            <a href="{{ route('schemes.card', $scheme) }}" class="mt-2 inline-block px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50">Thermal card</a>
         </div>
 
         <form action="{{ route('schemes.destroy', $scheme) }}" method="POST" onsubmit="return confirm('Delete scheme {{ $scheme->scheme_no }} and all instalment records?');" class="text-center">

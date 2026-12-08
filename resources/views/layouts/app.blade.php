@@ -12,9 +12,13 @@
     <!-- Sidebar -->
     <aside class="no-print w-64 bg-slate-900 text-slate-200 flex-shrink-0 flex flex-col border-r border-slate-800">
         <div class="px-5 py-4 border-b border-slate-800 flex items-center gap-3">
-            <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-400 to-yellow-600 flex items-center justify-center text-slate-950 font-bold text-lg shadow">
-                ✦
-            </div>
+            @if($businessLogo)
+                <img src="{{ $businessLogo }}" alt="" class="w-10 h-10 rounded-lg bg-white object-contain p-0.5 shadow">
+            @else
+                <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-amber-400 to-yellow-600 flex items-center justify-center text-slate-950 font-bold text-lg shadow">
+                    ✦
+                </div>
+            @endif
             <div>
                 <div class="font-bold text-white tracking-tight truncate max-w-[150px]" title="{{ $businessName }}">{{ $businessName }}</div>
                 <div class="text-[11px] text-amber-400/90 uppercase tracking-wider truncate max-w-[150px]" title="{{ $businessTagline }}">{{ $businessTagline }}</div>

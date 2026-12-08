@@ -54,7 +54,16 @@ class GoldSchemeCardTest extends TestCase
         $response = $this->enroll();
 
         $scheme = GoldScheme::latest('id')->firstOrFail();
-        $response->assertRedirect(route('schemes.card', ['scheme' => $scheme, 'autoprint' => 1]));
+        $response->assertRedirect(route('schemes.label', ['scheme' => $scheme, 'autoprint' => 1]));
+
+        // Sticker: barcode + number only, sized for the label printer
+        $this->get(route('schemes.label', $scheme))->assertOk()
+            ->assertSee('size: 50mm 25mm', false)
+            ->assertSee('aria-label="' . $scheme->scheme_no . '"', false)
+            ->assertDontSee('Scheme Member')
+            ->assertDontSee('FULL BENEFIT');
+        $this->get(route('schemes.label', ['scheme' => $scheme, 'size' => '38x25']))->assertSee('size: 38mm 25mm', false);
+        $this->get(route('schemes.label', ['scheme' => $scheme, 'size' => 'junk']))->assertSee('size: 50mm 25mm', false);
         $this->assertMatchesRegularExpression('/^SCH-2026-\d{4}$/', $scheme->scheme_no);
         $this->assertSame('Scheme Member', Customer::where('phone', '9777700001')->value('name'));
         $this->assertEquals(2000, $scheme->total_paid);

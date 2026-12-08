@@ -23,20 +23,23 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         View::composer('*', function ($view) {
-            $businessName = 'JewelERP';
-            $tagline = 'Jewellery Suite';
-
-            if (Schema::hasTable('settings')) {
+            // Looked up once per request (the composer also runs for every partial)
+            $attrs = request()->attributes;
+            if (!$attrs->has('branding')) {
+                $branding = ['businessName' => 'JewelERP', 'businessTagline' => 'Jewellery Suite', 'businessLogo' => null];
                 try {
-                    $businessName = Setting::get('business_name', 'JewelERP') ?: 'JewelERP';
-                    $tagline = Setting::get('tagline', 'Jewellery Suite') ?: 'Jewellery Suite';
+                    if (Schema::hasTable('settings')) {
+                        $branding['businessName'] = Setting::get('business_name', 'JewelERP') ?: 'JewelERP';
+                        $branding['businessTagline'] = Setting::get('tagline', 'Jewellery Suite') ?: 'Jewellery Suite';
+                        $branding['businessLogo'] = \App\Http\Controllers\SettingsController::logoUrl();
+                    }
                 } catch (\Throwable) {
-                    // fallback
+                    // fallback to defaults
                 }
+                $attrs->set('branding', $branding);
             }
 
-            $view->with('businessName', $businessName);
-            $view->with('businessTagline', $tagline);
+            $view->with($attrs->get('branding'));
         });
     }
 }

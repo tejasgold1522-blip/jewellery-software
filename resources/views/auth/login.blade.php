@@ -9,7 +9,11 @@
 <body class="min-h-screen bg-slate-950 flex items-center justify-center p-4">
 <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
     <div class="bg-gradient-to-r from-slate-900 to-slate-800 p-6 text-center border-b border-amber-500/30">
-        <div class="inline-flex w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-600 items-center justify-center text-slate-950 font-bold text-2xl mb-2">✦</div>
+        @if($businessLogo ?? null)
+            <img src="{{ $businessLogo }}" alt="" class="mx-auto mb-2 h-16 max-w-[200px] rounded-xl bg-white object-contain p-1">
+        @else
+            <div class="inline-flex w-12 h-12 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-600 items-center justify-center text-slate-950 font-bold text-2xl mb-2">✦</div>
+        @endif
         <h1 class="text-xl font-bold text-white">{{ $businessName ?? 'JewelERP' }}</h1>
         <p class="text-xs text-amber-300/90 mt-1">{{ $businessTagline ?? 'Jewellery Suite' }}</p>
     </div>

@@ -117,6 +117,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/schemes', [GoldSchemeController::class, 'index'])->name('schemes.index');
     Route::get('/schemes/scan', [GoldSchemeController::class, 'scan'])->name('schemes.scan');
     Route::get('/schemes/{scheme}', [GoldSchemeController::class, 'show'])->whereNumber('scheme')->name('schemes.show');
+    Route::get('/schemes/{scheme}/label', [GoldSchemeController::class, 'label'])->name('schemes.label');
     Route::get('/schemes/{scheme}/card', [GoldSchemeController::class, 'card'])->name('schemes.card');
     Route::post('/schemes/{scheme}/collect', [GoldSchemeController::class, 'collect'])->name('schemes.collect');
     Route::get('/schemes/receipt/{installment}', [GoldSchemeController::class, 'receipt'])->name('schemes.receipt');
