@@ -41,7 +41,7 @@
     <span class="font-semibold">{{ $mode === 'voucher' ? 'Bullion slip' : 'Bullion statement' }} · Thermal 80mm</span>
     <div class="flex gap-2">
         <button onclick="window.print()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-1.5 rounded-lg">🖨️ Print (Ctrl+P)</button>
-        <a href="{{ route('bullion.index') }}" id="back" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">← Bullion Desk (F2)</a>
+        <a href="{{ route($rp . 'index') }}" id="back" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">← Bullion Desk (F2)</a>
     </div>
 </div>
 

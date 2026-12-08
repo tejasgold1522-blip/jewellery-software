@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminBranchController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BullionController;
+use App\Http\Controllers\NonGstDataController;
 use App\Http\Controllers\CustomerCrmController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceController;
@@ -164,6 +165,21 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::post('/customers/{customer}/receipts', [NonGstController::class, 'storeReceipt'])->name('receipts.store');
         Route::delete('/receipts/{receipt}', [NonGstController::class, 'destroyReceipt'])->name('receipts.destroy');
         Route::get('/password', [NonGstController::class, 'showPassword'])->name('password');
+
+        // Bullion desk with both books (GST + non-GST)
+        Route::get('/bullion', [BullionController::class, 'index'])->name('bullion.index');
+        Route::post('/bullion', [BullionController::class, 'store'])->name('bullion.store');
+        Route::post('/bullion/opening', [BullionController::class, 'storeOpening'])->name('bullion.opening');
+        Route::get('/bullion/party/{customer}', [BullionController::class, 'party'])->name('bullion.party');
+        Route::post('/bullion/party', [BullionController::class, 'storeParty'])->name('bullion.party.store');
+        Route::get('/bullion/print/{entry}', [BullionController::class, 'printEntry'])->name('bullion.print');
+        Route::delete('/bullion/{entry}', [BullionController::class, 'destroy'])->name('bullion.destroy');
+
+        // Backup & delete of the non-GST book
+        Route::get('/data', [NonGstDataController::class, 'index'])->name('data');
+        Route::get('/data/backup/{what}', [NonGstDataController::class, 'download'])->whereIn('what', ['bills', 'bullion'])->name('data.backup');
+        Route::get('/data/file/{name}', [NonGstDataController::class, 'file'])->name('data.file');
+        Route::post('/data/delete/{what}', [NonGstDataController::class, 'destroy'])->whereIn('what', ['bills', 'bullion'])->name('data.delete');
         Route::post('/password', [NonGstController::class, 'updatePassword'])->name('password.update');
     });
 });

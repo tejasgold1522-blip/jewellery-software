@@ -15,6 +15,35 @@ use Illuminate\Validation\Rule;
 
 class BullionController extends Controller
 {
+    /** Private panel (non-GST login): both books, route names under nongst.bullion.* */
+    private bool $private;
+
+    public function __construct()
+    {
+        $this->private = BullionEntry::showingAllBooks();
+        view()->share([
+            'privateBooks' => $this->private,
+            'rp' => $this->private ? 'nongst.bullion.' : 'bullion.',
+            'bullionLayout' => $this->private ? 'nongst.layout' : 'layouts.app',
+        ]);
+    }
+
+    private function route(string $name, $params = []): string
+    {
+        return route(($this->private ? 'nongst.bullion.' : 'bullion.') . $name, $params);
+    }
+
+    /** Which book a new entry goes to: always GST from the main app, chosen on the private panel. */
+    private function isGstBook(Request $request): bool
+    {
+        return !$this->private || $request->input('book', 'nongst') === 'gst';
+    }
+
+    private static function prefix(bool $isGst, string $gst, string $nonGst): string
+    {
+        return ($isGst ? $gst : $nonGst) . date('Y') . '-';
+    }
+
     public function index(Request $request)
     {
         [$from, $to] = $this->period($request);
@@ -67,7 +96,7 @@ class BullionController extends Controller
             ]);
         });
 
-        return redirect()->route('bullion.index')
+        return redirect($this->route('index'))
             ->with('success', "Party {$customer->name} added.")
             ->with('new_party_id', $customer->id);
     }
@@ -197,11 +226,13 @@ class BullionController extends Controller
         $charge = round((float) ($data['exchange_charge'] ?? 0), 2);
         $settled = round((float) ($data['settled_now'] ?? 0), 2);
 
-        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', 'BUL-' . date('Y') . '-');
+        $isGst = $this->isGstBook($request);
+        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', self::prefix($isGst, 'BUL-', 'NBL-'));
         $common = [
             'voucher_no' => $voucher,
+            'is_gst' => $isGst,
             'customer_id' => $data['customer_id'],
-            'branch_id' => Auth::user()->branch_id,
+            'branch_id' => Auth::user()?->branch_id,
             'entry_date' => $data['entry_date'],
             'reference_no' => $data['reference_no'] ?? null,
             'created_by' => Auth::id(),
@@ -233,7 +264,7 @@ class BullionController extends Controller
 
         if ($request->boolean('print_slip')) {
             $first = BullionEntry::where('voucher_no', $voucher)->orderBy('id')->first();
-            return redirect()->route('bullion.print', ['entry' => $first->id, 'autoprint' => 1]);
+            return redirect($this->route('print', ['entry' => $first->id, 'autoprint' => 1]));
         }
         return back()->with('success', "Exchange voucher {$voucher} saved.");
     }
@@ -295,13 +326,15 @@ class BullionController extends Controller
             'cash_payment' => [$total, 0],
         };
 
-        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', 'BUL-' . date('Y') . '-');
+        $isGst = $this->isGstBook($request);
+        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', self::prefix($isGst, 'BUL-', 'NBL-'));
 
-        DB::transaction(function () use ($data, $type, $isMetal, $gross, $purity, $fine, $rate, $metalAmount, $gstRate, $gstAmount, $total, $cashDelta, $metalDelta, $voucher, $isPriced) {
+        DB::transaction(function () use ($data, $type, $isMetal, $gross, $purity, $fine, $rate, $metalAmount, $gstRate, $gstAmount, $total, $cashDelta, $metalDelta, $voucher, $isPriced, $isGst) {
             $common = [
                 'voucher_no' => $voucher,
+                'is_gst' => $isGst,
                 'customer_id' => $data['customer_id'],
-                'branch_id' => Auth::user()->branch_id,
+                'branch_id' => Auth::user()?->branch_id,
                 'entry_date' => $data['entry_date'],
                 'reference_no' => $data['reference_no'] ?? null,
                 'created_by' => Auth::id(),
@@ -342,7 +375,7 @@ class BullionController extends Controller
 
         if ($request->boolean('print_slip')) {
             $first = BullionEntry::where('voucher_no', $voucher)->orderBy('id')->first();
-            return redirect()->route('bullion.print', ['entry' => $first->id, 'autoprint' => 1]);
+            return redirect($this->route('print', ['entry' => $first->id, 'autoprint' => 1]));
         }
         return back()->with('success', "Bullion voucher {$voucher} saved.");
     }
@@ -360,11 +393,13 @@ class BullionController extends Controller
             'silver_side' => 'required|in:collect,give',
         ]);
 
-        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', 'BOP-' . date('Y') . '-');
+        $isGst = $this->isGstBook($request);
+        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', self::prefix($isGst, 'BOP-', 'NOP-'));
         $common = [
             'voucher_no' => $voucher,
+            'is_gst' => $isGst,
             'customer_id' => $data['customer_id'],
-            'branch_id' => Auth::user()->branch_id,
+            'branch_id' => Auth::user()?->branch_id,
             'entry_date' => $data['entry_date'],
             'type' => 'opening',
             'created_by' => Auth::id(),

@@ -1,18 +1,18 @@
-@extends('layouts.app')
+@extends($bullionLayout ?? 'layouts.app')
 
 @section('header', 'Bullion Ledger — ' . $customer->name)
 
 @section('content')
 <div class="space-y-5">
     <div class="flex flex-wrap items-end justify-between gap-3 no-print">
-        <a href="{{ route('bullion.index') }}" class="text-xs text-amber-700 hover:underline">← Bullion Desk</a>
+        <a href="{{ route($rp . 'index') }}" class="text-xs text-amber-700 hover:underline">← Bullion Desk</a>
         <div class="flex items-end gap-2 text-xs">
             <form method="GET" class="flex items-end gap-2">
                 <div><label class="block text-slate-500">From</label><input type="date" name="from" value="{{ $from }}" class="border border-slate-300 rounded-lg px-2 py-1"></div>
                 <div><label class="block text-slate-500">To</label><input type="date" name="to" value="{{ $to }}" class="border border-slate-300 rounded-lg px-2 py-1"></div>
                 <button class="bg-slate-900 text-white px-3 py-1.5 rounded-lg">Apply</button>
             </form>
-            <a href="{{ route('bullion.party', ['customer' => $customer->id, 'from' => $from, 'to' => $to, 'thermal' => 1, 'autoprint' => 1]) }}" class="bg-slate-900 text-white px-3 py-1.5 rounded-lg">🧾 Thermal statement</a>
+            <a href="{{ route($rp . 'party', ['customer' => $customer->id, 'from' => $from, 'to' => $to, 'thermal' => 1, 'autoprint' => 1]) }}" class="bg-slate-900 text-white px-3 py-1.5 rounded-lg">🧾 Thermal statement</a>
             <button onclick="window.print()" class="bg-amber-600 text-white px-3 py-1.5 rounded-lg">🖨️ Print A4</button>
         </div>
     </div>

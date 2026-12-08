@@ -7,8 +7,7 @@
     <title>@yield('title', 'JewelERP — Complete Jewellery Shop Management')</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-slate-50 text-slate-800 antialiased {{ request()->routeIs('nongst.*') ? 'nongst-mode' : '' }}">
-<div class="nongst-banner no-print">🔒 NON-GST VIEW</div>
+<body class="bg-slate-50 text-slate-800 antialiased">
 <div class="min-h-screen flex">
     <!-- Sidebar -->
     <aside class="no-print w-64 bg-slate-900 text-slate-200 flex-shrink-0 flex flex-col border-r border-slate-800">

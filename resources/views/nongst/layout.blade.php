@@ -22,6 +22,8 @@
         <nav class="flex flex-wrap items-center gap-1 text-sm">
             <a href="{{ route('nongst.dashboard', ['tab' => 'nongst']) }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.dashboard') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Overview</a>
             <a href="{{ route('nongst.pos') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.pos') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">+ Non-GST Bill</a>
+            <a href="{{ route('nongst.bullion.index') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.bullion.*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Bullion</a>
+            <a href="{{ route('nongst.data') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.data*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Backup &amp; Delete</a>
             <a href="{{ route('nongst.password') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.password') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Password</a>
             <form action="{{ route('nongst.logout') }}" method="POST">
                 @csrf

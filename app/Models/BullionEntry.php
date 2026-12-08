@@ -26,7 +26,23 @@ class BullionEntry extends Model
 
     protected function casts(): array
     {
-        return ['entry_date' => 'date'];
+        return ['entry_date' => 'date', 'is_gst' => 'boolean'];
+    }
+
+    /** True on the private (non-GST login) panel, which sees both books. */
+    public static function showingAllBooks(): bool
+    {
+        return app()->bound('request') && request()->routeIs('nongst.*');
+    }
+
+    /** The main app sees only the GST book; the private panel sees GST and non-GST together. */
+    protected static function booted(): void
+    {
+        static::addGlobalScope('gst_book', function (\Illuminate\Database\Eloquent\Builder $q) {
+            if (!self::showingAllBooks()) {
+                $q->where('bullion_entries.is_gst', true);
+            }
+        });
     }
 
     public function customer()

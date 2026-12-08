@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends($bullionLayout ?? 'layouts.app')
 
 @section('header', 'Bullion Desk — Gold & Silver Trading')
 
@@ -38,9 +38,16 @@
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <!-- New transaction -->
-        <form x-data="bullionForm()" action="{{ route('bullion.store') }}" method="POST" class="xl:col-span-2 bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs">
+        <form x-data="bullionForm()" action="{{ route($rp . 'store') }}" method="POST" class="xl:col-span-2 bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs">
             @csrf
             <h2 class="text-sm font-semibold text-slate-800">New Bullion Transaction</h2>
+            @if($privateBooks ?? false)
+                <div class="flex items-center gap-3 rounded-lg border-2 border-rose-300 bg-rose-50 px-3 py-2">
+                    <span class="font-semibold text-rose-800">Book</span>
+                    <label class="flex items-center gap-1"><input type="radio" name="book" value="nongst" @checked(old('book', 'nongst') === 'nongst')> Non-GST</label>
+                    <label class="flex items-center gap-1"><input type="radio" name="book" value="gst" @checked(old('book') === 'gst')> GST (shows in main app)</label>
+                </div>
+            @endif
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
                 <div class="md:col-span-2">
@@ -222,7 +229,7 @@
 
         <div class="space-y-6">
         <!-- Quick new party -->
-        <form action="{{ route('bullion.party.store') }}" method="POST" class="bg-white border border-amber-200 rounded-xl p-5 space-y-2 text-xs">
+        <form action="{{ route($rp . 'party.store') }}" method="POST" class="bg-white border border-amber-200 rounded-xl p-5 space-y-2 text-xs">
             @csrf
             <h2 class="text-sm font-semibold text-slate-800">+ New Party</h2>
             <input id="party_name" type="text" name="party_name" value="{{ old('party_name') }}" required maxlength="120" placeholder="Party / firm name" class="w-full border border-slate-300 rounded-lg px-2 py-2">
@@ -233,10 +240,17 @@
         </form>
 
         <!-- Opening balance -->
-        <form action="{{ route('bullion.opening') }}" method="POST" class="bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs h-fit">
+        <form action="{{ route($rp . 'opening') }}" method="POST" class="bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs h-fit">
             @csrf
             <h2 class="text-sm font-semibold text-slate-800">Opening Balance</h2>
             <p class="text-slate-500">Carry forward a party's balance from your old books.</p>
+            @if($privateBooks ?? false)
+                <div class="flex items-center gap-3 rounded-lg border-2 border-rose-300 bg-rose-50 px-3 py-2">
+                    <span class="font-semibold text-rose-800">Book</span>
+                    <label class="flex items-center gap-1"><input type="radio" name="book" value="nongst" @checked(old('book', 'nongst') === 'nongst')> Non-GST</label>
+                    <label class="flex items-center gap-1"><input type="radio" name="book" value="gst" @checked(old('book') === 'gst')> GST (shows in main app)</label>
+                </div>
+            @endif
             <select name="customer_id" required class="w-full border border-slate-300 rounded-lg px-2 py-2">
                 <option value="">Select party…</option>
                 @foreach($customers as $c)
@@ -298,7 +312,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse($balances as $b)
                         <tr>
-                            <td class="px-2 py-2 font-medium"><a href="{{ route('bullion.party', ['customer' => $b->customer_id, 'from' => $from, 'to' => $to]) }}" class="text-amber-700 hover:underline">{{ $b->customer->name ?? '#' . $b->customer_id }}</a></td>
+                            <td class="px-2 py-2 font-medium"><a href="{{ route($rp . 'party', ['customer' => $b->customer_id, 'from' => $from, 'to' => $to]) }}" class="text-amber-700 hover:underline">{{ $b->customer->name ?? '#' . $b->customer_id }}</a></td>
                             @include('bullion.partials.cash', ['v' => $b->open_cash])
                             <td class="px-2 py-2 text-right">₹{{ \App\Support\Inr::format($b->period_debit, 2) }}</td>
                             <td class="px-2 py-2 text-right">₹{{ \App\Support\Inr::format($b->period_credit, 2) }}</td>
@@ -310,7 +324,7 @@
                             <td class="px-2 py-2 text-right whitespace-nowrap">
                                 @foreach(['Gold' => $b->close_gold, 'Silver' => $b->close_silver] as $m => $v)
                                     @if($v < -0.0005)
-                                        <a href="{{ route('bullion.index', ['party' => $b->customer_id, 'deliver' => $m]) }}" class="inline-block bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded px-2 py-0.5 ml-1">Give {{ $m }}</a>
+                                        <a href="{{ route($rp . 'index', ['party' => $b->customer_id, 'deliver' => $m]) }}" class="inline-block bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded px-2 py-0.5 ml-1">Give {{ $m }}</a>
                                     @endif
                                 @endforeach
                             </td>
@@ -335,7 +349,9 @@
                     @foreach($recent as $e)
                         <tr>
                             <td class="px-2 py-2 whitespace-nowrap">{{ $e->entry_date->format('d M Y') }}</td>
-                            <td class="px-2 py-2 font-medium">{{ $e->voucher_no }}</td>
+                            <td class="px-2 py-2 font-medium whitespace-nowrap">{{ $e->voucher_no }}
+                                @if($privateBooks ?? false)<span class="ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold {{ $e->is_gst ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800' }}">{{ $e->is_gst ? 'GST' : 'NON-GST' }}</span>@endif
+                            </td>
                             <td class="px-2 py-2">{{ $e->customer->name ?? '-' }}</td>
                             <td class="px-2 py-2 text-slate-600">{{ $e->typeLabel() }}</td>
                             <td class="px-2 py-2 text-right">{{ $e->fine_weight > 0 ? \App\Support\Inr::format($e->fine_weight, 3) . 'g ' . $e->metal : '' }}</td>
@@ -343,8 +359,8 @@
                             @include('bullion.partials.cash', ['v' => $e->cash_delta])
                             @include('bullion.partials.metal', ['v' => $e->metal_delta, 'metal' => $e->metal])
                             <td class="px-2 py-2 text-right">
-                                <a href="{{ route('bullion.print', $e) }}" class="text-amber-700 hover:underline mr-2">Print</a>
-                                <form class="inline" action="{{ route('bullion.destroy', $e) }}" method="POST" onsubmit="return confirm('Delete this entry?')">
+                                <a href="{{ route($rp . 'print', $e) }}" class="text-amber-700 hover:underline mr-2">Print</a>
+                                <form class="inline" action="{{ route($rp . 'destroy', $e) }}" method="POST" onsubmit="return confirm('Delete this entry?')">
                                     @csrf @method('DELETE')
                                     <button class="text-rose-600 hover:underline">Delete</button>
                                 </form>
