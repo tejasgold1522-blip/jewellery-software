@@ -22,7 +22,12 @@ class ReceivableAllocator
 
     public static function nextNumber(string $modelClass, string $column, string $prefix): string
     {
-        $query = $modelClass === Invoice::class ? Invoice::allBooks() : $modelClass::query();
+        // Numbers must be unique across both books, so look past the GST-book scopes
+        $query = match ($modelClass) {
+            Invoice::class => Invoice::allBooks(),
+            \App\Models\BullionEntry::class => \App\Models\BullionEntry::withoutGlobalScope('gst_book'),
+            default => $modelClass::query(),
+        };
         $next = (clone $query)->where($column, 'like', "{$prefix}%")->count() + 1;
         do {
             $number = $prefix . str_pad($next++, 4, '0', STR_PAD_LEFT);

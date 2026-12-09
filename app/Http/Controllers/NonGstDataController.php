@@ -50,24 +50,31 @@ class NonGstDataController extends Controller
                 ],
             ],
             'files' => $files,
+            'copyDir' => self::copyDir(),
         ]);
     }
 
+    /**
+     * Save a backup on this computer (app folder + Documents\JewelERP Backups), then let the page
+     * start the browser download. If the browser blocks the download the file is still saved.
+     */
     public function download(string $what)
     {
-        $name = $this->fileName($what);
+        $name = $this->saveBackup($what);
+        if (!$name) {
+            return back()->withErrors(['backup' => 'Could not save the backup file.']);
+        }
 
-        return response()->streamDownload(
-            fn () => print(json_encode($this->snapshot($what), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)),
-            $name,
-            ['Content-Type' => 'application/json']
-        );
+        $where = self::copyDir() ? ' and in ' . self::copyDir() : '';
+        return redirect()->route('nongst.data')
+            ->with('success', "Backup {$name} saved on this computer{$where}.")
+            ->with('auto_download', $name);
     }
 
     /** Download one of the backups saved automatically before a delete. */
     public function file(string $name)
     {
-        abort_unless(preg_match('/^nongst-(bills|bullion)-[0-9-]+\.json$/', $name), 404);
+        abort_unless(self::validName($name), 404);
         $path = self::DIR . '/' . $name;
         abort_unless(Storage::exists($path), 404);
 
@@ -88,9 +95,8 @@ class NonGstDataController extends Controller
         }
 
         // Safety copy first; if it cannot be written, do not delete anything.
-        $name = $this->fileName($what);
-        $saved = Storage::put(self::DIR . '/' . $name, json_encode($this->snapshot($what), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-        if (!$saved) {
+        $name = $this->saveBackup($what);
+        if (!$name) {
             return back()->withErrors(['confirm' => 'Could not save the backup file, so nothing was deleted.']);
         }
 
@@ -126,7 +132,23 @@ class NonGstDataController extends Controller
             return back()->withErrors(['password' => 'Wrong panel password. Nothing was restored.']);
         }
 
-        $data = json_decode((string) file_get_contents($request->file('backup')->getRealPath()), true);
+        return $this->restoreData(json_decode((string) file_get_contents($request->file('backup')->getRealPath()), true));
+    }
+
+    /** Restore straight from a backup saved on this computer — no download/upload needed. */
+    public function restoreSaved(string $name, Request $request)
+    {
+        $request->validate(['password' => 'required|string']);
+        if (!Hash::check($request->password, Auth::guard('nongst')->user()->password)) {
+            return back()->withErrors(['password' => 'Wrong panel password. Nothing was restored.']);
+        }
+        abort_unless(self::validName($name) && Storage::exists(self::DIR . '/' . $name), 404);
+
+        return $this->restoreData(json_decode((string) Storage::get(self::DIR . '/' . $name), true));
+    }
+
+    private function restoreData($data)
+    {
         $type = is_array($data) ? ($data['type'] ?? null) : null;
         if (!in_array($type, ['nongst-bills', 'nongst-bullion'], true)) {
             return back()->withErrors(['backup' => 'This is not a JewelERP non-GST backup file.']);
@@ -271,9 +293,54 @@ class NonGstDataController extends Controller
         return DB::table($table)->insertGetId($values);
     }
 
+    private static function validName(string $name): bool
+    {
+        return (bool) preg_match('/^nongst-(bills|bullion)-[0-9-]+\\.json$/', $name);
+    }
+
+    /** Folder the owner can open in File Explorer; NONGST_BACKUP_DIR overrides it. Not used in tests. */
+    public static function copyDir(): ?string
+    {
+        if (app()->runningUnitTests()) {
+            return null;
+        }
+        $dir = env('NONGST_BACKUP_DIR') ?: (getenv('USERPROFILE') ? getenv('USERPROFILE') . '\\Documents\\JewelERP Backups' : null);
+        return $dir ?: null;
+    }
+
+    /** Write a backup into the app folder and a copy into the Documents folder. Returns the file name, or null. */
+    private function saveBackup(string $what): ?string
+    {
+        $name = $this->fileName($what);
+        $json = json_encode($this->snapshot($what), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        if (!Storage::put(self::DIR . '/' . $name, $json)) {
+            return null;
+        }
+
+        $dir = self::copyDir();
+        if ($dir) {
+            try {
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0777, true);
+                }
+                file_put_contents($dir . DIRECTORY_SEPARATOR . $name, $json);
+            } catch (\Throwable $e) {
+                report($e); // the copy in the app folder is enough to carry on
+            }
+        }
+
+        return $name;
+    }
+
     private function fileName(string $what): string
     {
-        return 'nongst-' . $what . '-' . now()->format('Y-m-d-His') . '.json';
+        // Never overwrite an earlier backup, even one saved in the same second
+        $base = 'nongst-' . $what . '-' . now()->format('Y-m-d-His');
+        $name = $base . '.json';
+        for ($n = 2; Storage::exists(self::DIR . '/' . $name); $n++) {
+            $name = "{$base}-{$n}.json";
+        }
+        return $name;
     }
 
     /** Everything in the non-GST book of that kind, with the parties' names for reading the file later. */

@@ -102,15 +102,20 @@ class BullionController extends Controller
     }
 
     /** 80mm slip for one voucher, with the party's balance right after it. */
-    public function printEntry(BullionEntry $entry, Request $request)
+    public function printEntry(int $entry, Request $request)
     {
+        // A non-GST slip saved from the main desk is printable once, in the session that saved it
+        $allBooks = $this->private || in_array($entry, $request->session()->get('bullion_print_ids', []), true);
+        $query = fn () => $allBooks ? BullionEntry::withoutGlobalScope('gst_book') : BullionEntry::query();
+        $entry = $query()->findOrFail($entry);
+
         $entries = $entry->voucher_no
-            ? BullionEntry::where('voucher_no', $entry->voucher_no)->orderBy('id')->get()
+            ? $query()->where('voucher_no', $entry->voucher_no)->orderBy('id')->get()
             : collect([$entry]);
         $lastId = $entries->max('id');
         $date = $entry->entry_date->toDateString();
 
-        $after = BullionEntry::where('customer_id', $entry->customer_id)
+        $after = $query()->where('customer_id', $entry->customer_id)
             ->where(fn ($q) => $q->whereDate('entry_date', '<', $date)
                 ->orWhere(fn ($q) => $q->whereDate('entry_date', $date)->where('id', '<=', $lastId)))
             ->selectRaw("COALESCE(SUM(cash_delta),0) as cash,
@@ -204,6 +209,7 @@ class BullionController extends Controller
             'gross_weight' => 'required|numeric|gt:0',
             'purity_pct' => 'required|numeric|gt:0|max:100',
             'pure_purity' => 'required|numeric|gt:0|max:100',
+            'fine_override' => 'nullable|numeric|gt:0|lte:gross_weight',
             'pure_weight' => 'nullable|numeric|min:0',
             'exchange_charge' => 'nullable|numeric|min:0',
             'settled_now' => 'nullable|numeric|min:0',
@@ -213,11 +219,16 @@ class BullionController extends Controller
         ], [
             'gross_weight.gt' => 'Enter the weight of the impure metal received.',
             'purity_pct.gt' => 'Enter the touch / purity of the impure metal.',
+            'fine_override.lte' => 'Fine weight cannot be more than the impure weight.',
         ]);
 
         $inGross = round((float) $data['gross_weight'], 3);
         $inPurity = (float) $data['purity_pct'];
-        $inFine = round($inGross * $inPurity / 100, 3);
+        // Exact fine is kept for the records; the counter may round the fine it credits (that is what prints)
+        $calcFine = round($inGross * $inPurity / 100, 4);
+        $inFine = ($data['fine_override'] ?? null) !== null && $data['fine_override'] !== ''
+            ? round((float) $data['fine_override'], 3)
+            : round($calcFine, 3);
         $outPurity = (float) $data['pure_purity'];
         $outGross = ($data['pure_weight'] ?? '') === '' || $data['pure_weight'] === null
             ? round($inFine * 100 / $outPurity, 3)
@@ -238,10 +249,10 @@ class BullionController extends Controller
             'created_by' => Auth::id(),
         ];
 
-        DB::transaction(function () use ($common, $data, $inGross, $inPurity, $inFine, $outGross, $outPurity, $outFine, $charge, $settled) {
+        DB::transaction(function () use ($common, $data, $inGross, $inPurity, $inFine, $calcFine, $outGross, $outPurity, $outFine, $charge, $settled) {
             BullionEntry::create($common + [
                 'type' => 'exchange_in', 'metal' => $data['metal'], 'gross_weight' => $inGross, 'purity_pct' => $inPurity,
-                'fine_weight' => $inFine, 'metal_delta' => -$inFine, 'notes' => $data['notes'] ?? null,
+                'fine_weight' => $inFine, 'calc_fine_weight' => $calcFine, 'metal_delta' => -$inFine, 'notes' => $data['notes'] ?? null,
             ]);
             if ($outFine > 0) {
                 BullionEntry::create($common + [
@@ -326,7 +337,8 @@ class BullionController extends Controller
             'cash_payment' => [$total, 0],
         };
 
-        $isGst = $this->isGstBook($request);
+        // Sales / purchases: the GST % decides the book — 0% is a non-GST deal (private panel only)
+        $isGst = $isPriced ? $gstRate > 0 : $this->isGstBook($request);
         $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', self::prefix($isGst, 'BUL-', 'NBL-'));
 
         DB::transaction(function () use ($data, $type, $isMetal, $gross, $purity, $fine, $rate, $metalAmount, $gstRate, $gstAmount, $total, $cashDelta, $metalDelta, $voucher, $isPriced, $isGst) {
@@ -373,11 +385,18 @@ class BullionController extends Controller
 
         AuditService::log('Bullion', $type, "Bullion {$voucher}: " . BullionEntry::TYPES[$type]);
 
+        $movedToPrivate = !$isGst && !$this->private;
         if ($request->boolean('print_slip')) {
-            $first = BullionEntry::where('voucher_no', $voucher)->orderBy('id')->first();
+            $first = BullionEntry::withoutGlobalScope('gst_book')->where('voucher_no', $voucher)->orderBy('id')->first();
+            if ($movedToPrivate) {
+                // Hidden from the main desk; only this session may print the slip it just made
+                $request->session()->push('bullion_print_ids', $first->id);
+            }
             return redirect($this->route('print', ['entry' => $first->id, 'autoprint' => 1]));
         }
-        return back()->with('success', "Bullion voucher {$voucher} saved.");
+        return back()->with('success', $movedToPrivate
+            ? "Voucher {$voucher} saved with 0% GST, so it is in the Non-GST book (Private Books panel) and not shown on this desk."
+            : "Bullion voucher {$voucher} saved.");
     }
 
     public function storeOpening(Request $request)

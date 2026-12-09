@@ -24,7 +24,10 @@
         <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4" x-data="{ open: false }">
             <div class="flex items-center justify-between">
                 <h2 class="font-bold text-slate-900">{{ $box['title'] }}</h2>
-                <a href="{{ route('nongst.data.backup', $what) }}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm px-4 py-2 rounded-lg">⬇ Download backup</a>
+                <form action="{{ route('nongst.data.backup', $what) }}" method="POST">
+                    @csrf
+                    <button class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm px-4 py-2 rounded-lg">💾 Save backup</button>
+                </form>
             </div>
             <dl class="grid grid-cols-2 gap-y-1 text-sm">
                 @foreach($box['lines'] as $label => $value)
@@ -53,7 +56,7 @@
     @csrf
     <div>
         <h2 class="font-bold text-slate-900">♻️ Restore from backup</h2>
-        <p class="text-xs text-slate-500">Pick a backup file (bills or bullion). Records already in the books are skipped, so restoring the same file twice is safe. Parties that were removed are re-created by mobile number.</p>
+        <p class="text-xs text-slate-500">To restore a backup saved on this computer, use its ♻️ Restore button below. Use this box for a file from a pen drive or another computer (bills or bullion). Records already in the books are skipped, so restoring the same file twice is safe. Parties that were removed are re-created by mobile number.</p>
     </div>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
         <input type="file" name="backup" accept=".json,application/json" required class="md:col-span-2 border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
@@ -63,16 +66,38 @@
 </form>
 
 <div class="bg-white rounded-xl border border-slate-200 p-5 mt-5">
-    <h2 class="font-bold text-slate-900 mb-1">Backups saved before deleting</h2>
-    <p class="text-xs text-slate-500 mb-3">Kept on this computer in <code>storage/app/private/backups/nongst</code>. Download one to keep it on a pen drive.</p>
+    <h2 class="font-bold text-slate-900 mb-1">Backups on this computer</h2>
+    <p class="text-xs text-slate-500 mb-3">
+        Every backup (saved by you, or automatically before a delete) is kept here.
+        @if($copyDir)
+            A copy of each is also in <b class="font-mono">{{ $copyDir }}</b>. Open that folder in File Explorer to copy it to a pen drive.
+        @endif
+    </p>
     @forelse($files as $f)
-        <div class="flex justify-between items-center text-sm border-b border-slate-100 py-1.5">
-            <span class="font-mono">{{ $f['name'] }}</span>
-            <span class="text-slate-500 text-xs">{{ date('d-m-Y h:i A', $f['time']) }} · {{ number_format($f['size'] / 1024, 1) }} KB</span>
-            <a href="{{ route('nongst.data.file', $f['name']) }}" class="text-indigo-700 font-semibold hover:underline">Download</a>
+        <div class="border-b border-slate-100 py-2 text-sm" x-data="{ restore: false }">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+                <span class="font-mono">{{ $f['name'] }}</span>
+                <span class="text-slate-500 text-xs">{{ date('d-m-Y h:i A', $f['time']) }} · {{ number_format($f['size'] / 1024, 1) }} KB</span>
+                <span class="flex gap-3">
+                    <a href="{{ route('nongst.data.file', $f['name']) }}" class="text-indigo-700 font-semibold hover:underline">Download</a>
+                    <button type="button" @click="restore = !restore" class="text-emerald-700 font-semibold hover:underline">♻️ Restore</button>
+                </span>
+            </div>
+            <form x-show="restore" x-cloak action="{{ route('nongst.data.restore.saved', $f['name']) }}" method="POST"
+                  onsubmit="this.querySelector('button').disabled = true" class="mt-2 flex flex-wrap gap-2 items-center rounded-lg bg-emerald-50 border border-emerald-200 p-2">
+                @csrf
+                <span class="text-xs text-emerald-900">Put these records back (anything already present is skipped):</span>
+                <input type="password" name="password" required placeholder="Panel password" autocomplete="current-password" class="border border-slate-300 rounded-lg px-2 py-1 text-sm">
+                <button class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-1 rounded-lg text-sm">Restore now</button>
+            </form>
         </div>
     @empty
         <div class="text-sm text-slate-500">None yet.</div>
     @endforelse
 </div>
+
+@if(session('auto_download'))
+    {{-- Also try the normal browser download; the file is already saved either way --}}
+    <iframe src="{{ route('nongst.data.file', session('auto_download')) }}" class="hidden" title="download"></iframe>
+@endif
 @endsection

@@ -181,20 +181,20 @@ class NonGstBullionReceiptsTest extends TestCase
         $today = now()->toDateString();
         $base = ['customer_id' => $this->customer->id, 'entry_date' => $today];
 
-        // Advance booking: fix 10g fine @ ₹7,000, ₹20,000 advance received
+        // Advance booking: fix 10g fine @ ₹7,000 + 3% GST = ₹72,100, ₹20,000 advance received
         $this->post(route('bullion.store'), $base + [
             'type' => 'rate_fix_sale', 'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100,
-            'rate' => 7000, 'gst_rate' => 0, 'settled_now' => 20000, 'payment_method' => 'cash',
+            'rate' => 7000, 'gst_rate' => 3, 'settled_now' => 20000, 'payment_method' => 'cash',
         ])->assertSessionHasNoErrors();
 
         $sum = fn ($col, $metal = null) => (float) BullionEntry::where('customer_id', $this->customer->id)
             ->when($metal, fn ($q) => $q->where('metal', $metal))->sum($col);
-        $this->assertEquals(50000, $sum('cash_delta'));            // still to collect
+        $this->assertEquals(52100, $sum('cash_delta'));            // still to collect
         $this->assertEquals(-10, $sum('metal_delta', 'Gold'));      // 10g to give
 
         // Deliver the booked metal, then collect the balance
         $this->post(route('bullion.store'), $base + ['type' => 'metal_issue', 'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100]);
-        $this->post(route('bullion.store'), $base + ['type' => 'cash_receipt', 'amount' => 50000, 'payment_method' => 'bank_transfer']);
+        $this->post(route('bullion.store'), $base + ['type' => 'cash_receipt', 'amount' => 52100, 'payment_method' => 'bank_transfer']);
         $this->assertEquals(0, $sum('cash_delta'));
         $this->assertEquals(0, $sum('metal_delta', 'Gold'));
 

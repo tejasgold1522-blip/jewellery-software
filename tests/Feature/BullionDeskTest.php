@@ -36,10 +36,10 @@ class BullionDeskTest extends TestCase
     {
         $party = Customer::create(['customer_code' => 'CUST-9001', 'name' => 'Slip Party', 'phone' => '9000022222']);
 
-        // 10g gold sold at ₹7,000, ₹20,000 received now → ₹50,000 to collect
+        // 10g gold sold at ₹7,000 + 3% GST = ₹72,100, ₹20,000 received now → ₹52,100 to collect
         $response = $this->post(route('bullion.store'), [
             'customer_id' => $party->id, 'entry_date' => now()->toDateString(), 'type' => 'sale_fixed',
-            'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100, 'rate' => 7000, 'gst_rate' => 0,
+            'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100, 'rate' => 7000, 'gst_rate' => 3,
             'settled_now' => 20000, 'payment_method' => 'cash', 'print_slip' => 1,
         ])->assertSessionHasNoErrors();
 
@@ -54,8 +54,8 @@ class BullionDeskTest extends TestCase
         $this->get(route('bullion.print', $first->id))->assertOk()
             ->assertSee('BULLION SLIP')->assertSee('size: 80mm', false)
             ->assertSee('Previous balance')->assertSee('NEW BALANCE')
-            ->assertSee('+ ₹50,000.00 (added)', false)
-            ->assertSee('₹50,000.00 Due from you', false)->assertSee('Received from you (cash)', false);
+            ->assertSee('+ ₹52,100.00 (added)', false)
+            ->assertSee('₹52,100.00 Due from you', false)->assertSee('Received from you (cash)', false);
 
         // Desk shows the party's live position; statement prints on thermal with closing balances
         $this->get(route('bullion.index'))->assertOk()->assertSee('+ New Party')->assertSee('"silver":2000', false);
@@ -101,8 +101,8 @@ class BullionDeskTest extends TestCase
         $party = Customer::create(['customer_code' => 'CUST-9003', 'name' => 'Booking Party', 'phone' => '9000044444']);
         $base = ['customer_id' => $party->id, 'entry_date' => now()->toDateString()];
 
-        // Book 100g at ₹13,000 → 100g pending to give, ₹13,00,000 to collect
-        $this->post(route('bullion.store'), $base + ['type' => 'rate_fix_sale', 'metal' => 'Gold', 'gross_weight' => 100, 'purity_pct' => 100, 'rate' => 13000, 'gst_rate' => 0]);
+        // Book 100g at ₹13,000 + 3% GST → 100g pending to give, ₹13,39,000 to collect
+        $this->post(route('bullion.store'), $base + ['type' => 'rate_fix_sale', 'metal' => 'Gold', 'gross_weight' => 100, 'purity_pct' => 100, 'rate' => 13000, 'gst_rate' => 3]);
         $this->get(route('bullion.index', ['party' => $party->id, 'deliver' => 'Gold']))->assertOk()
             ->assertSee('Give Gold')->assertSee('Deliver booked / pending metal');
 
@@ -111,7 +111,7 @@ class BullionDeskTest extends TestCase
             ->assertSessionHasNoErrors();
         $sum = fn ($col) => round((float) BullionEntry::where('customer_id', $party->id)->sum($col), 3);
         $this->assertEquals(-60, $sum('metal_delta'));
-        $this->assertEquals(1300000, $sum('cash_delta')); // no new charge
+        $this->assertEquals(1339000, $sum('cash_delta')); // no new charge
 
         $delivery = BullionEntry::where('customer_id', $party->id)->where('type', 'metal_delivery')->firstOrFail();
         $this->get(route('bullion.print', $delivery->id))->assertOk()
@@ -128,5 +128,34 @@ class BullionDeskTest extends TestCase
         $this->assertSame('999.00', \App\Support\Inr::format(999));
         $this->assertSame('-1,50,000.00', \App\Support\Inr::format(-150000));
         $this->assertSame('2,000.000', \App\Support\Inr::format(2000, 3));
+    }
+
+    public function test_exchange_fine_can_be_rounded_and_exact_fine_is_kept_but_not_printed(): void
+    {
+        $party = Customer::create(['customer_code' => 'CUST-9004', 'name' => 'Round Party', 'phone' => '9000055555']);
+        $base = ['customer_id' => $party->id, 'entry_date' => now()->toDateString(), 'type' => 'exchange', 'metal' => 'Gold',
+            'gross_weight' => 10.237, 'purity_pct' => 91.6, 'pure_purity' => 99.5]; // exact fine 9.377092 → 9.3771
+
+        $this->get(route('bullion.index'))->assertSee('fine_override', false);
+        $this->post(route('bullion.store'), $base + ['fine_override' => 99])->assertSessionHasErrors('fine_override');
+
+        // Round 9.3771 up to 9.380 and give pure for that; balance even
+        $this->post(route('bullion.store'), $base + ['fine_override' => 9.38, 'print_slip' => 1])->assertSessionHasNoErrors();
+        $in = BullionEntry::where('customer_id', $party->id)->where('type', 'exchange_in')->firstOrFail();
+        $out = BullionEntry::where('customer_id', $party->id)->where('type', 'exchange_out')->firstOrFail();
+        $this->assertEquals(9.38, $in->fine_weight);
+        $this->assertEquals(9.3771, $in->calc_fine_weight);
+        $this->assertEquals(-9.38, $in->metal_delta);
+        $this->assertEquals(9.427, $out->gross_weight); // 9.380 × 100 / 99.5
+        $this->assertEqualsWithDelta(0, BullionEntry::where('customer_id', $party->id)->sum('metal_delta'), 0.0011);
+
+        $this->get(route('bullion.print', $in->id))->assertOk()->assertSee('Fine 9.380 g', false)
+            ->assertDontSee('9.3771')->assertDontSee('9.377 g', false);
+        $this->get(route('bullion.index'))->assertSee('actual 9.3771g', false);
+
+        // Left blank → exact fine (3 decimals) is credited
+        $this->post(route('bullion.store'), $base);
+        $plain = BullionEntry::where('customer_id', $party->id)->where('type', 'exchange_in')->orderByDesc('id')->firstOrFail();
+        $this->assertEquals(9.377, $plain->fine_weight);
     }
 }

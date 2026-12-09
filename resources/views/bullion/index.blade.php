@@ -46,6 +46,7 @@
                     <span class="font-semibold text-rose-800">Book</span>
                     <label class="flex items-center gap-1"><input type="radio" name="book" value="nongst" @checked(old('book', 'nongst') === 'nongst')> Non-GST</label>
                     <label class="flex items-center gap-1"><input type="radio" name="book" value="gst" @checked(old('book') === 'gst')> GST (shows in main app)</label>
+                    <span class="text-[10px] text-rose-700">Sales &amp; purchases follow the GST %: 0% = Non-GST.</span>
                 </div>
             @endif
 
@@ -128,15 +129,27 @@
                 </div>
                 <div>
                     <label class="block text-slate-500 mb-1" x-text="isExchange() ? 'Impure weight received (g)' : 'Gross weight (g)'"></label>
-                    <input type="number" step="0.001" min="0" name="gross_weight" x-model.number="gross" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                    <input type="number" step="0.001" min="0" name="gross_weight" x-model.number="gross" @input="fineEdit = ''" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                 </div>
                 <div>
                     <label class="block text-slate-500 mb-1" x-text="isExchange() ? 'Touch / purity of impure %' : 'Purity / Touch %'"></label>
-                    <input type="number" step="0.01" min="0" max="100" name="purity_pct" x-model.number="purity" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                    <input type="number" step="0.01" min="0" max="100" name="purity_pct" x-model.number="purity" @input="fineEdit = ''" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                 </div>
                 <div>
-                    <label class="block text-slate-500 mb-1">Fine weight</label>
-                    <div class="px-2 py-1.5 bg-amber-50 border border-amber-200 rounded-lg font-semibold" x-text="fine().toFixed(3) + ' g'"></div>
+                    <label class="block text-slate-500 mb-1" x-text="isExchange() ? 'Fine to credit (g) — edit to round' : 'Fine weight'"></label>
+                    <template x-if="!isExchange()">
+                        <div class="px-2 py-1.5 bg-amber-50 border border-amber-200 rounded-lg font-semibold" x-text="fine().toFixed(3) + ' g'"></div>
+                    </template>
+                    <template x-if="isExchange()">
+                        <div>
+                            <input type="number" step="0.001" min="0" name="fine_override" x-model="fineEdit" :placeholder="calcFine().toFixed(3)"
+                                   @focus="if (fineEdit === '') fineEdit = calcFine().toFixed(3); $event.target.select()"
+                                   class="w-full border-2 border-amber-400 bg-amber-50 rounded-lg px-2 py-1.5 font-semibold">
+                            <div class="text-[10px] text-slate-500 mt-0.5">Actual: <span x-text="calcFine().toFixed(4)"></span> g · not printed
+                                <template x-if="fineEdit !== '' && Math.abs(+fineEdit - calcFine()) >= 0.0001"><span class="text-amber-700 font-semibold" x-text="'(' + (+fineEdit - calcFine() > 0 ? '+' : '') + (+fineEdit - calcFine()).toFixed(4) + ')'"></span></template>
+                            </div>
+                        </div>
+                    </template>
                 </div>
             </div>
 
@@ -178,7 +191,11 @@
                 </div>
                 <div>
                     <label class="block text-slate-500 mb-1">GST %</label>
-                    <input type="number" step="0.01" min="0" name="gst_rate" x-model.number="gst" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                    <input type="number" step="0.01" min="0" name="gst_rate" x-model.number="gst"
+                           :class="!(+gst > 0) ? 'border-rose-400 bg-rose-50' : 'border-slate-300'" class="w-full border rounded-lg px-2 py-1.5">
+                </div>
+                <div class="col-span-2 md:col-span-4 -mt-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-800" x-show="!(+gst > 0)">
+                    GST 0% = Non-GST deal. @if($privateBooks ?? false) It is saved in the Non-GST book. @else It is saved only in the Private Books (Non-GST) panel and will not show on this desk. @endif
                 </div>
                 <div class="md:col-span-2">
                     <label class="block text-slate-500 mb-1">Value</label>
@@ -249,6 +266,7 @@
                     <span class="font-semibold text-rose-800">Book</span>
                     <label class="flex items-center gap-1"><input type="radio" name="book" value="nongst" @checked(old('book', 'nongst') === 'nongst')> Non-GST</label>
                     <label class="flex items-center gap-1"><input type="radio" name="book" value="gst" @checked(old('book') === 'gst')> GST (shows in main app)</label>
+                    <span class="text-[10px] text-rose-700">Sales &amp; purchases follow the GST %: 0% = Non-GST.</span>
                 </div>
             @endif
             <select name="customer_id" required class="w-full border border-slate-300 rounded-lg px-2 py-2">
@@ -354,7 +372,11 @@
                             </td>
                             <td class="px-2 py-2">{{ $e->customer->name ?? '-' }}</td>
                             <td class="px-2 py-2 text-slate-600">{{ $e->typeLabel() }}</td>
-                            <td class="px-2 py-2 text-right">{{ $e->fine_weight > 0 ? \App\Support\Inr::format($e->fine_weight, 3) . 'g ' . $e->metal : '' }}</td>
+                            <td class="px-2 py-2 text-right">{{ $e->fine_weight > 0 ? \App\Support\Inr::format($e->fine_weight, 3) . 'g ' . $e->metal : '' }}
+                                @if($e->calc_fine_weight !== null && abs($e->calc_fine_weight - $e->fine_weight) >= 0.0001)
+                                    <div class="text-[10px] text-slate-400" title="Exact fine; the slip shows the rounded figure">actual {{ number_format($e->calc_fine_weight, 4) }}g</div>
+                                @endif
+                            </td>
                             <td class="px-2 py-2 text-right">{{ $e->rate > 0 ? '₹' . \App\Support\Inr::format($e->rate, 2) : '' }}</td>
                             @include('bullion.partials.cash', ['v' => $e->cash_delta])
                             @include('bullion.partials.metal', ['v' => $e->metal_delta, 'metal' => $e->metal])
@@ -410,6 +432,7 @@ function bullionForm() {
         isPriced() { return ['sale_fixed', 'rate_fix_sale', 'purchase_fixed', 'rate_fix_purchase'].includes(this.type); },
         purePurity: 99.5,
         pureWeight: '',
+        fineEdit: '',
         exCharge: 0,
         isExchange() { return this.type === 'exchange'; },
         autoPure() { return (this.purePurity || 0) > 0 ? this.fine() * 100 / this.purePurity : 0; },
@@ -417,7 +440,12 @@ function bullionForm() {
         pureFine() { return +(this.pureGross() * (this.purePurity || 0) / 100).toFixed(3); },
         exNet() { return +(this.pureFine() - this.fine()).toFixed(3); },
         isSale() { return ['sale_fixed', 'rate_fix_sale'].includes(this.type); },
-        fine() { return +((this.gross || 0) * (this.purity || 0) / 100).toFixed(3); },
+        calcFine() { return +((this.gross || 0) * (this.purity || 0) / 100).toFixed(4); },
+        // Exchange: the counter may round the fine it credits; everything else uses that figure
+        fine() {
+            if (this.isExchange() && this.fineEdit !== '' && this.fineEdit !== null) return +(+this.fineEdit || 0).toFixed(3);
+            return +((this.gross || 0) * (this.purity || 0) / 100).toFixed(3);
+        },
         metalValue() { return +(this.fine() * (this.rate || 0)).toFixed(2); },
         gstValue() { return +(this.metalValue() * (this.gst || 0) / 100).toFixed(2); },
         total() { return +(this.metalValue() + this.gstValue()).toFixed(2); },

@@ -27,6 +27,17 @@ class PrivatePanelBooksTest extends TestCase
         $this->party = Customer::create(['customer_code' => 'CUST-PB', 'name' => 'Book Party', 'phone' => '9000077777']);
     }
 
+    /** Press "Save backup" and return the JSON written on this computer. */
+    private function saveBackup(string $what): string
+    {
+        $response = $this->post(route('nongst.data.backup', $what));
+        $response->assertRedirect(route('nongst.data'))->assertSessionHas('auto_download');
+        $name = session('auto_download');
+        $this->get(route('nongst.data'))->assertSee($name)->assertSee(route('nongst.data.file', $name), false);
+        $this->get(route('nongst.data.file', $name))->assertOk()->assertDownload($name);
+        return Storage::disk('local')->get('backups/nongst/' . $name);
+    }
+
     private function unlockPanel(): void
     {
         $this->post('/nongst/login', ['username' => 'owner', 'password' => 'Private@2026']);
@@ -83,9 +94,7 @@ class PrivatePanelBooksTest extends TestCase
 
         $this->get(route('nongst.data'))->assertOk()->assertSee('Non-GST Bills')->assertSee('Non-GST Bullion');
 
-        $download = $this->get(route('nongst.data.backup', 'bullion'));
-        $download->assertOk()->assertDownload();
-        $json = json_decode($download->streamedContent(), true);
+        $json = json_decode($this->saveBackup('bullion'), true);
         $this->assertCount(1, $json['bullion_entries']);
         $this->assertSame('Book Party', $json['customers'][0]['name']);
 
@@ -105,7 +114,7 @@ class PrivatePanelBooksTest extends TestCase
 
         // Both safety backups were written and can be downloaded again
         $files = Storage::disk('local')->files('backups/nongst');
-        $this->assertCount(2, $files);
+        $this->assertCount(3, $files); // the one saved by hand + one before each delete
         $billsFile = collect($files)->first(fn ($f) => str_contains($f, 'bills'));
         $this->assertCount(1, json_decode(Storage::disk('local')->get($billsFile), true)['invoices']);
         $this->get(route('nongst.data.file', basename($billsFile)))->assertOk();
@@ -145,8 +154,8 @@ class PrivatePanelBooksTest extends TestCase
         $bill = Invoice::allBooks()->where('is_gst', false)->with(['items', 'payments'])->firstOrFail();
         $receipt = CustomerReceipt::where('is_gst', false)->firstOrFail();
 
-        $billsJson = $this->get(route('nongst.data.backup', 'bills'))->streamedContent();
-        $bullionJson = $this->get(route('nongst.data.backup', 'bullion'))->streamedContent();
+        $billsJson = $this->saveBackup('bills');
+        $bullionJson = $this->saveBackup('bullion');
         $this->post(route('nongst.data.delete', 'bills'), ['confirm' => 'DELETE', 'password' => 'Private@2026']);
         $this->post(route('nongst.data.delete', 'bullion'), ['confirm' => 'DELETE', 'password' => 'Private@2026']);
         $this->party->delete(); // even the party is gone
@@ -182,6 +191,61 @@ class PrivatePanelBooksTest extends TestCase
         $this->post(route('nongst.data.restore'), ['backup' => $this->upload($bullionJson), 'password' => 'Private@2026'])->assertSessionHas('success');
         $this->assertSame(1, Invoice::allBooks()->where('is_gst', false)->count());
         $this->assertSame(1, CustomerReceipt::where('is_gst', false)->count());
+        $this->assertSame(1, BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->count());
+    }
+
+    public function test_zero_gst_bullion_deal_goes_to_the_nongst_book(): void
+    {
+        $admin = User::where('email', 'admin@jewelerp.in')->firstOrFail();
+        $this->actingAs($admin);
+        $deal = ['customer_id' => $this->party->id, 'entry_date' => now()->toDateString(), 'type' => 'sale_fixed',
+            'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100, 'rate' => 7000, 'settled_now' => 5000, 'payment_method' => 'cash'];
+
+        // 0% from the main desk: saved in the non-GST book (with its cash received), hidden from the desk
+        $this->get(route('bullion.index'))->assertSee('GST 0% = Non-GST deal');
+        $this->post(route('bullion.store'), $deal + ['gst_rate' => 0])->assertSessionHas('success', fn ($m) => str_contains($m, 'Non-GST book'));
+        $entries = BullionEntry::withoutGlobalScope('gst_book')->orderBy('id')->get();
+        $this->assertCount(2, $entries);
+        $this->assertTrue($entries->every(fn ($e) => !$e->is_gst));
+        $this->assertStringStartsWith('NBL-', $entries[0]->voucher_no);
+        $this->get(route('bullion.index'))->assertSee('Non-GST book'); // one-time notice after saving
+        $this->get(route('bullion.index'))->assertDontSee($entries[0]->voucher_no);
+        $this->get(route('bullion.print', $entries[0]->id))->assertNotFound();
+
+        // Its slip still prints straight after saving, from the main desk, with its balance
+        $response = $this->post(route('bullion.store'), $deal + ['gst_rate' => 0, 'print_slip' => 1]);
+        $slipEntry = BullionEntry::withoutGlobalScope('gst_book')->where('type', 'sale_fixed')->orderByDesc('id')->firstOrFail();
+        $response->assertRedirect(route('bullion.print', ['entry' => $slipEntry->id, 'autoprint' => 1]));
+        $this->get(route('bullion.print', $slipEntry->id))->assertOk()->assertSee('₹1,30,000.00 Due from you', false);
+
+        // 3% stays in the GST book on the main desk
+        $this->post(route('bullion.store'), $deal + ['gst_rate' => 3]);
+        $gst = BullionEntry::where('type', 'sale_fixed')->firstOrFail();
+        $this->assertTrue($gst->is_gst);
+        $this->assertStringStartsWith('BUL-', $gst->voucher_no);
+
+        // Private panel: GST % wins over the book choice for sales/purchases
+        $this->unlockPanel();
+        $this->post(route('nongst.bullion.store'), $deal + ['gst_rate' => 0, 'book' => 'gst']);
+        $this->post(route('nongst.bullion.store'), $deal + ['gst_rate' => 3, 'book' => 'nongst']);
+        $last = BullionEntry::withoutGlobalScope('gst_book')->where('type', 'sale_fixed')->orderByDesc('id')->take(2)->get();
+        $this->assertTrue($last[0]->is_gst);
+        $this->assertFalse($last[1]->is_gst);
+    }
+
+    public function test_restore_straight_from_a_backup_saved_on_this_computer(): void
+    {
+        $this->unlockPanel();
+        $this->cashReceipt('nongst.bullion.', 2500, ['book' => 'nongst']);
+        $this->post(route('nongst.data.delete', 'bullion'), ['confirm' => 'DELETE', 'password' => 'Private@2026']);
+        $this->assertSame(0, BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->count());
+
+        $name = basename(Storage::disk('local')->files('backups/nongst')[0]);
+        $this->get(route('nongst.data'))->assertSee(route('nongst.data.restore.saved', $name), false);
+
+        $this->post(route('nongst.data.restore.saved', $name), ['password' => 'wrong'])->assertSessionHasErrors('password');
+        $this->post(route('nongst.data.restore.saved', 'evil.php'), ['password' => 'Private@2026'])->assertNotFound();
+        $this->post(route('nongst.data.restore.saved', $name), ['password' => 'Private@2026'])->assertSessionHas('success');
         $this->assertSame(1, BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->count());
     }
 }
