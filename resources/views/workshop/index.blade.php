@@ -32,29 +32,11 @@
             </form>
         </div>
 
-        <!-- Custom Order -->
-        <div class="bg-white rounded-xl border border-slate-200 p-5">
-            <h2 class="text-sm font-semibold text-slate-800 mb-3">New Custom Jewellery Order</h2>
-            <form action="{{ route('workshop.custom.store') }}" method="POST" class="space-y-2 text-xs">
-                @csrf
-                <div class="grid grid-cols-2 gap-2">
-                    <select name="branch_id" class="border border-slate-300 rounded-lg px-2 py-2">@foreach($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select>
-                    <select name="customer_id" required class="border border-slate-300 rounded-lg px-2 py-2">@foreach($customers as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select>
-                </div>
-                <input type="text" name="title" required placeholder="Custom Design Title" class="w-full border border-slate-300 rounded-lg px-3 py-2">
-                <div class="grid grid-cols-3 gap-2">
-                    <select name="metal_type" class="border border-slate-300 rounded-lg px-2 py-2"><option>Gold</option><option>Silver</option><option>Platinum</option></select>
-                    <input type="text" name="purity" value="22K" class="border border-slate-300 rounded-lg px-2 py-2">
-                    <input type="number" step="0.001" name="estimated_weight" required placeholder="Est Wt (g)" class="border border-slate-300 rounded-lg px-2 py-2">
-                </div>
-                <div class="grid grid-cols-3 gap-2">
-                    <input type="number" step="1" name="locked_rate" value="{{ $rate22k }}" placeholder="Locked Rate" class="border border-slate-300 rounded-lg px-2 py-2">
-                    <input type="number" step="1" name="estimated_amount" required placeholder="Est Amt ₹" class="border border-slate-300 rounded-lg px-2 py-2">
-                    <input type="number" step="1" name="advance_paid" value="0" placeholder="Advance ₹" class="border border-slate-300 rounded-lg px-2 py-2">
-                </div>
-                <button class="w-full bg-slate-900 text-white py-2 rounded-lg font-semibold">Create Custom Order</button>
-            </form>
-        </div>
+        <!-- Custom Order: booked on the Custom Design Orders desk -->
+        <a href="{{ route('orders.create') }}" class="block bg-orange-50 hover:bg-orange-100 rounded-xl border border-orange-200 p-5">
+            <div class="text-sm font-semibold text-slate-800">💍 New Custom Design Order</div>
+            <div class="text-xs text-slate-600 mt-1">Description, photos, advance receipt — opens the Custom Orders desk.</div>
+        </a>
 
         <!-- Repair Job -->
         <div class="bg-white rounded-xl border border-slate-200 p-5">
@@ -116,7 +98,7 @@
             <div class="space-y-3 text-xs">
                 @foreach($customOrders as $co)
                     <div class="border border-slate-200 rounded-lg p-3">
-                        <div class="flex justify-between font-bold"><span>{{ $co->order_no }}</span><span class="text-amber-700 uppercase">{{ $co->status }}</span></div>
+                        <div class="flex justify-between font-bold"><a href="{{ route('orders.show', $co->id) }}" class="text-indigo-700 hover:underline">{{ $co->order_no }}</a><span class="text-amber-700 uppercase">{{ $co->statusLabel() }}</span></div>
                         <div class="font-medium mt-0.5">{{ $co->title }}</div>
                         <div class="text-slate-500">{{ $co->customer->name ?? '' }} · Est: ₹{{ number_format($co->estimated_amount, 0) }} (Adv: ₹{{ number_format($co->advance_paid, 0) }})</div>
                         <div class="mt-2 flex items-center gap-1">

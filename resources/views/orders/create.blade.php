@@ -1,0 +1,170 @@
+@extends($ordersLayout ?? 'layouts.app')
+
+@section('header', 'New Custom Design Order')
+@section('title', 'New Order')
+
+@section('content')
+<form action="{{ route($rp . 'store') }}" method="POST" enctype="multipart/form-data"
+      x-data="orderForm()" class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-sm">
+    @csrf
+
+    @if($errors->any())
+        <div class="lg:col-span-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg px-4 py-2 text-sm">
+            @foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach
+        </div>
+    @endif
+
+    <div class="lg:col-span-2 space-y-4">
+        <!-- Customer -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <h2 class="font-bold text-slate-800 mb-3">Customer</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="block">
+                    <span class="text-xs font-semibold text-slate-600">Mobile *</span>
+                    <input type="text" name="customer_phone" x-model="phone" @input="lookup()" list="order-customers" required autofocus autocomplete="off"
+                           class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-base">
+                    <datalist id="order-customers">
+                        @foreach($customers as $c)@if($c->phone)<option value="{{ $c->phone }}">{{ $c->name }}</option>@endif @endforeach
+                    </datalist>
+                </label>
+                <label class="block">
+                    <span class="text-xs font-semibold text-slate-600">Name <span x-show="known" class="text-emerald-600">· existing customer</span><span x-show="!known && phone.length > 5" class="text-amber-600">· new customer</span></span>
+                    <input type="text" name="customer_name" x-model="name" :readonly="known"
+                           class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-base" :class="known ? 'bg-slate-50' : ''">
+                </label>
+            </div>
+        </div>
+
+        <!-- Design -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+            <h2 class="font-bold text-slate-800">Design</h2>
+            <div class="flex flex-wrap gap-3 items-end">
+                <div class="inline-flex rounded-xl bg-slate-100 p-1">
+                    @foreach(array_keys($purities) as $m)
+                        <button type="button" @click="setMetal('{{ $m }}')"
+                                :class="metal === '{{ $m }}' ? '{{ $m === 'Gold' ? 'bg-amber-400 text-slate-950' : 'bg-slate-500 text-white' }} shadow font-extrabold' : 'text-slate-600'"
+                                class="px-5 py-2 rounded-lg">{{ $m === 'Gold' ? '🟡' : '⚪' }} {{ $m }}</button>
+                    @endforeach
+                </div>
+                <input type="hidden" name="metal_type" :value="metal">
+                <label class="block">
+                    <span class="text-xs font-semibold text-slate-600">Purity</span>
+                    <select name="purity" x-model="purity" @change="rate = rates[metal][purity] || rate" class="mt-1 block bg-white border border-slate-300 rounded-lg px-3 py-2">
+                        <template x-for="p in purities[metal]" :key="p"><option :value="p" x-text="p" :selected="p === purity"></option></template>
+                    </select>
+                </label>
+                <label class="block flex-1 min-w-[200px]">
+                    <span class="text-xs font-semibold text-slate-600">Item *</span>
+                    <input type="text" name="title" value="{{ old('title') }}" required placeholder="e.g. Bridal necklace, Ring, Anklet pair"
+                           class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
+                </label>
+            </div>
+            <label class="block">
+                <span class="text-xs font-semibold text-slate-600">Description (design, size, stones, finish…)</span>
+                <textarea name="design_notes" rows="4" placeholder="Size 14, ruby centre stone, antique finish, name engraving…"
+                          class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2">{{ old('design_notes') }}</textarea>
+            </label>
+
+            <div>
+                <span class="text-xs font-semibold text-slate-600">Photos (design reference / sketch) — up to 8</span>
+                <div class="mt-1 flex flex-wrap gap-3 items-start">
+                    <template x-for="(src, i) in previews" :key="i">
+                        <img :src="src" class="w-24 h-24 object-cover rounded-lg border border-slate-200">
+                    </template>
+                    <label class="w-24 h-24 rounded-lg border-2 border-dashed border-slate-300 hover:border-amber-400 flex flex-col items-center justify-center cursor-pointer text-slate-500 text-xs text-center">
+                        <span class="text-2xl">📷</span>Add photos
+                        <input type="file" name="photos[]" accept="image/*" multiple class="hidden" x-ref="photos" @change="preview($event)">
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="space-y-4">
+        <!-- Estimate -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+            <h2 class="font-bold text-slate-800">Estimate</h2>
+            <div class="grid grid-cols-2 gap-3">
+                <label class="block"><span class="text-xs font-semibold text-slate-600">Approx. weight (g)</span>
+                    <input type="number" step="0.001" min="0" name="estimated_weight" x-model.number="weight" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+                <label class="block"><span class="text-xs font-semibold text-slate-600">Rate / g (today)</span>
+                    <input type="number" step="0.01" min="0" name="locked_rate" x-model.number="rate" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+                <label class="block"><span class="text-xs font-semibold text-slate-600">Making / g</span>
+                    <input type="number" step="0.01" min="0" name="making_charge" x-model.number="mc" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+                <label class="block"><span class="text-xs font-semibold text-slate-600">Delivery date</span>
+                    <input type="date" name="expected_delivery" value="{{ old('expected_delivery', now()->addDays(15)->toDateString()) }}" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+            </div>
+            <label class="block"><span class="text-xs font-semibold text-slate-600">Estimated amount ₹ *</span>
+                <input type="number" step="1" min="1" name="estimated_amount" x-model.number="amount" @input="amountTyped = true" required
+                       class="mt-1 w-full bg-white border-2 border-amber-300 rounded-lg px-3 py-2 text-lg font-extrabold"></label>
+            <p class="text-[11px] text-slate-500">Final bill is made at delivery on the actual weight. GST or non-GST is chosen then.</p>
+        </div>
+
+        <!-- Advance -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+            <h2 class="font-bold text-slate-800">Advance received</h2>
+            <div class="grid grid-cols-2 gap-3">
+                <input type="number" step="1" min="0" name="advance" x-model.number="advance" placeholder="₹ 0"
+                       class="bg-white border-2 border-emerald-300 rounded-lg px-3 py-2 text-lg font-extrabold">
+                <select name="method" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
+                    @foreach($methods as $k => $label)<option value="{{ $k }}" @selected(old('method') === $k)>{{ $label }}</option>@endforeach
+                </select>
+            </div>
+            <input type="text" name="reference" value="{{ old('reference') }}" placeholder="UPI / cheque ref (optional)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
+            <div class="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 flex justify-between font-bold">
+                <span class="text-rose-700">Pending</span>
+                <span class="text-rose-700" x-text="'₹' + Math.max(0, (amount || 0) - (advance || 0)).toLocaleString('en-IN')"></span>
+            </div>
+            <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-base">✔ Book order &amp; print receipt</button>
+        </div>
+    </div>
+</form>
+
+<script>
+    function orderForm() {
+        const customers = @json($customerMap);
+        const rates = @json($rates);
+        return {
+            customers, rates,
+            purities: @json($purities),
+            phone: @json(old('customer_phone', '')),
+            name: @json(old('customer_name', '')),
+            known: false,
+            metal: @json(old('metal_type', 'Gold')),
+            purity: @json(old('purity', '22K')),
+            weight: @json(old('estimated_weight') !== null ? (float) old('estimated_weight') : null),
+            rate: @json(old('locked_rate') !== null ? (float) old('locked_rate') : null),
+            mc: @json(old('making_charge') !== null ? (float) old('making_charge') : null),
+            amount: @json(old('estimated_amount') !== null ? (float) old('estimated_amount') : null),
+            advance: @json(old('advance') !== null ? (float) old('advance') : null),
+            amountTyped: @json(old('estimated_amount') !== null),
+            previews: [],
+            init() {
+                if (!this.purities[this.metal].includes(this.purity)) this.purity = this.purities[this.metal][0];
+                if (this.rate === null) this.rate = Math.round(this.rates[this.metal][this.purity] || 0);
+                this.lookup();
+            },
+            lookup() {
+                const n = this.customers[this.phone.trim()];
+                this.known = !!n;
+                if (n) this.name = n;
+            },
+            setMetal(m) {
+                this.metal = m;
+                this.purity = m === 'Gold' ? '22K' : '925';
+                this.rate = Math.round(this.rates[m][this.purity] || 0);
+                this.autoAmount();
+            },
+            autoAmount() {
+                if (this.amountTyped) return;
+                const w = +this.weight || 0;
+                if (w > 0) this.amount = Math.round(w * ((+this.rate || 0) + (+this.mc || 0)));
+            },
+            preview(e) {
+                this.previews = [];
+                [...e.target.files].slice(0, 8).forEach(f => this.previews.push(URL.createObjectURL(f)));
+            },
+        };
+    }
+</script>
+@endsection

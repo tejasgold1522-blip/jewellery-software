@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order estimate {{ $order->order_no }}</title>
+    @vite(['resources/css/app.css'])
+    <style>
+        @page { size: 80mm auto; margin: 2mm; }
+        /* Thermal heads can't print grey: everything solid black and heavy */
+        .sheet { width: 72mm; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.3; font-weight: 600; color: #000; }
+        .sheet * { color: #000 !important; }
+        .sheet b, .sheet .big { font-weight: 800; }
+        .sheet .big { font-size: 15px; }
+        .dash { border-top: 1.5px dashed #000; margin: 4px 0; }
+        .row { display: flex; justify-content: space-between; gap: 6px; }
+        .row > :last-child { text-align: right; }
+        .box { border: 2px solid #000; padding: 4px 5px; margin-top: 4px; }
+        .barcode svg { width: 100%; height: 44px; }
+        @media print {
+            body { background: #fff !important; }
+            .no-print { display: none !important; }
+            .sheet { box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-200 antialiased">
+@php
+    $inr = fn ($v) => '₹' . \App\Support\Inr::format((float) $v, 2);
+    $advance = $order->advanceTotal();
+@endphp
+
+<div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+    <span class="font-semibold">{{ $payment ? 'Advance receipt ' . $payment->receipt_no : 'Order confirmation' }} · Thermal 80mm</span>
+    <div class="flex gap-2">
+        <button onclick="window.print()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-1.5 rounded-lg">🖨️ Print (Ctrl+P)</button>
+        <a href="{{ $backUrl }}" id="back" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">← Order (F2)</a>
+    </div>
+</div>
+
+<div class="sheet mx-auto my-6 bg-white shadow-lg p-3">
+    <div style="text-align: center" class="big">ESTIMATE</div>
+    <div style="text-align: center"><b>{{ $payment ? 'ORDER ADVANCE RECEIPT' : 'CUSTOM ORDER CONFIRMATION' }}</b></div>
+    <div class="dash"></div>
+
+    <div class="row"><span>Order No</span><b>{{ $order->order_no }}</b></div>
+    <div class="row"><span>Date</span><span>{{ ($payment?->paid_at ?? $order->created_at)->format('d-m-Y h:i A') }}</span></div>
+    <div class="row"><span>Name</span><span>{{ $order->customer->name ?? '' }}</span></div>
+    <div class="row"><span>Mobile</span><span>{{ $order->customer->phone ?? '' }}</span></div>
+    <div class="dash"></div>
+
+    <div><b>{{ $order->title }}</b></div>
+    <div class="row"><span>Metal</span><span>{{ $order->metal_type }} {{ $order->purity }}</span></div>
+    @if((float) $order->estimated_weight > 0)
+        <div class="row"><span>Approx. weight</span><span>{{ \App\Support\Inr::format((float) $order->estimated_weight, 3) }} g</span></div>
+    @endif
+    @if((float) $order->locked_rate > 0)
+        <div class="row"><span>Rate / g</span><span>{{ $inr($order->locked_rate) }}</span></div>
+    @endif
+    @if($order->design_notes)
+        <div style="white-space: pre-line; font-size: 11px">{{ \Illuminate\Support\Str::limit($order->design_notes, 300) }}</div>
+    @endif
+    @if($order->expected_delivery)
+        <div class="row"><span>Delivery date</span><b>{{ $order->expected_delivery->format('d-m-Y') }}</b></div>
+    @endif
+
+    @if($payment)
+        <div class="box">
+            <div><b>AMOUNT RECEIVED</b></div>
+            <div class="big" style="text-align: right">{{ $inr($payment->amount) }}</div>
+            <div class="row"><span>Receipt</span><span>{{ $payment->receipt_no }}</span></div>
+            <div class="row"><span>Mode</span><span>{{ $methods[$payment->method] ?? $payment->method }}{{ $payment->reference ? ' · ' . $payment->reference : '' }}</span></div>
+        </div>
+    @endif
+
+    <div class="box">
+        <div class="row"><span>Estimated amount</span><b>{{ $inr($order->estimated_amount) }}</b></div>
+        <div class="row"><span>Advance paid{{ $order->payments->count() > 1 ? ' (' . $order->payments->count() . ')' : '' }}</span><b>{{ $inr($advance) }}</b></div>
+        <div class="dash"></div>
+        <div class="row big"><span>PENDING</span><span>{{ $inr($order->pendingAmount()) }}</span></div>
+    </div>
+
+    <div class="dash"></div>
+    <div style="text-align: center; font-size: 11px">Final amount on actual weight &amp; rate at delivery. Advance will be adjusted in the final bill. Please bring this slip.</div>
+    <div class="dash"></div>
+    <div class="barcode" style="text-align: center">{!! \App\Support\Barcode128::svg($order->order_no, 2, 44) !!}</div>
+    <div style="text-align: center"><b>{{ $order->order_no }}</b></div>
+</div>
+
+<script>
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'F2') { e.preventDefault(); document.getElementById('back').click(); }
+    });
+    @if($autoprint)
+        window.addEventListener('load', () => setTimeout(() => window.print(), 300));
+    @endif
+</script>
+</body>
+</html>

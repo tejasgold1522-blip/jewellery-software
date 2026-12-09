@@ -114,7 +114,11 @@
                     <div class="flex justify-between"><span>SGST @ 1.5%</span><span>{{ $inr($invoice->sgst_amount) }}</span></div>
                 @endif
                 <div class="flex justify-between"><span>Round off</span><span>{{ $inr($invoice->round_off) }}</span></div>
-                <div class="flex justify-between border-t-2 border-slate-800 pt-1 text-[13px] font-extrabold"><span>Grand Total</span><span>₹{{ $inr($invoice->grand_total) }}</span></div>
+                @if($invoice->advance_adjusted > 0)
+                    <div class="flex justify-between font-bold border-t border-slate-400 pt-0.5"><span>Invoice value</span><span>₹{{ $inr($invoice->grand_total + $invoice->advance_adjusted) }}</span></div>
+                    <div class="flex justify-between"><span>Less advance received</span><span>- ₹{{ $inr($invoice->advance_adjusted) }}</span></div>
+                @endif
+                <div class="flex justify-between border-t-2 border-slate-800 pt-1 text-[13px] font-extrabold"><span>{{ $invoice->advance_adjusted > 0 ? 'Net payable' : 'Grand Total' }}</span><span>₹{{ $inr($invoice->grand_total) }}</span></div>
                 <div class="flex justify-between text-slate-600"><span>Paid</span><span>{{ $inr($invoice->paid_amount) }}</span></div>
                 @foreach($invoice->payments->groupBy('method') as $method => $rows)
                     <div class="flex justify-between text-[10px] text-slate-600 pl-2"><span>{{ ['cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card', 'bank_transfer' => 'Bank', 'cheque' => 'Cheque'][$method] ?? ucfirst($method) }}{{ $rows->pluck('reference_no')->filter()->isNotEmpty() ? ' (' . $rows->pluck('reference_no')->filter()->implode(', ') . ')' : '' }}</span><span>{{ $inr($rows->sum('amount')) }}</span></div>
@@ -178,6 +182,10 @@
                     <span>- {{ $inr($ex->amount) }}</span>
                 </div>
             @endforeach
+        @endif
+        @if($invoice->advance_adjusted > 0)
+            <div class="flex justify-between font-bold"><span>Bill value</span><span>{{ $inr($invoice->grand_total + $invoice->advance_adjusted) }}</span></div>
+            <div class="flex justify-between"><span>Less advance</span><span>- {{ $inr($invoice->advance_adjusted) }}</span></div>
         @endif
         <div class="flex justify-between text-sm font-extrabold py-0.5"><span>TOTAL</span><span>{{ $inr($invoice->grand_total) }}</span></div>
         <div class="flex justify-between"><span>Paid</span><span>{{ $inr($invoice->paid_amount) }}</span></div>

@@ -1,0 +1,214 @@
+@extends($ordersLayout ?? 'layouts.app')
+
+@section('header', 'Order ' . $order->order_no)
+@section('title', 'Order ' . $order->order_no)
+
+@php($inr = fn ($v, $d = 0) => \App\Support\Inr::format((float) $v, $d))
+@php($advance = $order->advanceTotal())
+
+@section('content')
+<div class="mb-4 flex flex-wrap items-center gap-2 text-sm">
+    <a href="{{ route($rp . 'index') }}" class="text-slate-600 hover:underline">← All orders</a>
+    <span class="flex-1"></span>
+    <a href="{{ route($rp . 'receipt', $order->id) }}" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-4 py-2 rounded-lg">🧾 Print order receipt</a>
+</div>
+
+@if($errors->any())
+    <div class="mb-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg px-4 py-2 text-sm">
+        @foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach
+    </div>
+@endif
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-sm">
+    <div class="lg:col-span-2 space-y-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <div class="flex flex-wrap justify-between gap-3">
+                <div>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded {{ $order->metal_type === 'Silver' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800' }}">{{ $order->metal_type }} {{ $order->purity }}</span>
+                    <div class="text-xl font-extrabold text-slate-900 mt-1">{{ $order->title }}</div>
+                    <div class="text-slate-600">{{ $order->customer->name ?? '' }} · {{ $order->customer->phone ?? '' }}</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-xs text-slate-500">Booked {{ $order->created_at->format('d-m-Y') }}</div>
+                    <div class="font-bold">Delivery {{ $order->expected_delivery?->format('d-m-Y') ?? '—' }}</div>
+                    <div class="mt-1 inline-block text-xs font-bold px-2 py-0.5 rounded-full {{ $order->status === 'delivered' ? 'bg-emerald-100 text-emerald-800' : ($order->status === 'cancelled' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800') }}">{{ $order->statusLabel() }}</div>
+                </div>
+            </div>
+
+            @if($order->design_notes)
+                <div class="mt-4 whitespace-pre-line bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-800">{{ $order->design_notes }}</div>
+            @endif
+
+            <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div class="rounded-lg bg-slate-50 border border-slate-200 p-3"><div class="text-[11px] uppercase text-slate-500 font-semibold">Approx. weight</div><div class="text-lg font-extrabold">{{ (float) $order->estimated_weight > 0 ? number_format($order->estimated_weight, 3) . ' g' : '—' }}</div></div>
+                <div class="rounded-lg bg-amber-50 border border-amber-200 p-3"><div class="text-[11px] uppercase text-amber-700 font-semibold">Estimate</div><div class="text-lg font-extrabold">₹{{ $inr($order->estimated_amount) }}</div></div>
+                <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-3"><div class="text-[11px] uppercase text-emerald-700 font-semibold">Advance paid</div><div class="text-lg font-extrabold">₹{{ $inr($advance) }}</div></div>
+                <div class="rounded-lg bg-rose-50 border border-rose-200 p-3"><div class="text-[11px] uppercase text-rose-700 font-semibold">Pending</div><div class="text-lg font-extrabold">{{ $order->isOpen() ? '₹' . $inr($order->pendingAmount()) : '—' }}</div></div>
+            </div>
+        </div>
+
+        <!-- Photos -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5" x-data="{ big: null }">
+            <h2 class="font-bold text-slate-800 mb-3">Photos</h2>
+            <div class="flex flex-wrap gap-3">
+                @foreach((array) $order->photos as $i => $p)
+                    <img src="{{ route($rp . 'photo', [$order->id, $i]) }}" @click="big = $el.src" class="w-32 h-32 object-cover rounded-lg border border-slate-200 cursor-zoom-in" alt="Design photo {{ $i + 1 }}">
+                @endforeach
+                <form action="{{ route($rp . 'photos', $order->id) }}" method="POST" enctype="multipart/form-data">
+                    @csrf
+                    <label class="w-32 h-32 rounded-lg border-2 border-dashed border-slate-300 hover:border-amber-400 flex flex-col items-center justify-center cursor-pointer text-slate-500 text-xs">
+                        <span class="text-2xl">📷</span>Add photo
+                        <input type="file" name="photos[]" accept="image/*" multiple class="hidden" onchange="this.form.submit()">
+                    </label>
+                </form>
+            </div>
+            <div x-show="big" x-cloak @click="big = null" @keydown.escape.window="big = null" class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-6 cursor-zoom-out">
+                <img :src="big" class="max-w-full max-h-full rounded-lg shadow-2xl" alt="">
+            </div>
+        </div>
+
+        <!-- Payments -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5">
+            <h2 class="font-bold text-slate-800 mb-3">Advance receipts</h2>
+            <table class="w-full text-sm">
+                <thead class="text-xs uppercase text-slate-500"><tr><th class="text-left py-1">Receipt</th><th class="text-left">Date</th><th class="text-left">Mode</th><th class="text-right">Amount</th><th></th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($order->payments as $p)
+                        <tr>
+                            <td class="py-1.5 font-mono">{{ $p->receipt_no }}</td>
+                            <td>{{ $p->paid_at->format('d-m-Y h:i A') }}</td>
+                            <td>{{ $methods[$p->method] ?? $p->method }}{{ $p->reference ? ' · ' . $p->reference : '' }}</td>
+                            <td class="text-right font-semibold">₹{{ $inr($p->amount, 2) }}</td>
+                            <td class="text-right"><a href="{{ route($rp . 'receipt', [$order->id, 'payment' => $p->id]) }}" class="text-indigo-600 hover:underline text-xs">🖨️ Reprint</a></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="py-3 text-slate-500">No advance received yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="space-y-4">
+        @if($order->isOpen())
+            <!-- More advance -->
+            <form action="{{ route($rp . 'pay', $order->id) }}" method="POST" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                @csrf
+                <h2 class="font-bold text-slate-800">Receive more advance</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" step="1" min="1" name="amount" required placeholder="₹" class="bg-white border-2 border-emerald-300 rounded-lg px-3 py-2 text-lg font-extrabold">
+                    <select name="method" class="bg-white border border-slate-300 rounded-lg px-3 py-2">@foreach($methods as $k => $label)<option value="{{ $k }}">{{ $label }}</option>@endforeach</select>
+                </div>
+                <input type="text" name="reference" placeholder="Reference (optional)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
+                <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg">Receive &amp; print receipt</button>
+            </form>
+
+            <!-- Status -->
+            <form action="{{ route($rp . 'status', $order->id) }}" method="POST" class="bg-white rounded-xl border border-slate-200 p-5">
+                @csrf
+                <h2 class="font-bold text-slate-800 mb-2">Work status</h2>
+                <div class="flex flex-wrap gap-2">
+                    @foreach(['pending_approval' => 'Booked', 'in_production' => 'With karigar', 'ready' => 'Ready'] as $k => $label)
+                        <button name="status" value="{{ $k }}" class="px-3 py-1.5 rounded-lg border text-xs font-semibold {{ $order->status === $k ? 'bg-amber-500 border-amber-500 text-slate-950' : 'border-slate-300 hover:bg-slate-50' }}">{{ $label }}</button>
+                    @endforeach
+                    <button name="status" value="cancelled" onclick="return confirm('Cancel order {{ $order->order_no }}? Refund any advance by hand.')" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 text-xs font-semibold hover:bg-rose-50">Cancel order</button>
+                </div>
+            </form>
+
+            <!-- Deliver & bill -->
+            <form action="{{ route($rp . 'deliver', $order->id) }}" method="POST" x-data="deliverForm()" class="bg-white rounded-xl border-2 border-indigo-200 p-5 space-y-3">
+                @csrf
+                <h2 class="font-bold text-slate-800">Deliver &amp; make final bill</h2>
+                <div class="inline-flex rounded-xl bg-slate-100 p-1 w-full">
+                    <label class="flex-1 text-center py-2 rounded-lg cursor-pointer" :class="bill === 'gst' ? 'bg-emerald-600 text-white font-extrabold shadow' : 'text-slate-600'">
+                        <input type="radio" name="bill_type" value="gst" x-model="bill" class="hidden"> With GST (3%)
+                    </label>
+                    <label class="flex-1 text-center py-2 rounded-lg cursor-pointer" :class="bill === 'nongst' ? 'bg-rose-600 text-white font-extrabold shadow' : 'text-slate-600'">
+                        <input type="radio" name="bill_type" value="nongst" x-model="bill" class="hidden"> Without GST
+                    </label>
+                </div>
+                <p x-show="bill === 'nongst'" class="text-[11px] text-rose-700 font-semibold">Estimate (no GST). The bill and this order are kept in the private non-GST panel{{ $privateBooks ? '' : ' and disappear from here' }}.</p>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Gross wt (g) *</span>
+                        <input type="number" step="0.001" min="0" name="weight" x-model.number="weight" required class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Less stone (g)</span>
+                        <input type="number" step="0.001" min="0" name="stone_weight" x-model.number="stone" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Wastage %</span>
+                        <input type="number" step="0.01" min="0" name="wastage_pct" x-model.number="wastage" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Rate / g *</span>
+                        <input type="number" step="0.01" min="0" name="rate" x-model.number="rate" required class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Making</span>
+                        <select name="mc_type" x-model="mcType" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"><option value="per_gram">per gram</option><option value="fixed">fixed ₹</option></select></label>
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Making value</span>
+                        <input type="number" step="0.01" min="0" name="mc_value" x-model.number="mc" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                </div>
+
+                <div class="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-0.5">
+                    <div class="flex justify-between"><span>Net wt</span><span x-text="net().toFixed(3) + ' g'"></span></div>
+                    <div class="flex justify-between"><span>Metal + wastage + making</span><span x-text="'₹' + fmt(taxable())"></span></div>
+                    <div class="flex justify-between" x-show="bill === 'gst'"><span>GST 3%</span><span x-text="'₹' + fmt(gst())"></span></div>
+                    <div class="flex justify-between font-bold"><span>Bill total</span><span x-text="'₹' + fmt(total())"></span></div>
+                    <div class="flex justify-between text-emerald-700"><span>Less advance</span><span>− ₹{{ $inr($advance, 2) }}</span></div>
+                    <div class="flex justify-between text-lg font-extrabold text-rose-700 border-t border-slate-200 pt-1"><span>Balance to pay</span><span x-text="'₹' + fmt(balance())"></span></div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Paid now ₹</span>
+                        <input type="number" step="0.01" min="0" name="paid_amount" x-model.number="paid" @input="paidTyped = true" class="mt-0.5 w-full bg-white border-2 border-emerald-300 rounded-lg px-2 py-1.5 font-bold"></label>
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Mode</span>
+                        <select name="method" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5">@foreach($methods as $k => $label)<option value="{{ $k }}">{{ $label }}</option>@endforeach</select></label>
+                </div>
+                <input type="text" name="reference" placeholder="Reference (optional)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
+                <button class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-3 rounded-xl" onclick="return confirm('Make the final bill and mark the order delivered?')">Deliver &amp; print bill</button>
+            </form>
+        @else
+            <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-2">
+                <h2 class="font-bold text-slate-800">{{ $order->status === 'delivered' ? 'Delivered' : 'Cancelled' }}</h2>
+                @if($order->delivered_at)<div class="text-slate-600">on {{ $order->delivered_at->format('d-m-Y h:i A') }}</div>@endif
+                @if($order->invoice)
+                    @php($printRoute = $privateBooks ? 'nongst.invoice.print' : 'quick.print')
+                    <div>Bill <b class="font-mono">{{ $order->invoice->invoice_no }}</b> · ₹{{ $inr($order->invoice->grand_total, 2) }} {{ $order->invoice->is_gst ? '(GST)' : '(non-GST)' }}</div>
+                    <a href="{{ route($printRoute, $order->invoice->id) }}" class="inline-block bg-slate-800 text-white px-4 py-2 rounded-lg font-semibold">🖨️ Print bill</a>
+                @endif
+            </div>
+        @endif
+
+        @if($order->status !== 'delivered')
+            <form action="{{ route($rp . 'destroy', $order->id) }}" method="POST" onsubmit="return confirm('Delete order {{ $order->order_no }} with its photos and advance receipts?')" class="text-right">
+                @csrf @method('DELETE')
+                <button class="text-rose-600 hover:underline text-xs">Delete order</button>
+            </form>
+        @endif
+    </div>
+</div>
+
+<script>
+    function deliverForm() {
+        const advance = {{ $advance }};
+        return {
+            bill: @json(old('bill_type', 'gst')),
+            weight: @json(old('weight') !== null ? (float) old('weight') : ((float) $order->estimated_weight ?: null)),
+            stone: @json(old('stone_weight') !== null ? (float) old('stone_weight') : null),
+            wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : null),
+            rate: @json(old('rate') !== null ? (float) old('rate') : ((float) $order->locked_rate ?: null)),
+            mcType: @json(old('mc_type', 'per_gram')),
+            mc: @json(old('mc_value') !== null ? (float) old('mc_value') : ((float) $order->making_charge ?: null)),
+            paid: @json(old('paid_amount') !== null ? (float) old('paid_amount') : null),
+            paidTyped: @json(old('paid_amount') !== null),
+            init() { this.$watch(() => this.balance(), v => { if (!this.paidTyped) this.paid = v; }); if (!this.paidTyped) this.paid = this.balance(); },
+            net() { return Math.max(0, (+this.weight || 0) - (+this.stone || 0)); },
+            taxable() {
+                const net = this.net(), rate = +this.rate || 0;
+                const wastageWt = Math.round(net * (+this.wastage || 0) / 100 * 1000) / 1000;
+                const making = this.mcType === 'fixed' ? (+this.mc || 0) : net * (+this.mc || 0);
+                return Math.round((net * rate + wastageWt * rate + making) * 100) / 100;
+            },
+            gst() { return this.bill === 'gst' ? Math.round(this.taxable() * 0.03 * 100) / 100 : 0; },
+            total() { return Math.round(this.taxable() + this.gst()); },
+            balance() { return Math.max(0, this.total() - advance); },
+            fmt(v) { return (+v).toLocaleString('en-IN', { maximumFractionDigits: 2 }); },
+        };
+    }
+</script>
+@endsection

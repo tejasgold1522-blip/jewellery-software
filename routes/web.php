@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminBranchController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BullionController;
 use App\Http\Controllers\NonGstDataController;
+use App\Http\Controllers\CustomOrderController;
 use App\Http\Controllers\CustomerCrmController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceController;
@@ -102,6 +103,19 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/supplier-payments', [PurchaseSupplierController::class, 'paySupplier'])->name('suppliers.pay');
 
     // Modules 10, 11, 16: Manufacturing, Custom Orders, Repairs
+    // Custom design orders: photos, advances (thermal estimate), bill GST or non-GST at delivery
+    Route::get('/orders', [CustomOrderController::class, 'index'])->name('orders.index');
+    Route::get('/orders/new', [CustomOrderController::class, 'create'])->name('orders.create');
+    Route::post('/orders', [CustomOrderController::class, 'store'])->name('orders.store');
+    Route::get('/orders/{order}', [CustomOrderController::class, 'show'])->whereNumber('order')->name('orders.show');
+    Route::post('/orders/{order}/pay', [CustomOrderController::class, 'pay'])->whereNumber('order')->name('orders.pay');
+    Route::post('/orders/{order}/status', [CustomOrderController::class, 'status'])->whereNumber('order')->name('orders.status');
+    Route::post('/orders/{order}/photos', [CustomOrderController::class, 'addPhotos'])->whereNumber('order')->name('orders.photos');
+    Route::get('/orders/{order}/photo/{index}', [CustomOrderController::class, 'photo'])->whereNumber(['order', 'index'])->name('orders.photo');
+    Route::get('/orders/{order}/receipt', [CustomOrderController::class, 'receipt'])->whereNumber('order')->name('orders.receipt');
+    Route::post('/orders/{order}/deliver', [CustomOrderController::class, 'deliver'])->whereNumber('order')->name('orders.deliver');
+    Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
+
     Route::get('/workshop', [WorkshopController::class, 'index'])->name('workshop.index');
     Route::post('/manufacturing', [WorkshopController::class, 'storeManufacturing'])->name('workshop.mfg.store');
     Route::post('/manufacturing/{order}/stage', [WorkshopController::class, 'updateManufacturingStage'])->name('workshop.mfg.stage');
@@ -175,6 +189,19 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::post('/bullion/party', [BullionController::class, 'storeParty'])->name('bullion.party.store');
         Route::get('/bullion/print/{entry}', [BullionController::class, 'printEntry'])->name('bullion.print');
         Route::delete('/bullion/{entry}', [BullionController::class, 'destroy'])->name('bullion.destroy');
+
+        // Custom design orders: photos, advances (thermal estimate), bill GST or non-GST at delivery
+        Route::get('/orders', [CustomOrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/new', [CustomOrderController::class, 'create'])->name('orders.create');
+        Route::post('/orders', [CustomOrderController::class, 'store'])->name('orders.store');
+        Route::get('/orders/{order}', [CustomOrderController::class, 'show'])->whereNumber('order')->name('orders.show');
+        Route::post('/orders/{order}/pay', [CustomOrderController::class, 'pay'])->whereNumber('order')->name('orders.pay');
+        Route::post('/orders/{order}/status', [CustomOrderController::class, 'status'])->whereNumber('order')->name('orders.status');
+        Route::post('/orders/{order}/photos', [CustomOrderController::class, 'addPhotos'])->whereNumber('order')->name('orders.photos');
+        Route::get('/orders/{order}/photo/{index}', [CustomOrderController::class, 'photo'])->whereNumber(['order', 'index'])->name('orders.photo');
+        Route::get('/orders/{order}/receipt', [CustomOrderController::class, 'receipt'])->whereNumber('order')->name('orders.receipt');
+        Route::post('/orders/{order}/deliver', [CustomOrderController::class, 'deliver'])->whereNumber('order')->name('orders.deliver');
+        Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
 
         // Backup & delete of the non-GST book
         Route::get('/data', [NonGstDataController::class, 'index'])->name('data');

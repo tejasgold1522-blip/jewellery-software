@@ -171,7 +171,7 @@ class QuickBillingController extends Controller
     }
 
     /** One fast-billing line as calculator input: net = gross − stone, wastage % of net. */
-    private static function itemInput(array $row, bool $isGst): array
+    public static function itemInput(array $row, bool $isGst): array
     {
         $gross = (float) $row['weight'];
         $stone = max(0, (float) ($row['stone_weight'] ?? 0));
@@ -245,7 +245,7 @@ class QuickBillingController extends Controller
     }
 
     /** Find a customer by phone, or register them on the spot when a name is given too. */
-    private function resolveCustomer(?string $phone, ?string $name): ?Customer
+    public static function resolveCustomer(?string $phone, ?string $name): ?Customer
     {
         $phone = trim((string) $phone);
         if ($phone === '') {

@@ -26,6 +26,7 @@ class ReceivableAllocator
         $query = match ($modelClass) {
             Invoice::class => Invoice::allBooks(),
             \App\Models\BullionEntry::class => \App\Models\BullionEntry::withoutGlobalScope('gst_book'),
+            \App\Models\CustomOrder::class => \App\Models\CustomOrder::withoutGlobalScope('gst_book'),
             default => $modelClass::query(),
         };
         $next = (clone $query)->where($column, 'like', "{$prefix}%")->count() + 1;
