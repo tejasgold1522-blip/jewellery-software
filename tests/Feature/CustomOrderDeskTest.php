@@ -195,10 +195,15 @@ class CustomOrderDeskTest extends TestCase
         $order->load('metalMoves');
         $this->assertEquals(4.975 + 5.25, $order->karigarFineBalance()['Gold']); // 10.225 g fine
 
+        // Order is 22K: fine shown as weight of 91.6 purity — 4.975 / 0.916 = 5.431 g
+        $this->assertSame(91.6, $order->orderPurityPct());
+        $this->assertEquals(5.431, $order->inOrderPurity(4.975));
+        $this->assertEquals(11.163, $order->inOrderPurity(10.225));
+
         $issue = $order->metalMoves->first();
         $this->assertMatchesRegularExpression('/^MI-2026-\d{4}$/', $issue->voucher_no);
         $this->get(route('orders.voucher', [$order->id, $issue->id]))->assertOk()
-            ->assertSee('METAL ISSUE TO KARIGAR')->assertSee('Karigar Salim')->assertSee('99.5%')->assertSee('4.975 g')
+            ->assertSee('METAL ISSUE TO KARIGAR')->assertSee('Karigar Salim')->assertSee('99.5%')->assertSee('4.975 g')->assertSee('22K (91.6%)')->assertSee('5.431 g')->assertDontSee('10.225 g')
             ->assertSee('Karigar sign');
 
         // Can't take back more than the karigar holds
@@ -220,7 +225,7 @@ class CustomOrderDeskTest extends TestCase
         // 10.225 − 0.4975→0.498 returned − 9.252 − 0.202
         $this->assertEquals(round(10.225 - 0.498 - 9.252 - 0.202, 3), $order->karigarFineBalance()['Gold']);
 
-        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Karigar Salim')->assertSee('Piece received');
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Karigar Salim')->assertSee('Piece received')->assertSee('22K wt');
         $this->get(route('orders.karigars'))->assertOk()->assertSee('Karigar Salim')->assertSee($order->order_no)->assertSee('0.273 g');
 
         // Wrong entry can be removed

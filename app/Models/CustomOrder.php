@@ -17,6 +17,28 @@ class CustomOrder extends Model
         'cancelled' => 'Cancelled',
     ];
 
+    /** Jeweller's touch for the purity the piece is ordered in (22K = 916). */
+    public const ORDER_TOUCH = [
+        '24K' => 99.9, '22K' => 91.6, '20K' => 83.3, '18K' => 75.0, '14K' => 58.5, '9K' => 37.5,
+        '999' => 99.9, '925' => 92.5, '950' => 95.0,
+    ];
+
+    public function orderPurityPct(): float
+    {
+        $p = strtoupper(trim((string) $this->purity));
+        if (isset(self::ORDER_TOUCH[$p])) {
+            return self::ORDER_TOUCH[$p];
+        }
+        $n = (float) preg_replace('/[^0-9.]/', '', $p);
+        return $n > 100 ? $n / 10 : ($n > 0 ? $n : 100.0); // "916" → 91.6, "91.6" → 91.6
+    }
+
+    /** Fine weight expressed as weight of the order's purity (fine ÷ 91.6 % for 22K). */
+    public function inOrderPurity(float $fine): float
+    {
+        return round($fine * 100 / $this->orderPurityPct(), 3);
+    }
+
     protected function casts(): array
     {
         return [

@@ -3,6 +3,8 @@
     $fine3 = fn ($v) => number_format((float) $v, 3);
     $balance = $order->karigarFineBalance();
     $piece = $order->pieceReceived();
+    $touch = $order->orderPurityPct();
+    $touchLabel = $order->purity . ' (' . rtrim(rtrim(number_format($touch, 2), '0'), '.') . ')';
 @endphp
 <div class="bg-white rounded-xl border-2 border-amber-200 p-5 space-y-4" id="karigar">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -24,7 +26,10 @@
                 @if(abs($balance[$mt] ?? 0) > 0.0005 || ($mt === $order->metal_type))
                     <div class="text-right">
                         <div class="text-[11px] uppercase font-semibold {{ ($balance[$mt] ?? 0) >= 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ ($balance[$mt] ?? 0) >= 0 ? 'Fine ' . $mt . ' with karigar' : 'Extra ' . $mt . ' given by karigar' }}</div>
-                        <div class="text-xl font-extrabold">{{ $fine3(abs($balance[$mt] ?? 0)) }} g</div>
+                        <div class="text-xl font-extrabold">{{ $fine3(abs($balance[$mt] ?? 0)) }} g <span class="text-xs font-semibold">fine</span></div>
+                        @if($mt === $order->metal_type)
+                            <div class="text-sm font-bold text-slate-700">= {{ $fine3($order->inOrderPurity(abs($balance[$mt] ?? 0))) }} g of {{ $touchLabel }}</div>
+                        @endif
                     </div>
                 @endif
             @endforeach
@@ -93,7 +98,9 @@
                 <div class="rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-2 space-y-0.5">
                     <div class="flex justify-between"><span>Fine <span x-text="metal"></span> (<span x-text="net().toFixed(3)"></span> g × <span x-text="purity || 0"></span>%)</span><b x-text="fine().toFixed(3) + ' g'"></b></div>
                     <div class="flex justify-between" x-show="type === 'receive' && wastageFine() > 0"><span>Wastage allowed</span><b x-text="wastageFine().toFixed(3) + ' g'"></b></div>
+                    <div class="flex justify-between" x-show="metal === orderMetal"><span>= in order purity {{ $touchLabel }}</span><b class="text-indigo-800" x-text="inOrder(fine()).toFixed(3) + ' g'"></b></div>
                     <div class="flex justify-between border-t border-indigo-200 pt-0.5"><span>Fine with karigar after this</span><b x-text="after().toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-emerald-700' : 'text-rose-700'"></b></div>
+                    <div class="flex justify-between" x-show="metal === orderMetal"><span>= {{ $order->purity }} with karigar after this</span><b x-text="inOrder(after()).toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-emerald-700' : 'text-rose-700'"></b></div>
                 </div>
                 <button class="w-full font-extrabold py-2.5 rounded-lg text-white" :class="type === 'issue' ? 'bg-amber-600 hover:bg-amber-700' : (type === 'return' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700')"
                         x-text="type === 'issue' ? 'Give metal & print voucher' : (type === 'return' ? 'Take back & print voucher' : 'Receive piece & print voucher')"></button>
@@ -103,7 +110,7 @@
 
     @if($order->metalMoves->isNotEmpty())
         <table class="w-full text-xs">
-            <thead class="uppercase text-slate-500"><tr><th class="text-left py-1">Voucher</th><th class="text-left">Date</th><th class="text-left">Entry</th><th class="text-right">Weight</th><th class="text-right">Purity</th><th class="text-right">Fine</th><th></th></tr></thead>
+            <thead class="uppercase text-slate-500"><tr><th class="text-left py-1">Voucher</th><th class="text-left">Date</th><th class="text-left">Entry</th><th class="text-right">Weight</th><th class="text-right">Purity</th><th class="text-right">Fine</th><th class="text-right">{{ $order->purity }} wt</th><th></th></tr></thead>
             <tbody class="divide-y divide-slate-100">
                 @foreach($order->metalMoves as $m)
                     <tr>
@@ -119,6 +126,7 @@
                         <td class="text-right">{{ $fine3($m->weight) }}{{ (float) $m->stone_weight > 0 ? ' (−' . $fine3($m->stone_weight) . ' st)' : '' }}</td>
                         <td class="text-right">{{ rtrim(rtrim(number_format($m->purity_pct, 2), '0'), '.') }}%</td>
                         <td class="text-right font-bold {{ $m->type === 'issue' ? 'text-rose-700' : 'text-emerald-700' }}">{{ $m->type === 'issue' ? '+' : '−' }}{{ $fine3(abs($m->signedFine())) }}</td>
+                        <td class="text-right font-semibold text-indigo-800">{{ $m->metal_type === $order->metal_type ? ($m->type === 'issue' ? '+' : '−') . $fine3($order->inOrderPurity(abs($m->signedFine()))) : '—' }}</td>
                         <td class="text-right whitespace-nowrap">
                             <a href="{{ route($rp . 'voucher', [$order->id, $m->id]) }}" class="text-indigo-600 hover:underline">🖨️</a>
                             @if($order->isOpen())
@@ -137,12 +145,16 @@
         const balance = @json((object) $balance);
         return {
             chips: @json($purityChips),
+            orderMetal: @json($order->metal_type),
+            touch: {{ $touch }},
+            inOrder(fine) { return Math.round(fine * 100 / this.touch * 1000) / 1000; },
             type: @json(old('type', 'issue')),
             metal: @json(old('move_metal', $order->metal_type)),
             purity: @json(old('move_purity') !== null ? (float) old('move_purity') : ($order->metal_type === 'Silver' ? 99.9 : 99.5)),
             weight: @json(old('move_weight') !== null ? (float) old('move_weight') : null),
             stone: @json(old('move_stone') !== null ? (float) old('move_stone') : null),
             wastage: @json(old('move_wastage') !== null ? (float) old('move_wastage') : null),
+            init() { this.$watch('type', t => { if (t === 'receive' && this.metal === this.orderMetal) this.purity = this.touch; }); },
             setMetal(m) { this.metal = m; this.purity = m === 'Silver' ? 99.9 : 99.5; },
             net() { return Math.max(0, (+this.weight || 0) - (this.type === 'receive' ? (+this.stone || 0) : 0)); },
             fine() { return Math.round(this.net() * (+this.purity || 0) / 100 * 1000) / 1000; },

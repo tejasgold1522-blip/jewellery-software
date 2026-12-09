@@ -27,7 +27,18 @@
     $g = fn ($v) => number_format((float) $v, 3) . ' g';
     $pct = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.') . '%';
     $title = ['issue' => 'METAL ISSUE TO KARIGAR', 'return' => 'METAL RETURNED BY KARIGAR', 'receive' => 'FINISHED PIECE RECEIVED'][$move->type];
-    $balance = $order->karigarFineBalance()[$move->metal_type] ?? 0;
+    // Balance as it stood right after this voucher (reprints show the same figure)
+    $balance = 0.0;
+    foreach ($order->metalMoves as $mv) {
+        if ($mv->metal_type === $move->metal_type) {
+            $balance = round($balance + $mv->signedFine(), 3);
+        }
+        if ($mv->id === $move->id) {
+            break;
+        }
+    }
+    $sameMetal = $move->metal_type === $order->metal_type;
+    $touchLabel = $order->purity . ' (' . $pct($order->orderPurityPct()) . ')';
 @endphp
 
 <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -64,6 +75,9 @@
         @endif
         <div class="row"><span>Purity</span><b>{{ $pct($move->purity_pct) }}</b></div>
         <div class="row big"><span>FINE</span><span>{{ $g($move->fine_weight) }}</span></div>
+        @if($sameMetal)
+            <div class="row big"><span>= {{ $touchLabel }}</span><span>{{ $g($order->inOrderPurity((float) $move->fine_weight)) }}</span></div>
+        @endif
         @if((float) $move->wastage_fine > 0)
             <div class="row"><span>Wastage {{ $pct($move->wastage_pct) }}</span><span>{{ $g($move->wastage_fine) }}</span></div>
         @endif
@@ -73,6 +87,9 @@
     </div>
     <div class="box">
         <div class="row"><span>{{ $balance >= 0 ? 'Fine ' . $move->metal_type . ' with karigar' : 'Extra fine given by karigar' }}</span><b>{{ $g(abs($balance)) }}</b></div>
+        @if($sameMetal)
+            <div class="row"><span>= {{ $touchLabel }}</span><b>{{ $g($order->inOrderPurity(abs($balance))) }}</b></div>
+        @endif
         <div style="font-size: 10px">for this order, after this voucher</div>
     </div>
     @if($move->notes)<div style="font-size: 11px; margin-top: 3px">Note: {{ $move->notes }}</div>@endif
