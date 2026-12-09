@@ -22,6 +22,7 @@ class CustomOrder extends Model
         return [
             'expected_delivery' => 'date',
             'delivered_at' => 'datetime',
+            'assigned_at' => 'datetime',
             'is_gst' => 'boolean',
             'photos' => 'array',
         ];
@@ -50,6 +51,31 @@ class CustomOrder extends Model
     public function customer()
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function karigar()
+    {
+        return $this->belongsTo(User::class, 'karigar_id');
+    }
+
+    public function metalMoves()
+    {
+        return $this->hasMany(CustomOrderMetalMove::class)->orderBy('moved_at')->orderBy('id');
+    }
+
+    /** Fine metal still with the karigar for this order, per metal (Gold / Silver). */
+    public function karigarFineBalance(): array
+    {
+        $out = [];
+        foreach ($this->metalMoves as $m) {
+            $out[$m->metal_type] = round(($out[$m->metal_type] ?? 0) + $m->signedFine(), 3);
+        }
+        return $out;
+    }
+
+    public function pieceReceived(): ?CustomOrderMetalMove
+    {
+        return $this->metalMoves->where('type', 'receive')->last();
     }
 
     public function payments()

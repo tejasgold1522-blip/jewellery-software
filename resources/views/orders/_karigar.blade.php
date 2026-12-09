@@ -1,0 +1,156 @@
+{{-- Karigar & metal: assign the design, issue metal of any purity, take back metal, receive the piece --}}
+@php
+    $fine3 = fn ($v) => number_format((float) $v, 3);
+    $balance = $order->karigarFineBalance();
+    $piece = $order->pieceReceived();
+@endphp
+<div class="bg-white rounded-xl border-2 border-amber-200 p-5 space-y-4" id="karigar">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-bold text-slate-800">🔨 Karigar &amp; metal</h2>
+        <a href="{{ route($rp . 'karigars') }}" class="text-xs text-indigo-600 hover:underline">All karigar balances →</a>
+    </div>
+
+    @error('karigar_id')<div class="text-rose-700 text-xs font-semibold">{{ $message }}</div>@enderror
+
+    @if($order->karigar)
+        <div class="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
+            <div>
+                <div class="text-[11px] uppercase text-amber-700 font-semibold">Karigar</div>
+                <div class="font-extrabold text-slate-900">{{ $order->karigar->name }} <span class="text-xs font-normal text-slate-500">{{ $order->karigar->phone }}</span></div>
+                <div class="text-[11px] text-slate-500">Assigned {{ $order->assigned_at?->format('d-m-Y') }}</div>
+            </div>
+            <div class="flex-1"></div>
+            @foreach(['Gold', 'Silver'] as $mt)
+                @if(abs($balance[$mt] ?? 0) > 0.0005 || ($mt === $order->metal_type))
+                    <div class="text-right">
+                        <div class="text-[11px] uppercase font-semibold {{ ($balance[$mt] ?? 0) >= 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ ($balance[$mt] ?? 0) >= 0 ? 'Fine ' . $mt . ' with karigar' : 'Extra ' . $mt . ' given by karigar' }}</div>
+                        <div class="text-xl font-extrabold">{{ $fine3(abs($balance[$mt] ?? 0)) }} g</div>
+                    </div>
+                @endif
+            @endforeach
+        </div>
+    @endif
+
+    @if($order->isOpen())
+        <details @if(!$order->karigar) open @endif class="rounded-lg border border-slate-200 px-3 py-2">
+            <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ $order->karigar ? 'Change karigar' : 'Assign to karigar' }}</summary>
+            <form action="{{ route($rp . 'assign', $order->id) }}" method="POST" class="mt-2 grid grid-cols-1 sm:grid-cols-4 gap-2 text-sm" x-data="{ isNew: {{ $karigars->isEmpty() || old('new_karigar_name') ? 'true' : 'false' }} }">
+                @csrf
+                <select name="karigar_id" x-show="!isNew" :disabled="isNew" class="sm:col-span-2 bg-white border border-slate-300 rounded-lg px-3 py-2">
+                    @foreach($karigars as $k)<option value="{{ $k->id }}" @selected($order->karigar_id === $k->id)>{{ $k->name }}{{ $k->phone ? ' · ' . $k->phone : '' }}</option>@endforeach
+                </select>
+                <input x-show="isNew" :disabled="!isNew" type="text" name="new_karigar_name" value="{{ old('new_karigar_name') }}" placeholder="New karigar name" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
+                <input x-show="isNew" :disabled="!isNew" type="text" name="new_karigar_phone" value="{{ old('new_karigar_phone') }}" placeholder="Mobile (optional)" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
+                <button type="button" @click="isNew = !isNew" class="text-xs text-indigo-600 hover:underline" x-text="isNew ? 'Pick existing karigar' : '+ New karigar'"></button>
+                <button class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-2 rounded-lg">Assign</button>
+            </form>
+        </details>
+
+        @if($order->karigar)
+            <form action="{{ route($rp . 'metal', $order->id) }}" method="POST" x-data="metalForm()" class="rounded-lg border border-slate-200 p-3 space-y-3 text-sm">
+                @csrf
+                <div class="inline-flex rounded-xl bg-slate-100 p-1 w-full text-xs sm:text-sm">
+                    <template x-for="t in [['issue','⬆ Give metal'],['return','⬇ Take back metal'],['receive','💍 Receive piece']]" :key="t[0]">
+                        <label class="flex-1 text-center py-2 rounded-lg cursor-pointer" :class="type === t[0] ? 'bg-white shadow font-extrabold text-slate-900' : 'text-slate-600'">
+                            <input type="radio" name="type" :value="t[0]" x-model="type" class="hidden"><span x-text="t[1]"></span>
+                        </label>
+                    </template>
+                </div>
+
+                <div class="flex flex-wrap gap-2 items-center">
+                    @foreach(['Gold', 'Silver'] as $mt)
+                        <button type="button" @click="setMetal('{{ $mt }}')" :class="metal === '{{ $mt }}' ? '{{ $mt === 'Gold' ? 'bg-amber-400 text-slate-950' : 'bg-slate-500 text-white' }} font-extrabold' : 'bg-slate-100 text-slate-600'" class="px-3 py-1.5 rounded-lg">{{ $mt }}</button>
+                    @endforeach
+                    <input type="hidden" name="move_metal" :value="metal">
+                    <select name="move_form" x-show="type !== 'receive'" class="ml-auto bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs">
+                        @foreach($forms as $f)<option @selected(old('move_form') === $f)>{{ $f }}</option>@endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <div class="text-[11px] font-semibold text-slate-600 mb-1">Purity % <span class="font-normal text-slate-400">— tap one or type any purity (e.g. 87.5)</span></div>
+                    <div class="flex flex-wrap gap-1.5 items-center">
+                        <template x-for="(label, pct) in chips[metal]" :key="pct">
+                            <button type="button" @click="purity = +pct" :class="+purity === +pct ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white border-slate-300 hover:bg-slate-50'" class="border rounded-lg px-2 py-1 text-xs font-semibold" x-text="label + ' · ' + pct"></button>
+                        </template>
+                        <input type="number" step="0.01" min="0.01" max="100" name="move_purity" x-model.number="purity" required class="w-24 bg-white border-2 border-indigo-300 rounded-lg px-2 py-1 font-bold">
+                        <span class="text-xs">%</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600" x-text="type === 'receive' ? 'Piece gross wt (g)' : 'Weight (g)'"></span>
+                        <input type="number" step="0.001" min="0" name="move_weight" x-model.number="weight" required class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-bold"></label>
+                    <label class="block" x-show="type === 'receive'"><span class="text-[11px] font-semibold text-slate-600">Stone wt (g)</span>
+                        <input type="number" step="0.001" min="0" name="move_stone" x-model.number="stone" :disabled="type !== 'receive'" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                    <label class="block" x-show="type === 'receive'"><span class="text-[11px] font-semibold text-slate-600">Karigar wastage %</span>
+                        <input type="number" step="0.01" min="0" name="move_wastage" x-model.number="wastage" :disabled="type !== 'receive'" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                    <label class="block" x-show="type === 'receive'"><span class="text-[11px] font-semibold text-slate-600">Labour ₹</span>
+                        <input type="number" step="1" min="0" name="move_labour" :disabled="type !== 'receive'" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                </div>
+                <input type="text" name="move_notes" value="{{ old('move_notes') }}" placeholder="Note (optional)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5">
+
+                <div class="rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-2 space-y-0.5">
+                    <div class="flex justify-between"><span>Fine <span x-text="metal"></span> (<span x-text="net().toFixed(3)"></span> g × <span x-text="purity || 0"></span>%)</span><b x-text="fine().toFixed(3) + ' g'"></b></div>
+                    <div class="flex justify-between" x-show="type === 'receive' && wastageFine() > 0"><span>Wastage allowed</span><b x-text="wastageFine().toFixed(3) + ' g'"></b></div>
+                    <div class="flex justify-between border-t border-indigo-200 pt-0.5"><span>Fine with karigar after this</span><b x-text="after().toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-emerald-700' : 'text-rose-700'"></b></div>
+                </div>
+                <button class="w-full font-extrabold py-2.5 rounded-lg text-white" :class="type === 'issue' ? 'bg-amber-600 hover:bg-amber-700' : (type === 'return' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700')"
+                        x-text="type === 'issue' ? 'Give metal & print voucher' : (type === 'return' ? 'Take back & print voucher' : 'Receive piece & print voucher')"></button>
+            </form>
+        @endif
+    @endif
+
+    @if($order->metalMoves->isNotEmpty())
+        <table class="w-full text-xs">
+            <thead class="uppercase text-slate-500"><tr><th class="text-left py-1">Voucher</th><th class="text-left">Date</th><th class="text-left">Entry</th><th class="text-right">Weight</th><th class="text-right">Purity</th><th class="text-right">Fine</th><th></th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+                @foreach($order->metalMoves as $m)
+                    <tr>
+                        <td class="py-1.5 font-mono">{{ $m->voucher_no }}</td>
+                        <td>{{ $m->moved_at->format('d-m-Y') }}</td>
+                        <td>
+                            <span class="font-semibold {{ $m->type === 'issue' ? 'text-amber-700' : ($m->type === 'return' ? 'text-sky-700' : 'text-emerald-700') }}">{{ \App\Models\CustomOrderMetalMove::TYPES[$m->type] }}</span>
+                            · {{ $m->metal_type }}{{ $m->form ? ' · ' . $m->form : '' }} · {{ $m->karigar->name ?? '' }}
+                            @if($m->type === 'receive' && ((float) $m->wastage_fine > 0 || (float) $m->labour_charge > 0))
+                                <div class="text-slate-500">Wastage {{ (float) $m->wastage_pct }}% = {{ $fine3($m->wastage_fine) }} g{{ (float) $m->labour_charge > 0 ? ' · Labour ₹' . number_format($m->labour_charge, 0) : '' }}</div>
+                            @endif
+                        </td>
+                        <td class="text-right">{{ $fine3($m->weight) }}{{ (float) $m->stone_weight > 0 ? ' (−' . $fine3($m->stone_weight) . ' st)' : '' }}</td>
+                        <td class="text-right">{{ rtrim(rtrim(number_format($m->purity_pct, 2), '0'), '.') }}%</td>
+                        <td class="text-right font-bold {{ $m->type === 'issue' ? 'text-rose-700' : 'text-emerald-700' }}">{{ $m->type === 'issue' ? '+' : '−' }}{{ $fine3(abs($m->signedFine())) }}</td>
+                        <td class="text-right whitespace-nowrap">
+                            <a href="{{ route($rp . 'voucher', [$order->id, $m->id]) }}" class="text-indigo-600 hover:underline">🖨️</a>
+                            @if($order->isOpen())
+                                <form action="{{ route($rp . 'metal.destroy', [$order->id, $m->id]) }}" method="POST" class="inline" onsubmit="return confirm('Remove {{ $m->voucher_no }}?')">@csrf @method('DELETE')<button class="text-rose-600 hover:underline ml-1">✕</button></form>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+</div>
+
+<script>
+    function metalForm() {
+        const balance = @json((object) $balance);
+        return {
+            chips: @json($purityChips),
+            type: @json(old('type', 'issue')),
+            metal: @json(old('move_metal', $order->metal_type)),
+            purity: @json(old('move_purity') !== null ? (float) old('move_purity') : ($order->metal_type === 'Silver' ? 99.9 : 99.5)),
+            weight: @json(old('move_weight') !== null ? (float) old('move_weight') : null),
+            stone: @json(old('move_stone') !== null ? (float) old('move_stone') : null),
+            wastage: @json(old('move_wastage') !== null ? (float) old('move_wastage') : null),
+            setMetal(m) { this.metal = m; this.purity = m === 'Silver' ? 99.9 : 99.5; },
+            net() { return Math.max(0, (+this.weight || 0) - (this.type === 'receive' ? (+this.stone || 0) : 0)); },
+            fine() { return Math.round(this.net() * (+this.purity || 0) / 100 * 1000) / 1000; },
+            wastageFine() { return this.type === 'receive' ? Math.round(this.net() * (+this.wastage || 0) / 100 * 1000) / 1000 : 0; },
+            after() {
+                const now = +(balance[this.metal] || 0);
+                return this.type === 'issue' ? now + this.fine() : now - this.fine() - this.wastageFine();
+            },
+        };
+    }
+</script>

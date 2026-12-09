@@ -170,6 +170,79 @@ class CustomOrderDeskTest extends TestCase
             ->assertRedirect(route('nongst.invoice.print', ['invoice' => $order->fresh()->invoice_id, 'autoprint' => 1]));
     }
 
+    private function metal(CustomOrder $order, array $data, string $prefix = 'orders.')
+    {
+        return $this->post(route($prefix . 'metal', $order->id), $data + ['move_metal' => 'Gold', 'move_form' => 'Fine bar / bullion']);
+    }
+
+    public function test_assign_karigar_and_issue_metal_of_any_purity(): void
+    {
+        $order = $this->book();
+
+        // Metal can't go out before a karigar is assigned
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 10, 'move_purity' => 99.5])->assertSessionHasErrors('karigar_id');
+
+        // New karigar added on the spot
+        $this->post(route('orders.assign', $order->id), ['new_karigar_name' => 'Karigar Salim', 'new_karigar_phone' => '9000000011'])->assertRedirect();
+        $order->refresh();
+        $karigar = User::findOrFail($order->karigar_id);
+        $this->assertSame('artisan', $karigar->role);
+        $this->assertSame('in_production', $order->status);
+
+        // 5 g fine bar + 6 g old gold at an odd purity (87.5 %)
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 5, 'move_purity' => 99.5])->assertRedirect();
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 6, 'move_purity' => 87.5, 'move_form' => 'Old gold / exchange'])->assertRedirect();
+        $order->load('metalMoves');
+        $this->assertEquals(4.975 + 5.25, $order->karigarFineBalance()['Gold']); // 10.225 g fine
+
+        $issue = $order->metalMoves->first();
+        $this->assertMatchesRegularExpression('/^MI-2026-\d{4}$/', $issue->voucher_no);
+        $this->get(route('orders.voucher', [$order->id, $issue->id]))->assertOk()
+            ->assertSee('METAL ISSUE TO KARIGAR')->assertSee('Karigar Salim')->assertSee('99.5%')->assertSee('4.975 g')
+            ->assertSee('Karigar sign');
+
+        // Can't take back more than the karigar holds
+        $this->metal($order, ['type' => 'return', 'move_weight' => 20, 'move_purity' => 99.5])->assertSessionHasErrors('move_weight');
+        $this->metal($order, ['type' => 'return', 'move_weight' => 0.5, 'move_purity' => 99.5])->assertRedirect();
+
+        // Can't switch karigar while he holds metal
+        $rahim = User::where('role', 'artisan')->where('id', '!=', $karigar->id)->firstOrFail();
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $rahim->id])->assertSessionHasErrors('karigar_id');
+
+        // Piece received: 10.5 g gross, 0.4 g stone, 91.6 %, 2 % wastage → fine 9.252, wastage 0.202
+        $this->metal($order, ['type' => 'receive', 'move_weight' => 10.5, 'move_stone' => 0.4, 'move_purity' => 91.6,
+            'move_wastage' => 2, 'move_labour' => 1500])->assertRedirect();
+        $order = $order->fresh()->load('metalMoves');
+        $this->assertSame('ready', $order->status);
+        $piece = $order->pieceReceived();
+        $this->assertEquals(9.252, (float) $piece->fine_weight);
+        $this->assertEquals(0.202, (float) $piece->wastage_fine);
+        // 10.225 − 0.4975→0.498 returned − 9.252 − 0.202
+        $this->assertEquals(round(10.225 - 0.498 - 9.252 - 0.202, 3), $order->karigarFineBalance()['Gold']);
+
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Karigar Salim')->assertSee('Piece received');
+        $this->get(route('orders.karigars'))->assertOk()->assertSee('Karigar Salim')->assertSee($order->order_no)->assertSee('0.273 g');
+
+        // Wrong entry can be removed
+        $this->delete(route('orders.metal.destroy', [$order->id, $piece->id]))->assertRedirect();
+        $this->assertCount(3, $order->fresh()->metalMoves);
+    }
+
+    public function test_silver_metal_and_karigar_balances_follow_book_privacy(): void
+    {
+        $order = $this->book(['customer_phone' => '9888800009', 'metal_type' => 'Silver', 'purity' => '925', 'title' => 'Silver glass']);
+        $rahim = User::where('role', 'artisan')->firstOrFail();
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $rahim->id]);
+        $this->metal($order, ['type' => 'issue', 'move_metal' => 'Silver', 'move_weight' => 200, 'move_purity' => 80])->assertRedirect();
+        $this->assertEquals(160, $order->fresh()->load('metalMoves')->karigarFineBalance()['Silver']);
+
+        // Billed without GST → order and its karigar entries leave the main app
+        $this->deliver($order, 'nongst', ['weight' => 150, 'rate' => 200, 'mc_value' => 0, 'paid_amount' => 0])->assertSessionHasNoErrors();
+        $this->get(route('orders.karigars'))->assertOk()->assertDontSee('160.000 g');
+        $this->post('/nongst/login', ['username' => 'owner', 'password' => 'Private@2026']);
+        $this->get(route('nongst.orders.karigars'))->assertOk()->assertSee('160.000 g');
+    }
+
     public function test_advance_larger_than_bill_is_refused(): void
     {
         $order = $this->book();

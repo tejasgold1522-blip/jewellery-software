@@ -13,6 +13,7 @@
 
     <div class="flex flex-wrap items-center gap-3">
         <a href="{{ route($rp . 'create') }}" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-5 py-2.5 rounded-xl shadow">+ New order</a>
+        <a href="{{ route($rp . 'karigars') }}" class="bg-white border border-slate-300 hover:bg-slate-50 font-semibold px-4 py-2.5 rounded-xl">🔨 Karigar balances</a>
         <form method="GET" class="flex flex-1 flex-wrap gap-2">
             <input type="text" name="q" value="{{ $q }}" autofocus autocomplete="off" placeholder="Order no. / mobile / name / item"
                    class="flex-1 min-w-[220px] bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">
@@ -39,6 +40,7 @@
                     <th class="text-right px-3 py-2">Pending</th>
                     <th class="text-left px-3 py-2">Delivery</th>
                     <th class="text-left px-3 py-2">Status</th>
+                    <th class="text-left px-3 py-2">Karigar</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -59,9 +61,10 @@
                         <td class="px-3 py-2 text-right text-rose-700 font-semibold">{{ $o->isOpen() ? '₹' . $inr($o->pendingAmount()) : '—' }}</td>
                         <td class="px-3 py-2 text-xs {{ $o->isOpen() && $o->expected_delivery?->isPast() ? 'text-rose-600 font-bold' : '' }}">{{ $o->expected_delivery?->format('d-m-Y') ?? '—' }}</td>
                         <td class="px-3 py-2 text-xs font-semibold">{{ $o->statusLabel() }}</td>
+                        <td class="px-3 py-2 text-xs">{{ $o->karigar->name ?? '—' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="px-3 py-8 text-center text-slate-500">No orders found. Click “+ New order” to book one.</td></tr>
+                    <tr><td colspan="9" class="px-3 py-8 text-center text-slate-500">No orders found. Click “+ New order” to book one.</td></tr>
                 @endforelse
             </tbody>
         </table>

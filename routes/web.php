@@ -115,6 +115,11 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/orders/{order}/receipt', [CustomOrderController::class, 'receipt'])->whereNumber('order')->name('orders.receipt');
     Route::post('/orders/{order}/deliver', [CustomOrderController::class, 'deliver'])->whereNumber('order')->name('orders.deliver');
     Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
+    Route::get('/orders/karigars', [CustomOrderController::class, 'karigars'])->name('orders.karigars');
+    Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
+    Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
+    Route::get('/orders/{order}/metal/{move}', [CustomOrderController::class, 'voucher'])->whereNumber(['order', 'move'])->name('orders.voucher');
+    Route::delete('/orders/{order}/metal/{move}', [CustomOrderController::class, 'destroyMove'])->whereNumber(['order', 'move'])->name('orders.metal.destroy');
 
     Route::get('/workshop', [WorkshopController::class, 'index'])->name('workshop.index');
     Route::post('/manufacturing', [WorkshopController::class, 'storeManufacturing'])->name('workshop.mfg.store');
@@ -202,6 +207,11 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::get('/orders/{order}/receipt', [CustomOrderController::class, 'receipt'])->whereNumber('order')->name('orders.receipt');
         Route::post('/orders/{order}/deliver', [CustomOrderController::class, 'deliver'])->whereNumber('order')->name('orders.deliver');
         Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
+        Route::get('/orders/karigars', [CustomOrderController::class, 'karigars'])->name('orders.karigars');
+        Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
+        Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
+        Route::get('/orders/{order}/metal/{move}', [CustomOrderController::class, 'voucher'])->whereNumber(['order', 'move'])->name('orders.voucher');
+        Route::delete('/orders/{order}/metal/{move}', [CustomOrderController::class, 'destroyMove'])->whereNumber(['order', 'move'])->name('orders.metal.destroy');
 
         // Backup & delete of the non-GST book
         Route::get('/data', [NonGstDataController::class, 'index'])->name('data');

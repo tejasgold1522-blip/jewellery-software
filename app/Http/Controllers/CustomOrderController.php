@@ -4,7 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\CustomOrder;
+use App\Models\CustomOrderMetalMove;
 use App\Models\CustomOrderPayment;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use App\Models\MetalRate;
 use App\Services\AuditService;
 use App\Services\InvoiceService;
@@ -55,7 +59,7 @@ class CustomOrderController extends Controller
             return redirect($this->route('show', $hit->id));
         }
 
-        $orders = CustomOrder::with(['customer', 'payments'])
+        $orders = CustomOrder::with(['customer', 'payments', 'karigar'])
             ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w
                 ->where('order_no', 'like', "%{$q}%")
                 ->orWhere('title', 'like', "%{$q}%")
@@ -153,12 +157,15 @@ class CustomOrderController extends Controller
 
     public function show(int $order)
     {
-        $order = CustomOrder::with(['customer', 'payments', 'invoice'])->findOrFail($order);
+        $order = CustomOrder::with(['customer', 'payments', 'invoice', 'karigar', 'metalMoves.karigar'])->findOrFail($order);
 
         return view('orders.show', [
             'order' => $order,
             'methods' => self::METHODS,
             'statuses' => CustomOrder::STATUSES,
+            'karigars' => User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone']),
+            'purityChips' => self::PURITY_CHIPS,
+            'forms' => self::METAL_FORMS,
         ]);
     }
 
@@ -331,6 +338,185 @@ class CustomOrderController extends Controller
         AuditService::log('CustomOrder', 'delete', "Deleted custom order {$no}");
 
         return redirect($this->route('index'))->with('success', "Order {$no} deleted.");
+    }
+
+    /** Common purities offered as one-tap chips; any other % can be typed. */
+    public const PURITY_CHIPS = [
+        'Gold' => ['99.9' => '24K 999', '99.5' => '995', '91.6' => '22K', '84' => '20K', '75' => '18K', '58.5' => '14K'],
+        'Silver' => ['99.9' => '999', '92.5' => '925', '80' => '80%', '70' => '70%'],
+    ];
+
+    public const METAL_FORMS = ['Fine bar / bullion', 'Old gold / exchange', 'Scrap / cuttings', 'Wire / sheet', 'Other'];
+
+    /** Give the design to a karigar (existing, or added on the spot). */
+    public function assign(int $order, Request $request)
+    {
+        $order = CustomOrder::findOrFail($order);
+        abort_unless($order->isOpen(), 422, 'This order is closed.');
+
+        $data = $request->validate([
+            'karigar_id' => ['nullable', Rule::exists('users', 'id')->where('role', 'artisan')],
+            'new_karigar_name' => 'nullable|required_without:karigar_id|string|max:120',
+            'new_karigar_phone' => 'nullable|string|max:30',
+        ], ['new_karigar_name.required_without' => 'Pick a karigar or type the new karigar name.']);
+
+        $karigarId = $data['karigar_id'] ?? null;
+        if (!$karigarId) {
+            $karigarId = User::create([
+                'branch_id' => $order->branch_id,
+                'name' => trim($data['new_karigar_name']),
+                'phone' => $data['new_karigar_phone'] ?? null,
+                'email' => 'karigar-' . Str::lower(Str::random(10)) . '@karigar.local',
+                'password' => Hash::make(Str::random(40)),
+                'role' => 'artisan',
+            ])->id;
+        }
+
+        // Changing karigar is allowed only once the current one has given back all metal
+        if ($order->karigar_id && (int) $order->karigar_id !== (int) $karigarId) {
+            $held = $order->metalMoves()->where('karigar_id', $order->karigar_id)->get()->sum(fn ($m) => $m->signedFine());
+            if (abs($held) > 0.0005) {
+                return back()->withErrors(['karigar_id' => 'The current karigar still holds ' . round($held, 3) . ' g fine metal for this order. Take it back first.']);
+            }
+        }
+
+        $order->update([
+            'karigar_id' => $karigarId,
+            'assigned_at' => now(),
+            'status' => $order->status === 'pending_approval' ? 'in_production' : $order->status,
+        ]);
+        $order->load('karigar');
+
+        return redirect($this->route('show', $order->id))->with('success', "{$order->order_no} assigned to {$order->karigar->name}.");
+    }
+
+    /** Metal issued to / returned by the karigar, or the finished piece received. Any purity. */
+    public function metal(int $order, Request $request)
+    {
+        $order = CustomOrder::with('metalMoves')->findOrFail($order);
+        abort_unless($order->isOpen(), 422, 'This order is closed.');
+        if (!$order->karigar_id) {
+            return back()->withErrors(['karigar_id' => 'Assign a karigar first.']);
+        }
+
+        $data = $request->validate([
+            'type' => 'required|in:issue,return,receive',
+            'move_metal' => ['required', Rule::in(array_keys(QuickBillingController::PURITIES))],
+            'move_form' => 'nullable|string|max:40',
+            'move_weight' => 'required|numeric|gt:0',
+            'move_stone' => 'nullable|numeric|min:0',
+            'move_purity' => 'required|numeric|gt:0|max:100',
+            'move_wastage' => 'nullable|numeric|min:0|max:50',
+            'move_labour' => 'nullable|numeric|min:0',
+            'move_notes' => 'nullable|string|max:200',
+        ], [
+            'move_weight.gt' => 'Enter the weight.',
+            'move_purity.required' => 'Enter the purity % (e.g. 91.6, 75, 99.5).',
+        ]);
+
+        $isReceive = $data['type'] === 'receive';
+        $stone = $isReceive ? (float) ($data['move_stone'] ?? 0) : 0.0;
+        if ($stone >= (float) $data['move_weight']) {
+            return back()->withInput()->withErrors(['move_stone' => 'Stone weight must be less than the gross weight.']);
+        }
+        $net = (float) $data['move_weight'] - $stone;
+        $fine = round($net * (float) $data['move_purity'] / 100, 3);
+        $wastageFine = $isReceive ? round($net * (float) ($data['move_wastage'] ?? 0) / 100, 3) : 0.0;
+
+        if ($data['type'] === 'return') {
+            $held = $order->karigarFineBalance()[$data['move_metal']] ?? 0;
+            if ($fine > $held + 0.0005) {
+                return back()->withInput()->withErrors(['move_weight' => "Karigar holds only {$held} g fine {$data['move_metal']} for this order."]);
+            }
+        }
+
+        $move = $order->metalMoves()->create([
+            'karigar_id' => $order->karigar_id,
+            'voucher_no' => ReceivableAllocator::nextNumber(CustomOrderMetalMove::class, 'voucher_no', strtoupper(['issue' => 'MI', 'return' => 'MR', 'receive' => 'PR'][$data['type']]) . '-' . date('Y') . '-'),
+            'type' => $data['type'],
+            'metal_type' => $data['move_metal'],
+            'form' => $isReceive ? 'Finished piece' : ($data['move_form'] ?? null),
+            'weight' => round((float) $data['move_weight'], 3),
+            'stone_weight' => round($stone, 3),
+            'purity_pct' => $data['move_purity'],
+            'fine_weight' => $fine,
+            'wastage_pct' => $isReceive ? (float) ($data['move_wastage'] ?? 0) : 0,
+            'wastage_fine' => $wastageFine,
+            'labour_charge' => $isReceive ? (float) ($data['move_labour'] ?? 0) : 0,
+            'notes' => $data['move_notes'] ?? null,
+            'moved_at' => now(),
+            'user_id' => Auth::id(),
+        ]);
+
+        $status = match ($data['type']) {
+            'issue' => in_array($order->status, ['pending_approval'], true) ? 'in_production' : $order->status,
+            'receive' => 'ready',
+            default => $order->status,
+        };
+        $order->update(['status' => $status]);
+
+        AuditService::log('CustomOrder', 'metal_' . $data['type'], "{$move->voucher_no}: {$move->weight} g {$move->metal_type} @ {$move->purity_pct}% on {$order->order_no}", $order);
+
+        return redirect($this->route('voucher', ['order' => $order->id, 'move' => $move->id, 'autoprint' => 1]))
+            ->with('success', CustomOrderMetalMove::TYPES[$move->type] . " — {$move->voucher_no}.");
+    }
+
+    public function voucher(int $order, int $move, Request $request)
+    {
+        $order = CustomOrder::with(['customer', 'karigar', 'metalMoves'])->findOrFail($order);
+        $move = $order->metalMoves->firstWhere('id', $move) ?? abort(404);
+        $move->load('karigar');
+
+        return view('orders.voucher', [
+            'order' => $order,
+            'move' => $move,
+            'autoprint' => $request->boolean('autoprint'),
+            'backUrl' => $this->route('show', $order->id),
+        ]);
+    }
+
+    /** Undo a wrong metal entry (open orders only). */
+    public function destroyMove(int $order, int $move)
+    {
+        $order = CustomOrder::with('metalMoves')->findOrFail($order);
+        abort_unless($order->isOpen(), 422, 'This order is closed.');
+        $move = $order->metalMoves->firstWhere('id', $move) ?? abort(404);
+        $no = $move->voucher_no;
+        $move->delete();
+        AuditService::log('CustomOrder', 'metal_delete', "Removed {$no} from {$order->order_no}", $order);
+
+        return redirect($this->route('show', $order->id))->with('success', "{$no} removed.");
+    }
+
+    /** Every karigar with the fine metal they hold (orders visible in this panel) and their open work. */
+    public function karigars()
+    {
+        $karigars = User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone']);
+        $orders = CustomOrder::with(['customer', 'metalMoves'])
+            ->whereNotNull('karigar_id')
+            ->where(fn ($q) => $q->whereNotIn('status', ['delivered', 'cancelled'])->orWhereHas('metalMoves'))
+            ->latest('id')->get()->groupBy('karigar_id');
+
+        $rows = $karigars->map(function ($k) use ($orders) {
+            $list = $orders->get($k->id, collect());
+            $bal = ['Gold' => 0.0, 'Silver' => 0.0];
+            $labour = 0.0;
+            foreach ($list as $o) {
+                foreach ($o->metalMoves->where('karigar_id', $k->id) as $m) {
+                    $bal[$m->metal_type] = round(($bal[$m->metal_type] ?? 0) + $m->signedFine(), 3);
+                    $labour += (float) $m->labour_charge;
+                }
+            }
+            return [
+                'karigar' => $k,
+                'gold' => $bal['Gold'],
+                'silver' => $bal['Silver'],
+                'labour' => round($labour, 2),
+                'open' => $list->filter->isOpen()->values(),
+            ];
+        });
+
+        return view('orders.karigars', ['rows' => $rows]);
     }
 
     private function addPayment(CustomOrder $order, float $amount, string $method, ?string $reference): CustomOrderPayment

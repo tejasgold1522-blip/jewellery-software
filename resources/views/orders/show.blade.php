@@ -47,6 +47,8 @@
             </div>
         </div>
 
+        @include('orders._karigar')
+
         <!-- Photos -->
         <div class="bg-white rounded-xl border border-slate-200 p-5" x-data="{ big: null }">
             <h2 class="font-bold text-slate-800 mb-3">Photos</h2>
@@ -188,8 +190,8 @@
         const advance = {{ $advance }};
         return {
             bill: @json(old('bill_type', 'gst')),
-            weight: @json(old('weight') !== null ? (float) old('weight') : ((float) $order->estimated_weight ?: null)),
-            stone: @json(old('stone_weight') !== null ? (float) old('stone_weight') : null),
+            weight: @json(old('weight') !== null ? (float) old('weight') : ($order->pieceReceived() ? (float) $order->pieceReceived()->weight : ((float) $order->estimated_weight ?: null))),
+            stone: @json(old('stone_weight') !== null ? (float) old('stone_weight') : ($order->pieceReceived() && (float) $order->pieceReceived()->stone_weight > 0 ? (float) $order->pieceReceived()->stone_weight : null)),
             wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : null),
             rate: @json(old('rate') !== null ? (float) old('rate') : ((float) $order->locked_rate ?: null)),
             mcType: @json(old('mc_type', 'per_gram')),
