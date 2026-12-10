@@ -187,17 +187,48 @@ class AdminBranchController extends Controller
         return back()->with('success', "{$branch->name} is now the head office.");
     }
 
+    /** Tables whose rows belong to a branch; a branch with any of these can't be deleted. */
+    public const BRANCH_DATA = [
+        'invoices' => 'bills', 'inventory_items' => 'stock items', 'gold_schemes' => 'schemes',
+        'custom_orders' => 'custom orders', 'purchase_invoices' => 'purchase bills', 'purchase_orders' => 'purchase orders',
+        'old_gold_purchases' => 'old gold purchases', 'repair_jobs' => 'repairs', 'manufacturing_orders' => 'manufacturing jobs',
+        'sales_returns' => 'sales returns', 'stock_movements' => 'stock movements', 'stock_adjustments' => 'stock adjustments',
+        'vouchers' => 'vouchers', 'expenses' => 'expenses', 'salary_payments' => 'salary payments',
+        'attendances' => 'attendance records', 'leave_requests' => 'leave requests', 'consumables' => 'consumables',
+    ];
+
     public function destroyBranch(Branch $branch)
     {
         if ($branch->is_head_office) {
             return back()->withErrors(['branch' => 'Head Office branch cannot be deleted.']);
         }
 
-        $name = $branch->name;
-        $branch->delete();
-        AuditService::log('Branch', 'delete', "Deleted branch {$name}");
+        $found = [];
+        foreach (self::BRANCH_DATA as $table => $label) {
+            $n = DB::table($table)->where('branch_id', $branch->id)->count();
+            if ($n > 0) {
+                $found[] = "{$n} {$label}";
+            }
+        }
+        $transfers = DB::table('stock_transfers')->where('from_branch_id', $branch->id)->orWhere('to_branch_id', $branch->id)->count();
+        if ($transfers > 0) {
+            $found[] = "{$transfers} stock transfers";
+        }
+        if ($found) {
+            return back()->withErrors(['branch' => "{$branch->name} can't be deleted — it still has " . implode(', ', $found)
+                . '. Mark it inactive instead (Edit → untick Active).']);
+        }
 
-        return back()->with('success', "Branch {$name} deleted successfully.");
+        $name = $branch->name;
+        DB::transaction(function () use ($branch, $name) {
+            User::where('branch_id', $branch->id)->update(['branch_id' => Branch::main()?->id]);
+            AuditService::log('Branch', 'delete', "Deleted branch {$name}");
+            DB::table('activity_logs')->where('branch_id', $branch->id)->update(['branch_id' => null]);
+            $branch->counters()->delete();
+            $branch->delete();
+        });
+
+        return back()->with('success', "Branch {$name} deleted.");
     }
 
     public function securityAndApprovals()

@@ -12,7 +12,8 @@ class AuditService
     {
         ActivityLog::create([
             'user_id' => Auth::id(),
-            'branch_id' => Auth::user()?->branch_id,
+            // The user's branch may have just been removed: never point the log at a missing branch
+            'branch_id' => ($b = Auth::user()?->branch_id) && \App\Models\Branch::whereKey($b)->exists() ? $b : null,
             'module' => $module,
             'action' => $action,
             'subject_type' => $subject ? get_class($subject) : null,

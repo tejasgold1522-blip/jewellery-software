@@ -65,4 +65,30 @@ class BranchEditTest extends TestCase
         $this->assertTrue($old->fresh()->is_head_office);
         $this->assertSame(1, Branch::where('is_head_office', true)->count());
     }
+    public function test_branch_with_bills_or_stock_cannot_be_deleted(): void
+    {
+        $hq = Branch::where('is_head_office', true)->firstOrFail();
+        $other = Branch::where('is_head_office', false)->firstOrFail();
+        // Move head office away so the old one (which holds the seeded bills and stock) becomes deletable in principle
+        $this->post(route('admin.branches.headoffice', $other));
+        $invoices = \App\Models\Invoice::allBooks()->where('branch_id', $hq->id)->count();
+        $this->assertGreaterThan(0, $invoices);
+
+        $this->delete(route('admin.branches.destroy', $hq))->assertSessionHasErrors('branch');
+        $this->assertNotNull($hq->fresh());
+        $this->assertSame($invoices, \App\Models\Invoice::allBooks()->where('branch_id', $hq->id)->count());
+    }
+
+    public function test_empty_branch_deletes_and_its_staff_move_to_head_office(): void
+    {
+        $empty = Branch::create(['name' => 'Pop-up stall', 'code' => 'POP-1', 'state' => 'Maharashtra']);
+        $admin = User::where('email', 'admin@jewelerp.in')->firstOrFail();
+        $admin->update(['branch_id' => $empty->id]);
+        $this->actingAs($admin->fresh());
+
+        $this->delete(route('admin.branches.destroy', $empty))->assertRedirect()->assertSessionHas('success');
+        $this->assertNull(Branch::find($empty->id));
+        $this->assertSame(Branch::main()->id, $admin->fresh()->branch_id);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'delete', 'description' => 'Deleted branch Pop-up stall', 'branch_id' => null]);
+    }
 }
