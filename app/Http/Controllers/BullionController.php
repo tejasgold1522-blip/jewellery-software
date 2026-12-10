@@ -33,10 +33,10 @@ class BullionController extends Controller
         return route(($this->private ? 'nongst.bullion.' : 'bullion.') . $name, $params);
     }
 
-    /** Which book a new entry goes to: always GST from the main app, chosen on the private panel. */
+    /** Every bullion deal is non-GST: all entries go to the private (non-GST) book. */
     private function isGstBook(Request $request): bool
     {
-        return !$this->private || $request->input('book', 'nongst') === 'gst';
+        return false;
     }
 
     private static function prefix(bool $isGst, string $gst, string $nonGst): string
@@ -311,7 +311,7 @@ class BullionController extends Controller
         $fine = round($gross * $purity / 100, 3);
         $rate = $isPriced ? (float) ($data['rate'] ?? 0) : 0;
         $metalAmount = round($fine * $rate, 2);
-        $gstRate = $isPriced ? (float) ($data['gst_rate'] ?? 0) : 0;
+        $gstRate = 0.0; // bullion is always non-GST
         $gstAmount = round($metalAmount * $gstRate / 100, 2);
         $total = $isPriced ? round($metalAmount + $gstAmount, 2) : round((float) ($data['amount'] ?? 0), 2);
 
@@ -337,8 +337,7 @@ class BullionController extends Controller
             'cash_payment' => [$total, 0],
         };
 
-        // Sales / purchases: the GST % decides the book — 0% is a non-GST deal (private panel only)
-        $isGst = $isPriced ? $gstRate > 0 : $this->isGstBook($request);
+        $isGst = false; // private non-GST book only
         $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', self::prefix($isGst, 'BUL-', 'NBL-'));
 
         DB::transaction(function () use ($data, $type, $isMetal, $gross, $purity, $fine, $rate, $metalAmount, $gstRate, $gstAmount, $total, $cashDelta, $metalDelta, $voucher, $isPriced, $isGst) {

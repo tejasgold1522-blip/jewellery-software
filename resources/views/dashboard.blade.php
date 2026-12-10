@@ -8,7 +8,7 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         @foreach([
             ['route' => 'quick.index', 'icon' => 'task-fastbill.png', 'title' => 'Fast Bill', 'sub' => 'Gold / Silver billing · F9 to print', 'ring' => 'hover:border-emerald-400'],
-            ['route' => 'bullion.index', 'icon' => 'task-bullion.png', 'title' => 'Bullion', 'sub' => 'Buy, sell, deliver & party balances', 'ring' => 'hover:border-blue-400'],
+            ['route' => 'nongst.bullion.index', 'icon' => 'task-bullion.png', 'title' => 'Bullion', 'sub' => 'Non-GST · opens Private Books (password)', 'ring' => 'hover:border-blue-400'],
             ['route' => 'schemes.index', 'icon' => 'task-scheme.png', 'title' => 'Scheme', 'sub' => 'Scan card · collect · print receipt', 'ring' => 'hover:border-violet-400'],
             ['route' => 'orders.index', 'icon' => 'task-order.png', 'title' => 'Custom Orders', 'sub' => 'Design, photos, advance · bill at delivery', 'ring' => 'hover:border-orange-400'],
         ] as $task)

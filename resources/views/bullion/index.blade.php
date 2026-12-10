@@ -40,15 +40,7 @@
         <!-- New transaction -->
         <form x-data="bullionForm()" action="{{ route($rp . 'store') }}" method="POST" class="xl:col-span-2 bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs">
             @csrf
-            <h2 class="text-sm font-semibold text-slate-800">New Bullion Transaction</h2>
-            @if($privateBooks ?? false)
-                <div class="flex items-center gap-3 rounded-lg border-2 border-rose-300 bg-rose-50 px-3 py-2">
-                    <span class="font-semibold text-rose-800">Book</span>
-                    <label class="flex items-center gap-1"><input type="radio" name="book" value="nongst" @checked(old('book', 'nongst') === 'nongst')> Non-GST</label>
-                    <label class="flex items-center gap-1"><input type="radio" name="book" value="gst" @checked(old('book') === 'gst')> GST (shows in main app)</label>
-                    <span class="text-[10px] text-rose-700">Sales &amp; purchases follow the GST %: 0% = Non-GST.</span>
-                </div>
-            @endif
+            <h2 class="text-sm font-semibold text-slate-800">New Bullion Transaction <span class="ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-rose-100 text-rose-800">NON-GST · private book</span></h2>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
                 <div class="md:col-span-2">
@@ -189,20 +181,10 @@
                     <input type="number" step="0.01" min="0" name="rate" x-model.number="rate" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                     <div class="text-[10px] text-slate-400 mt-0.5">= ₹<span x-text="(rate * 10).toLocaleString('en-IN')"></span>/10g · ₹<span x-text="(rate * 1000).toLocaleString('en-IN')"></span>/kg</div>
                 </div>
-                <div>
-                    <label class="block text-slate-500 mb-1">GST %</label>
-                    <input type="number" step="0.01" min="0" name="gst_rate" x-model.number="gst"
-                           :class="!(+gst > 0) ? 'border-rose-400 bg-rose-50' : 'border-slate-300'" class="w-full border rounded-lg px-2 py-1.5">
-                </div>
-                <div class="col-span-2 md:col-span-4 -mt-1 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-800" x-show="!(+gst > 0)">
-                    GST 0% = Non-GST deal. @if($privateBooks ?? false) It is saved in the Non-GST book. @else It is saved only in the Private Books (Non-GST) panel and will not show on this desk. @endif
-                </div>
                 <div class="md:col-span-2">
                     <label class="block text-slate-500 mb-1">Value</label>
                     <div class="px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg">
-                        ₹<span x-text="metalValue().toLocaleString('en-IN', {minimumFractionDigits: 2})"></span>
-                        + GST ₹<span x-text="gstValue().toLocaleString('en-IN', {minimumFractionDigits: 2})"></span>
-                        = <strong>₹<span x-text="total().toLocaleString('en-IN', {minimumFractionDigits: 2})"></span></strong>
+                        <strong>₹<span x-text="total().toLocaleString('en-IN', {minimumFractionDigits: 2})"></span></strong> <span class="text-slate-400">(no GST)</span>
                     </div>
                 </div>
             </div>
@@ -261,14 +243,6 @@
             @csrf
             <h2 class="text-sm font-semibold text-slate-800">Opening Balance</h2>
             <p class="text-slate-500">Carry forward a party's balance from your old books.</p>
-            @if($privateBooks ?? false)
-                <div class="flex items-center gap-3 rounded-lg border-2 border-rose-300 bg-rose-50 px-3 py-2">
-                    <span class="font-semibold text-rose-800">Book</span>
-                    <label class="flex items-center gap-1"><input type="radio" name="book" value="nongst" @checked(old('book', 'nongst') === 'nongst')> Non-GST</label>
-                    <label class="flex items-center gap-1"><input type="radio" name="book" value="gst" @checked(old('book') === 'gst')> GST (shows in main app)</label>
-                    <span class="text-[10px] text-rose-700">Sales &amp; purchases follow the GST %: 0% = Non-GST.</span>
-                </div>
-            @endif
             <select name="customer_id" required class="w-full border border-slate-300 rounded-lg px-2 py-2">
                 <option value="">Select party…</option>
                 @foreach($customers as $c)
@@ -368,7 +342,7 @@
                         <tr>
                             <td class="px-2 py-2 whitespace-nowrap">{{ $e->entry_date->format('d M Y') }}</td>
                             <td class="px-2 py-2 font-medium whitespace-nowrap">{{ $e->voucher_no }}
-                                @if($privateBooks ?? false)<span class="ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold {{ $e->is_gst ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800' }}">{{ $e->is_gst ? 'GST' : 'NON-GST' }}</span>@endif
+                                @if($e->is_gst)<span class="ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800" title="Saved before bullion became non-GST only">GST (old)</span>@endif
                             </td>
                             <td class="px-2 py-2">{{ $e->customer->name ?? '-' }}</td>
                             <td class="px-2 py-2 text-slate-600">{{ $e->typeLabel() }}</td>
@@ -427,7 +401,7 @@ function bullionForm() {
         gross: 0,
         purity: 99.5,
         rate: {{ $rates['Gold'] }},
-        gst: 3,
+        gst: 0,
         isMetal() { return !['cash_receipt', 'cash_payment'].includes(this.type); },
         isPriced() { return ['sale_fixed', 'rate_fix_sale', 'purchase_fixed', 'rate_fix_purchase'].includes(this.type); },
         purePurity: 99.5,

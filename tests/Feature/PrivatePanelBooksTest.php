@@ -51,38 +51,40 @@ class PrivatePanelBooksTest extends TestCase
         ]);
     }
 
-    public function test_main_bullion_desk_shows_only_gst_book_private_panel_shows_both(): void
+    public function test_every_bullion_entry_goes_to_the_private_non_gst_book(): void
     {
         $admin = User::where('email', 'admin@jewelerp.in')->firstOrFail();
         $this->actingAs($admin);
-        $this->cashReceipt('bullion.', 1000, ['book' => 'nongst'])->assertRedirect(); // main app ignores "book": always GST
+
+        // Main app has no bullion desk of its own: it opens the Private Books one (password first)
+        $this->get(route('bullion.index'))->assertRedirect(route('nongst.bullion.index'));
+        $this->get(route('nongst.bullion.index'))->assertRedirect('/nongst/login');
+
         $this->unlockPanel();
-        $this->cashReceipt('nongst.bullion.', 2000, ['book' => 'nongst'])->assertRedirect();
-        $this->cashReceipt('nongst.bullion.', 4000, ['book' => 'gst'])->assertRedirect();
+        $this->cashReceipt('nongst.bullion.', 2000, ['book' => 'gst'])->assertRedirect(); // "book" is ignored
+        $this->post(route('nongst.bullion.store'), [
+            'customer_id' => $this->party->id, 'entry_date' => now()->toDateString(), 'type' => 'sale_fixed',
+            'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100, 'rate' => 7000, 'gst_rate' => 3,
+        ])->assertSessionHasNoErrors();
 
         $all = BullionEntry::withoutGlobalScope('gst_book')->orderBy('id')->get();
-        $this->assertSame([true, false, true], $all->pluck('is_gst')->all());
-        $nonGst = $all[1];
-        $this->assertStringStartsWith('NBL-', $nonGst->voucher_no);
+        $this->assertSame([false, false], $all->pluck('is_gst')->all());
+        $this->assertStringStartsWith('NBL-', $all[0]->voucher_no);
+        $this->assertEquals(0, (float) $all[1]->gst_amount);    // GST % sent is ignored
+        $this->assertEquals(70000, (float) $all[1]->cash_delta); // 10g x 7,000, no GST
 
-        // Private panel: both books together
         $this->get(route('nongst.bullion.index'))->assertOk()
-            ->assertSee($nonGst->voucher_no)->assertSee('NON-GST VIEW')->assertSee('Book');
-        $this->get(route('nongst.bullion.print', $nonGst->id))->assertOk();
-
-        // Main app: GST only, balance ignores the non-GST entry
-        $this->post('/nongst/logout');
-        $this->actingAs($admin);
-        $this->get(route('bullion.index'))->assertOk()->assertDontSee($nonGst->voucher_no)->assertDontSee('NON-GST VIEW');
-        $this->get(route('bullion.print', $nonGst->id))->assertNotFound();
-        $this->assertEquals(5000, BullionEntry::where('customer_id', $this->party->id)->sum('cash_delta'));
+            ->assertSee($all[0]->voucher_no)->assertSee('NON-GST')->assertDontSee('GST (shows in main app)')->assertDontSee('GST %');
+        $this->get(route('nongst.bullion.print', $all[0]->id))->assertOk();
+        $this->actingAs($admin)->get(route('bullion.print', $all[0]->id))->assertRedirect(route('nongst.bullion.print', $all[0]->id));
+        $this->assertSame(0, BullionEntry::where('is_gst', true)->count());
     }
 
     public function test_backup_download_and_delete_of_nongst_data(): void
     {
         $this->unlockPanel();
         $this->cashReceipt('nongst.bullion.', 2500, ['book' => 'nongst']);
-        $this->cashReceipt('nongst.bullion.', 3000, ['book' => 'gst']);
+        $this->cashReceipt('nongst.bullion.', 3000, ['book' => 'gst']); // also non-GST now
         $this->post(route('nongst.pos.store'), [
             'branch_id' => Branch::firstOrFail()->id, 'customer_id' => $this->party->id, 'invoice_type' => 'sale', 'gst_type' => 'intra',
             'payment_method' => 'cash', 'paid_amount' => 1000,
@@ -95,17 +97,17 @@ class PrivatePanelBooksTest extends TestCase
         $this->get(route('nongst.data'))->assertOk()->assertSee('Non-GST Bills')->assertSee('Non-GST Bullion');
 
         $json = json_decode($this->saveBackup('bullion'), true);
-        $this->assertCount(1, $json['bullion_entries']);
+        $this->assertCount(2, $json['bullion_entries']);
         $this->assertSame('Book Party', $json['customers'][0]['name']);
 
         // Wrong password / no confirmation: nothing deleted
         $this->post(route('nongst.data.delete', 'bullion'), ['confirm' => 'delete', 'password' => 'Private@2026'])->assertSessionHasErrors('confirm');
         $this->post(route('nongst.data.delete', 'bullion'), ['confirm' => 'DELETE', 'password' => 'wrong'])->assertSessionHasErrors('password');
-        $this->assertSame(1, BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->count());
+        $this->assertSame(2, BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->count());
 
         $this->post(route('nongst.data.delete', 'bullion'), ['confirm' => 'DELETE', 'password' => 'Private@2026'])->assertRedirect(route('nongst.data'));
         $this->assertSame(0, BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->count());
-        $this->assertSame(1, BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', true)->count());
+        $this->assertSame(0, BullionEntry::withoutGlobalScope('gst_book')->count());
 
         $this->post(route('nongst.data.delete', 'bills'), ['confirm' => 'DELETE', 'password' => 'Private@2026'])->assertRedirect();
         $this->assertSame(0, Invoice::allBooks()->where('is_gst', false)->count());
@@ -192,45 +194,6 @@ class PrivatePanelBooksTest extends TestCase
         $this->assertSame(1, Invoice::allBooks()->where('is_gst', false)->count());
         $this->assertSame(1, CustomerReceipt::where('is_gst', false)->count());
         $this->assertSame(1, BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->count());
-    }
-
-    public function test_zero_gst_bullion_deal_goes_to_the_nongst_book(): void
-    {
-        $admin = User::where('email', 'admin@jewelerp.in')->firstOrFail();
-        $this->actingAs($admin);
-        $deal = ['customer_id' => $this->party->id, 'entry_date' => now()->toDateString(), 'type' => 'sale_fixed',
-            'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100, 'rate' => 7000, 'settled_now' => 5000, 'payment_method' => 'cash'];
-
-        // 0% from the main desk: saved in the non-GST book (with its cash received), hidden from the desk
-        $this->get(route('bullion.index'))->assertSee('GST 0% = Non-GST deal');
-        $this->post(route('bullion.store'), $deal + ['gst_rate' => 0])->assertSessionHas('success', fn ($m) => str_contains($m, 'Non-GST book'));
-        $entries = BullionEntry::withoutGlobalScope('gst_book')->orderBy('id')->get();
-        $this->assertCount(2, $entries);
-        $this->assertTrue($entries->every(fn ($e) => !$e->is_gst));
-        $this->assertStringStartsWith('NBL-', $entries[0]->voucher_no);
-        $this->get(route('bullion.index'))->assertSee('Non-GST book'); // one-time notice after saving
-        $this->get(route('bullion.index'))->assertDontSee($entries[0]->voucher_no);
-        $this->get(route('bullion.print', $entries[0]->id))->assertNotFound();
-
-        // Its slip still prints straight after saving, from the main desk, with its balance
-        $response = $this->post(route('bullion.store'), $deal + ['gst_rate' => 0, 'print_slip' => 1]);
-        $slipEntry = BullionEntry::withoutGlobalScope('gst_book')->where('type', 'sale_fixed')->orderByDesc('id')->firstOrFail();
-        $response->assertRedirect(route('bullion.print', ['entry' => $slipEntry->id, 'autoprint' => 1]));
-        $this->get(route('bullion.print', $slipEntry->id))->assertOk()->assertSee('₹1,30,000.00 Due from you', false);
-
-        // 3% stays in the GST book on the main desk
-        $this->post(route('bullion.store'), $deal + ['gst_rate' => 3]);
-        $gst = BullionEntry::where('type', 'sale_fixed')->firstOrFail();
-        $this->assertTrue($gst->is_gst);
-        $this->assertStringStartsWith('BUL-', $gst->voucher_no);
-
-        // Private panel: GST % wins over the book choice for sales/purchases
-        $this->unlockPanel();
-        $this->post(route('nongst.bullion.store'), $deal + ['gst_rate' => 0, 'book' => 'gst']);
-        $this->post(route('nongst.bullion.store'), $deal + ['gst_rate' => 3, 'book' => 'nongst']);
-        $last = BullionEntry::withoutGlobalScope('gst_book')->where('type', 'sale_fixed')->orderByDesc('id')->take(2)->get();
-        $this->assertTrue($last[0]->is_gst);
-        $this->assertFalse($last[1]->is_gst);
     }
 
     public function test_restore_straight_from_a_backup_saved_on_this_computer(): void

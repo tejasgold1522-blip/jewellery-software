@@ -178,39 +178,40 @@ class NonGstBullionReceiptsTest extends TestCase
     public function test_bullion_booking_delivery_and_balances(): void
     {
         $this->actingAs($this->admin);
+        $this->post('/nongst/login', ['username' => 'owner', 'password' => 'Private@2026']);
         $today = now()->toDateString();
         $base = ['customer_id' => $this->customer->id, 'entry_date' => $today];
 
-        // Advance booking: fix 10g fine @ ₹7,000 + 3% GST = ₹72,100, ₹20,000 advance received
-        $this->post(route('bullion.store'), $base + [
+        // Advance booking: fix 10g fine @ ₹7,000 (no GST) = ₹70,000, ₹20,000 advance received
+        $this->post(route('nongst.bullion.store'), $base + [
             'type' => 'rate_fix_sale', 'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100,
             'rate' => 7000, 'gst_rate' => 3, 'settled_now' => 20000, 'payment_method' => 'cash',
         ])->assertSessionHasNoErrors();
 
-        $sum = fn ($col, $metal = null) => (float) BullionEntry::where('customer_id', $this->customer->id)
+        $sum = fn ($col, $metal = null) => (float) BullionEntry::withoutGlobalScope('gst_book')->where('customer_id', $this->customer->id)
             ->when($metal, fn ($q) => $q->where('metal', $metal))->sum($col);
-        $this->assertEquals(52100, $sum('cash_delta'));            // still to collect
+        $this->assertEquals(50000, $sum('cash_delta'));            // still to collect
         $this->assertEquals(-10, $sum('metal_delta', 'Gold'));      // 10g to give
 
         // Deliver the booked metal, then collect the balance
-        $this->post(route('bullion.store'), $base + ['type' => 'metal_issue', 'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100]);
-        $this->post(route('bullion.store'), $base + ['type' => 'cash_receipt', 'amount' => 52100, 'payment_method' => 'bank_transfer']);
+        $this->post(route('nongst.bullion.store'), $base + ['type' => 'metal_issue', 'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100]);
+        $this->post(route('nongst.bullion.store'), $base + ['type' => 'cash_receipt', 'amount' => 50000, 'payment_method' => 'bank_transfer']);
         $this->assertEquals(0, $sum('cash_delta'));
         $this->assertEquals(0, $sum('metal_delta', 'Gold'));
 
         // Silver given on credit at 92.5 touch, price to be fixed later
-        $this->post(route('bullion.store'), $base + ['type' => 'metal_issue', 'metal' => 'Silver', 'gross_weight' => 1000, 'purity_pct' => 92.5]);
+        $this->post(route('nongst.bullion.store'), $base + ['type' => 'metal_issue', 'metal' => 'Silver', 'gross_weight' => 1000, 'purity_pct' => 92.5]);
         $this->assertEquals(925, $sum('metal_delta', 'Silver'));
 
         // Opening balance dated earlier shows up as opening in the period
-        $this->post(route('bullion.opening'), [
+        $this->post(route('nongst.bullion.opening'), [
             'customer_id' => $this->customer->id, 'entry_date' => now()->subYear()->toDateString(),
             'cash_amount' => 1000, 'cash_side' => 'payable', 'gold_fine' => 5, 'gold_side' => 'collect',
             'silver_fine' => 0, 'silver_side' => 'collect',
         ])->assertSessionHasNoErrors();
 
-        $this->get(route('bullion.index'))->assertOk()->assertSee('Test Khata');
-        $this->get(route('bullion.party', ['customer' => $this->customer, 'from' => now()->startOfMonth()->toDateString()]))
+        $this->get(route('nongst.bullion.index'))->assertOk()->assertSee('Test Khata');
+        $this->get(route('nongst.bullion.party', ['customer' => $this->customer, 'from' => now()->startOfMonth()->toDateString()]))
             ->assertOk()
             ->assertSee('1,000.00')   // opening ₹ (we owe)
             ->assertSee('925.000g');  // silver to collect
