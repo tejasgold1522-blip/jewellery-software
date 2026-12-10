@@ -187,7 +187,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div>
                     <div class="font-bold text-slate-800">♻️ Old Metal Exchange</div>
-                    <div class="text-[11px] text-slate-500">Deducted from this estimate. Saved only in the Non-GST panel. Purity optional.</div>
+                    <div class="text-[11px] text-slate-500">Deducted from this estimate. Purity optional.</div>
                 </div>
                 <button type="button" @click="addExchange()" class="px-3 py-1.5 rounded-lg border border-dashed border-slate-300 hover:border-emerald-500 hover:text-emerald-700 text-xs font-semibold">+ Add old metal</button>
             </div>

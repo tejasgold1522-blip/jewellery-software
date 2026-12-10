@@ -129,7 +129,7 @@
                         <input type="radio" name="bill_type" value="nongst" x-model="bill" class="hidden"> Without GST
                     </label>
                 </div>
-                <p x-show="bill === 'nongst'" class="text-[11px] text-rose-700 font-semibold">Estimate (no GST). The bill and this order are kept in the private non-GST panel{{ $privateBooks ? '' : ' and disappear from here' }}.</p>
+                <p x-show="bill === 'nongst'" class="text-[11px] text-rose-700 font-semibold">Estimate (no GST).</p>
 
                 <div class="grid grid-cols-2 gap-2">
                     <label class="block"><span class="text-[11px] font-semibold text-slate-600">Gross wt (g) *</span>

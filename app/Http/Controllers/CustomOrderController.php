@@ -320,7 +320,7 @@ class CustomOrderController extends Controller
         $printRoute = $this->private ? 'nongst.invoice.print' : 'quick.print';
         $flash = $isGst || $this->private
             ? "Order {$order->order_no} delivered — bill {$invoice->invoice_no}."
-            : "Order {$order->order_no} delivered as non-GST — it is now kept in the private panel only.";
+            : "Order {$order->order_no} delivered.";
 
         return redirect()->route($printRoute, ['invoice' => $invoice->id, 'autoprint' => 1])->with('success', $flash);
     }

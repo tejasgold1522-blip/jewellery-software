@@ -121,7 +121,7 @@
 
         @if($nonGst ?? false)
             <div class="text-xs bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-lg px-3 py-2">
-                Non-GST book: no GST is charged and this bill is visible only in this panel.
+                No GST is charged on this bill.
             </div>
         @endif
         <form action="{{ $storeRoute ?? route('pos.store') }}" method="POST" @submit="prepareSubmit($event)">
