@@ -37,6 +37,8 @@
                 <option value="inter">IGST (other state)</option>
             </select>
 
+            <a href="{{ route('generator.index') }}" class="text-xs font-semibold text-indigo-600 hover:underline">🧮 Bill generator (many missed bills)</a>
+
             <!-- Bill date: change it to bill a sale that was missed earlier (back billing) -->
             <label class="flex items-center gap-2 rounded-xl border-2 px-3 py-1.5 transition"
                    :class="billDate !== today ? 'border-amber-500 bg-amber-50' : 'border-slate-200 bg-white'">

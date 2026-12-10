@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminBranchController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BillGeneratorController;
 use App\Http\Controllers\BullionController;
 use App\Http\Controllers\NonGstDataController;
 use App\Http\Controllers\CustomOrderController;
@@ -60,6 +61,12 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/quick-billing', [QuickBillingController::class, 'index'])->name('quick.index');
     Route::post('/quick-billing', [QuickBillingController::class, 'store'])->name('quick.store');
     Route::get('/quick-billing/print/{invoice}', [QuickBillingController::class, 'print'])->whereNumber('invoice')->name('quick.print');
+
+    // Bill generator: silver bills from amounts received (UPI / cash) for missed billing
+    Route::get('/bill-generator', [BillGeneratorController::class, 'index'])->name('generator.index');
+    Route::post('/bill-generator', [BillGeneratorController::class, 'store'])->name('generator.store');
+    Route::get('/bill-generator/done', [BillGeneratorController::class, 'done'])->name('generator.done');
+    Route::get('/bill-generator/print', [BillGeneratorController::class, 'printAll'])->name('generator.print');
     Route::get('/invoices', [PosController::class, 'invoices'])->name('pos.invoices');
     Route::get('/invoices/{invoice}', [PosController::class, 'showInvoice'])->name('pos.invoice');
     Route::delete('/invoices/{invoice}', [PosController::class, 'destroyInvoice'])->name('pos.invoices.destroy');
