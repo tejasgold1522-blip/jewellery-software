@@ -22,6 +22,7 @@
         <nav class="flex flex-wrap items-center gap-1 text-sm">
             <a href="{{ route('nongst.dashboard', ['tab' => 'nongst']) }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.dashboard') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Overview</a>
             <a href="{{ route('nongst.pos') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.pos') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">+ Non-GST Bill</a>
+            <a href="{{ route('nongst.generator.index') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.generator.*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Bill Generator</a>
             <a href="{{ route('nongst.bullion.index') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.bullion.*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Bullion</a>
             <a href="{{ route('nongst.orders.index') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.orders.*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Orders</a>
             <a href="{{ route('nongst.data') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.data*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Backup &amp; Delete</a>

@@ -403,7 +403,7 @@ class BullionController extends Controller
             return redirect($this->route('print', ['entry' => $first->id, 'autoprint' => 1]));
         }
         return back()->with('success', $movedToPrivate
-            ? "Bullion voucher {$voucher} saved to Private Books. See it and the party balance there."
+            ? "Bullion voucher {$voucher} saved."
             : "Bullion voucher {$voucher} saved.");
     }
 
@@ -460,7 +460,7 @@ class BullionController extends Controller
         }
 
         AuditService::log('Bullion', 'opening', "Opening balance {$voucher} recorded");
-        return back()->with('success', "Opening balance {$voucher} recorded" . ($this->private ? '.' : ' in Private Books.'));
+        return back()->with('success', "Opening balance {$voucher} recorded.");
     }
 
     public function destroy(BullionEntry $entry)

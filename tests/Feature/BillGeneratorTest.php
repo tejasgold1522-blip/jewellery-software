@@ -18,6 +18,17 @@ class BillGeneratorTest extends TestCase
         parent::setUp();
         $this->seed();
         $this->actingAs(User::where('email', 'admin@jewelerp.in')->firstOrFail());
+        $this->post('/nongst/login', ['username' => 'owner', 'password' => 'Private@2026']); // generator lives in Private Books
+    }
+
+    public function test_generator_is_only_in_private_books(): void
+    {
+        $this->post('/nongst/logout');
+        $this->actingAs(User::where('email', 'admin@jewelerp.in')->firstOrFail());
+        $this->get('/bill-generator')->assertNotFound();
+        $this->assertContains('auth:nongst', app('router')->getRoutes()->getByName('nongst.generator.store')->gatherMiddleware());
+        $this->get(route('quick.index'))->assertOk()->assertDontSee('Bill generator');
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('Bill Generator');
     }
 
     public function test_plan_hits_the_exact_amount_for_many_amounts(): void
@@ -41,7 +52,7 @@ class BillGeneratorTest extends TestCase
     public function test_generates_back_dated_gst_bills_for_each_person(): void
     {
         $day = now()->subDays(3)->toDateString();
-        $this->post(route('generator.store'), [
+        $this->post(route('nongst.generator.store'), [
             'bill_date' => $day,
             'gst_type' => 'intra',
             'purity' => '925',
@@ -54,7 +65,7 @@ class BillGeneratorTest extends TestCase
                 ['phone' => '', 'name' => '', 'amount' => 750, 'mode' => 'cash'], // walk-in
                 ['phone' => '', 'name' => '', 'amount' => '', 'mode' => 'upi'],   // blank row ignored
             ],
-        ])->assertRedirect(route('generator.done'));
+        ])->assertRedirect(route('nongst.generator.done'));
 
         $bills = Invoice::latest('id')->take(3)->get()->sortBy('id')->values();
         $this->assertCount(3, $bills);
@@ -71,18 +82,18 @@ class BillGeneratorTest extends TestCase
         $this->assertSame('Ramesh', Customer::where('phone', '9811100001')->value('name'));
         $this->assertDatabaseHas('customer_receipts', ['method' => 'upi', 'reference_no' => 'UTR123', 'amount' => 5000]);
 
-        $this->get(route('generator.done'))->assertOk()->assertSee($bills[0]->invoice_no)->assertSee('27.425 g')->assertSee('UPI');
-        $this->get(route('generator.print'))->assertOk()->assertSee('TAX INVOICE')
+        $this->get(route('nongst.generator.done'))->assertOk()->assertSee($bills[0]->invoice_no)->assertSee('27.425 g')->assertSee('UPI');
+        $this->get(route('nongst.generator.print'))->assertOk()->assertSee('TAX INVOICE')
             ->assertSee($bills[0]->invoice_no)->assertSee($bills[2]->invoice_no)->assertSee(now()->subDays(3)->format('d-m-Y'));
     }
 
     public function test_future_date_and_tiny_amounts_are_refused(): void
     {
         $base = ['purity' => '925', 'rate' => 162, 'mc_per_gram' => 15, 'rows' => [['amount' => 1000, 'mode' => 'cash']]];
-        $this->post(route('generator.store'), $base + ['bill_date' => now()->addDay()->toDateString()])->assertSessionHasErrors('bill_date');
-        $this->post(route('generator.store'), ['bill_date' => now()->toDateString(), 'rows' => [['amount' => 0, 'mode' => 'cash']]] + $base)
+        $this->post(route('nongst.generator.store'), $base + ['bill_date' => now()->addDay()->toDateString()])->assertSessionHasErrors('bill_date');
+        $this->post(route('nongst.generator.store'), ['bill_date' => now()->toDateString(), 'rows' => [['amount' => 0, 'mode' => 'cash']]] + $base)
             ->assertSessionHasErrors();
         $this->assertSame(0, Invoice::where('notes', 'Bill generator')->count());
-        $this->get(route('generator.index'))->assertOk()->assertSee('Bill date')->assertSee('GST Tax Invoices');
+        $this->get(route('nongst.generator.index'))->assertOk()->assertSee('Bill date')->assertSee('GST Tax Invoices');
     }
 }

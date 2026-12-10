@@ -61,7 +61,7 @@ class PrivatePanelBooksTest extends TestCase
 
         // Billing from the main desk: saved non-GST, GST % ignored
         $this->get(route('bullion.index'))->assertOk()->assertSee('New Bullion Transaction')->assertDontSee('GST %');
-        $this->post(route('bullion.store'), $deal)->assertSessionHas('success', fn ($m) => str_contains($m, 'Private Books'));
+        $this->post(route('bullion.store'), $deal)->assertSessionHas('success', fn ($m) => !str_contains($m, 'Private Books'));
         $this->cashReceipt('bullion.', 2000, ['book' => 'gst'])->assertRedirect();
 
         $all = BullionEntry::withoutGlobalScope('gst_book')->orderBy('id')->get();
@@ -73,7 +73,7 @@ class PrivatePanelBooksTest extends TestCase
         // Main desk never lists the transactions or balances; old slips can't be opened there
         $this->get(route('bullion.index'))->assertOk()
             ->assertDontSee($all[0]->voucher_no)->assertDontSee('Recent Entries')->assertDontSee('Party Balances')
-            ->assertDontSee('Money to collect')->assertSee('Private Books');
+            ->assertDontSee('Money to collect')->assertDontSee('Everything saved here goes straight to')->assertDontSee('NON-GST');
         $this->get(route('bullion.print', $all[0]->id))->assertNotFound();
         $this->get(route('bullion.party', $this->party->id))->assertRedirect(route('nongst.bullion.party', $this->party->id));
 

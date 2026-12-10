@@ -21,7 +21,7 @@
     <span class="font-semibold">{{ $invoices->count() }} tax invoices · A5 · one bill per page</span>
     <div class="flex gap-2">
         <button onclick="window.print()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-1.5 rounded-lg">🖨️ Print all (Ctrl+P)</button>
-        <a href="{{ route('generator.done') }}" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">← Back</a>
+        <a href="{{ route('nongst.generator.done') }}" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">← Back</a>
     </div>
 </div>
 @foreach($invoices as $invoice)

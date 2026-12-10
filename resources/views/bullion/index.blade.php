@@ -37,17 +37,13 @@
         </div>
     </div>
 
-    @else
-        <div class="rounded-xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900">
-            <b>Bullion billing · Non-GST.</b> Everything saved here goes straight to <b>Private Books</b>. Transactions and party balances are not shown on this screen — open Private Books to see them.
-        </div>
     @endif
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <!-- New transaction -->
         <form x-data="bullionForm()" action="{{ route($rp . 'store') }}" method="POST" class="xl:col-span-2 bg-white border border-slate-200 rounded-xl p-5 space-y-3 text-xs">
             @csrf
-            <h2 class="text-sm font-semibold text-slate-800">New Bullion Transaction <span class="ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-rose-100 text-rose-800">NON-GST · private book</span></h2>
+            <h2 class="text-sm font-semibold text-slate-800">New Bullion Transaction @if($privateBooks ?? false)<span class="ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-rose-100 text-rose-800">NON-GST</span>@endif</h2>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
                 <div class="md:col-span-2">

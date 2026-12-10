@@ -62,11 +62,6 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/quick-billing', [QuickBillingController::class, 'store'])->name('quick.store');
     Route::get('/quick-billing/print/{invoice}', [QuickBillingController::class, 'print'])->whereNumber('invoice')->name('quick.print');
 
-    // Bill generator: silver bills from amounts received (UPI / cash) for missed billing
-    Route::get('/bill-generator', [BillGeneratorController::class, 'index'])->name('generator.index');
-    Route::post('/bill-generator', [BillGeneratorController::class, 'store'])->name('generator.store');
-    Route::get('/bill-generator/done', [BillGeneratorController::class, 'done'])->name('generator.done');
-    Route::get('/bill-generator/print', [BillGeneratorController::class, 'printAll'])->name('generator.print');
     Route::get('/invoices', [PosController::class, 'invoices'])->name('pos.invoices');
     Route::get('/invoices/{invoice}', [PosController::class, 'showInvoice'])->name('pos.invoice');
     Route::delete('/invoices/{invoice}', [PosController::class, 'destroyInvoice'])->name('pos.invoices.destroy');
@@ -195,6 +190,12 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::post('/customers/{customer}/receipts', [NonGstController::class, 'storeReceipt'])->name('receipts.store');
         Route::delete('/receipts/{receipt}', [NonGstController::class, 'destroyReceipt'])->name('receipts.destroy');
         Route::get('/password', [NonGstController::class, 'showPassword'])->name('password');
+
+        // Bill generator: silver GST bills from amounts received (UPI / cash) for missed billing
+        Route::get('/bill-generator', [BillGeneratorController::class, 'index'])->name('generator.index');
+        Route::post('/bill-generator', [BillGeneratorController::class, 'store'])->name('generator.store');
+        Route::get('/bill-generator/done', [BillGeneratorController::class, 'done'])->name('generator.done');
+        Route::get('/bill-generator/print', [BillGeneratorController::class, 'printAll'])->name('generator.print');
 
         // Bullion desk with both books (GST + non-GST)
         Route::get('/bullion', [BullionController::class, 'index'])->name('bullion.index');

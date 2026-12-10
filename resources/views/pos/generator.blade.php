@@ -1,10 +1,10 @@
-@extends('layouts.app')
+@extends('nongst.layout')
 
 @section('header', 'Bill Generator — Silver')
 @section('title', 'Bill Generator')
 
 @section('content')
-<form action="{{ route('generator.store') }}" method="POST" x-data="billGen()" class="space-y-4 text-sm" @submit="if (!confirm('Generate ' + filled().length + ' GST bills dated ' + billDate.split('-').reverse().join('-') + ', totalling ₹' + fmt(sum('all')) + '?')) $event.preventDefault()">
+<form action="{{ route('nongst.generator.store') }}" method="POST" x-data="billGen()" class="space-y-4 text-sm" @submit="if (!confirm('Generate ' + filled().length + ' GST bills dated ' + billDate.split('-').reverse().join('-') + ', totalling ₹' + fmt(sum('all')) + '?')) $event.preventDefault()">
     @csrf
 
     @if($errors->any())

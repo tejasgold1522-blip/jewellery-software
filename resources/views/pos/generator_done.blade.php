@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('nongst.layout')
 
 @section('header', 'Bill Generator — Bills made')
 @section('title', 'Bills generated')
@@ -8,8 +8,8 @@
 @section('content')
 <div class="space-y-4 text-sm">
     <div class="flex flex-wrap items-center gap-3">
-        <a href="{{ route('generator.print') }}" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-5 py-2.5 rounded-xl">🖨️ Print all {{ $invoices->count() }} bills (A5)</a>
-        <a href="{{ route('generator.index') }}" class="bg-white border border-slate-300 hover:bg-slate-50 font-semibold px-4 py-2.5 rounded-xl">+ Generate more</a>
+        <a href="{{ route('nongst.generator.print') }}" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-5 py-2.5 rounded-xl">🖨️ Print all {{ $invoices->count() }} bills (A5)</a>
+        <a href="{{ route('nongst.generator.index') }}" class="bg-white border border-slate-300 hover:bg-slate-50 font-semibold px-4 py-2.5 rounded-xl">+ Generate more</a>
     </div>
 
     <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
@@ -42,7 +42,7 @@
                         <td class="px-3 py-2 text-right font-bold">₹{{ $inr($inv->grand_total) }}</td>
                         @php($paidBy = $inv->payments->pluck('method')->merge(\App\Models\CustomerReceipt::where('notes', 'Paid at billing of ' . $inv->invoice_no)->pluck('method'))->unique())
                         <td class="px-3 py-2">{{ $paidBy->map(fn ($m) => $modes[$m] ?? ucfirst($m))->implode(', ') }}</td>
-                        <td class="px-3 py-2 text-right"><a href="{{ route('quick.print', $inv->id) }}" class="text-indigo-600 hover:underline">🖨️ Print</a></td>
+                        <td class="px-3 py-2 text-right"><a href="{{ route('nongst.invoice.print', $inv->id) }}" class="text-indigo-600 hover:underline">🖨️ Print</a></td>
                     </tr>
                 @endforeach
             </tbody>

@@ -112,7 +112,7 @@ class BillGeneratorController extends Controller
         AuditService::log('POS', 'bill_generator', count($ids) . " silver tax invoices dated {$data['bill_date']} made with the bill generator");
         $request->session()->put('bill_generator_ids', $ids);
 
-        return redirect()->route('generator.done')->with('success', count($ids) . ' bills generated.');
+        return redirect()->route('nongst.generator.done')->with('success', count($ids) . ' bills generated.');
     }
 
     /** The bills just made: list with weights, and print one by one or all together. */
