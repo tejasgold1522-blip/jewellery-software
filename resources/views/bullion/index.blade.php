@@ -8,6 +8,7 @@
 
 @section('content')
 <div class="space-y-6">
+    @if($privateBooks ?? false)
     <!-- Position summary -->
     <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <div class="bg-white border border-slate-200 rounded-xl p-4">
@@ -35,6 +36,12 @@
             <div class="text-lg font-bold text-slate-900">{{ $metalFmt($totals['silver_give']) }}</div>
         </div>
     </div>
+
+    @else
+        <div class="rounded-xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+            <b>Bullion billing · Non-GST.</b> Everything saved here goes straight to <b>Private Books</b>. Transactions and party balances are not shown on this screen — open Private Books to see them.
+        </div>
+    @endif
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <!-- New transaction -->
@@ -85,6 +92,7 @@
                 </div>
             </div>
 
+            @if($privateBooks ?? false)
             <!-- Selected party's position right now -->
             <div x-show="party" x-cloak class="grid grid-cols-3 gap-2">
                 <template x-for="k in ['cash', 'gold', 'silver']" :key="k">
@@ -110,6 +118,7 @@
                  class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">
                 Giving <strong x-text="(fine() - pendingFor(metal)).toFixed(3) + ' g'"></strong> more fine than is pending — the extra will show as metal due from the party.
             </div>
+            @endif
 
             <div x-show="isMetal()" class="grid grid-cols-2 md:grid-cols-4 gap-2">
                 <div>
@@ -272,6 +281,7 @@
         </div>
     </div>
 
+    @if($privateBooks ?? false)
     <!-- Party balances -->
     <div class="bg-white border border-slate-200 rounded-xl p-5">
         <div class="flex flex-wrap items-end justify-between gap-3 mb-3">
@@ -367,6 +377,7 @@
             </table>
         </div>
     </div>
+    @endif
 </div>
 @endsection
 

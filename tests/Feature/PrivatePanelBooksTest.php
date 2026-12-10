@@ -51,33 +51,42 @@ class PrivatePanelBooksTest extends TestCase
         ]);
     }
 
-    public function test_every_bullion_entry_goes_to_the_private_non_gst_book(): void
+    public function test_main_desk_bills_bullion_into_private_book_but_shows_no_transactions(): void
     {
         $admin = User::where('email', 'admin@jewelerp.in')->firstOrFail();
         $this->actingAs($admin);
-
-        // Main app has no bullion desk of its own: it opens the Private Books one (password first)
-        $this->get(route('bullion.index'))->assertRedirect(route('nongst.bullion.index'));
-        $this->get(route('nongst.bullion.index'))->assertRedirect('/nongst/login');
-
-        $this->unlockPanel();
-        $this->cashReceipt('nongst.bullion.', 2000, ['book' => 'gst'])->assertRedirect(); // "book" is ignored
-        $this->post(route('nongst.bullion.store'), [
-            'customer_id' => $this->party->id, 'entry_date' => now()->toDateString(), 'type' => 'sale_fixed',
+        $deal = ['customer_id' => $this->party->id, 'entry_date' => now()->toDateString(), 'type' => 'sale_fixed',
             'metal' => 'Gold', 'gross_weight' => 10, 'purity_pct' => 100, 'rate' => 7000, 'gst_rate' => 3,
-        ])->assertSessionHasNoErrors();
+            'settled_now' => 20000, 'payment_method' => 'cash'];
+
+        // Billing from the main desk: saved non-GST, GST % ignored
+        $this->get(route('bullion.index'))->assertOk()->assertSee('New Bullion Transaction')->assertDontSee('GST %');
+        $this->post(route('bullion.store'), $deal)->assertSessionHas('success', fn ($m) => str_contains($m, 'Private Books'));
+        $this->cashReceipt('bullion.', 2000, ['book' => 'gst'])->assertRedirect();
 
         $all = BullionEntry::withoutGlobalScope('gst_book')->orderBy('id')->get();
-        $this->assertSame([false, false], $all->pluck('is_gst')->all());
+        $this->assertTrue($all->every(fn ($e) => !$e->is_gst));
         $this->assertStringStartsWith('NBL-', $all[0]->voucher_no);
-        $this->assertEquals(0, (float) $all[1]->gst_amount);    // GST % sent is ignored
-        $this->assertEquals(70000, (float) $all[1]->cash_delta); // 10g x 7,000, no GST
+        $this->assertEquals(0, (float) $all[0]->gst_amount);
+        $this->assertEquals(70000, (float) $all[0]->total_amount);
 
+        // Main desk never lists the transactions or balances; old slips can't be opened there
+        $this->get(route('bullion.index'))->assertOk()
+            ->assertDontSee($all[0]->voucher_no)->assertDontSee('Recent Entries')->assertDontSee('Party Balances')
+            ->assertDontSee('Money to collect')->assertSee('Private Books');
+        $this->get(route('bullion.print', $all[0]->id))->assertNotFound();
+        $this->get(route('bullion.party', $this->party->id))->assertRedirect(route('nongst.bullion.party', $this->party->id));
+
+        // ...but the slip prints right after saving with "print"
+        $response = $this->post(route('bullion.store'), $deal + ['print_slip' => 1]);
+        $slip = BullionEntry::withoutGlobalScope('gst_book')->where('type', 'sale_fixed')->orderByDesc('id')->firstOrFail();
+        $response->assertRedirect(route('bullion.print', ['entry' => $slip->id, 'autoprint' => 1]));
+        $this->get(route('bullion.print', $slip->id))->assertOk()->assertSee('BULLION SLIP');
+
+        // Private Books shows every transaction
+        $this->unlockPanel();
         $this->get(route('nongst.bullion.index'))->assertOk()
-            ->assertSee($all[0]->voucher_no)->assertSee('NON-GST')->assertDontSee('GST (shows in main app)')->assertDontSee('GST %');
-        $this->get(route('nongst.bullion.print', $all[0]->id))->assertOk();
-        $this->actingAs($admin)->get(route('bullion.print', $all[0]->id))->assertRedirect(route('nongst.bullion.print', $all[0]->id));
-        $this->assertSame(0, BullionEntry::where('is_gst', true)->count());
+            ->assertSee($all[0]->voucher_no)->assertSee($slip->voucher_no)->assertSee('Recent Entries')->assertSee('Money to collect');
     }
 
     public function test_backup_download_and_delete_of_nongst_data(): void

@@ -93,10 +93,14 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/old-gold/{oldGoldPurchase}/refinery', [OldGoldController::class, 'transferRefinery'])->name('old_gold.refinery');
 
     // Bullion desk: gold/silver sales, rate booking, cash & metal balances
-    // Bullion is non-GST only: the main app just opens the Private Books bullion desk (asks for its password)
-    Route::get('/bullion', fn () => redirect()->route('nongst.bullion.index'))->name('bullion.index');
+    // Bullion is non-GST only: the main desk can bill (saved straight to the private book) but shows no
+    // transactions or balances; ledgers live in Private Books (own password)
+    Route::get('/bullion', [BullionController::class, 'index'])->name('bullion.index');
+    Route::post('/bullion', [BullionController::class, 'store'])->name('bullion.store');
+    Route::post('/bullion/opening', [BullionController::class, 'storeOpening'])->name('bullion.opening');
+    Route::post('/bullion/party', [BullionController::class, 'storeParty'])->name('bullion.party.store');
+    Route::get('/bullion/print/{entry}', [BullionController::class, 'printEntry'])->name('bullion.print');
     Route::get('/bullion/party/{customer}', fn ($customer) => redirect()->route('nongst.bullion.party', $customer))->whereNumber('customer')->name('bullion.party');
-    Route::get('/bullion/print/{entry}', fn ($entry) => redirect()->route('nongst.bullion.print', $entry))->whereNumber('entry')->name('bullion.print');
 
     // Module 9: Purchases & Suppliers
     Route::get('/purchases', [PurchaseSupplierController::class, 'index'])->name('purchases.index');

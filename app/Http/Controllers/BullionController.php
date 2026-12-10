@@ -46,6 +46,20 @@ class BullionController extends Controller
 
     public function index(Request $request)
     {
+        $customers = Customer::orderBy('name')->get(['id', 'name', 'phone']);
+        $rates = [
+            'Gold' => MetalRate::latestRate('Gold', '24K'),
+            'Silver' => MetalRate::latestRate('Silver', '999'),
+        ];
+
+        if (!$this->private) {
+            // Main app: billing only. No transactions, balances or party positions are shown here.
+            return view('bullion.index', [
+                'customers' => $customers, 'rates' => $rates, 'live' => collect(),
+                'balances' => collect(), 'recent' => collect(), 'totals' => [], 'from' => null, 'to' => null,
+            ]);
+        }
+
         [$from, $to] = $this->period($request);
 
         $balances = $this->partyBalances($from, $to);
@@ -59,11 +73,6 @@ class BullionController extends Controller
         ];
 
         $recent = BullionEntry::with('customer')->latest('entry_date')->latest('id')->take(40)->get();
-        $customers = Customer::orderBy('name')->get(['id', 'name', 'phone']);
-        $rates = [
-            'Gold' => MetalRate::latestRate('Gold', '24K'),
-            'Silver' => MetalRate::latestRate('Silver', '999'),
-        ];
 
         // Current position of every party, for the live card next to the party picker.
         $live = BullionEntry::selectRaw("customer_id, SUM(cash_delta) as cash,
@@ -394,7 +403,7 @@ class BullionController extends Controller
             return redirect($this->route('print', ['entry' => $first->id, 'autoprint' => 1]));
         }
         return back()->with('success', $movedToPrivate
-            ? "Voucher {$voucher} saved with 0% GST, so it is in the Non-GST book (Private Books panel) and not shown on this desk."
+            ? "Bullion voucher {$voucher} saved to Private Books. See it and the party balance there."
             : "Bullion voucher {$voucher} saved.");
     }
 
@@ -451,7 +460,7 @@ class BullionController extends Controller
         }
 
         AuditService::log('Bullion', 'opening', "Opening balance {$voucher} recorded");
-        return back()->with('success', "Opening balance {$voucher} recorded.");
+        return back()->with('success', "Opening balance {$voucher} recorded" . ($this->private ? '.' : ' in Private Books.'));
     }
 
     public function destroy(BullionEntry $entry)
