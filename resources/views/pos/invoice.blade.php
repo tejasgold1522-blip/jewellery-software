@@ -26,9 +26,10 @@
     <div class="bg-white border border-slate-200 rounded-xl p-6 mx-auto {{ $format === 'thermal' ? 'max-w-[340px] text-xs' : 'max-w-4xl text-sm' }}">
         <div class="text-center border-b border-slate-200 pb-4 mb-4">
             @if($invoice->is_gst && $businessLogo && $format !== 'thermal')
-                <img src="{{ $businessLogo }}" alt="" class="mx-auto mb-1 h-16 max-w-[200px] object-contain">
+                <img src="{{ $businessLogo }}" alt="{{ $businessName }}" class="mx-auto mb-1 h-20 max-w-[260px] object-contain">
             @endif
             <div class="text-xl font-bold text-slate-900">{{ strtoupper($businessName) }}</div>
+            @if($invoice->is_gst && !empty($businessTagline) && $businessTagline !== 'Jewellery Suite')<div class="text-xs italic font-semibold text-slate-600">{{ $businessTagline }}</div>@endif
             <div class="text-xs text-slate-500">{{ $invoice->branch->name }} · {{ $invoice->branch->address }}, {{ $invoice->branch->city }}</div>
             @if($invoice->is_gst)
                 <div class="text-xs text-slate-500">GSTIN: {{ $invoice->branch->gstin }} · Ph: {{ $invoice->branch->phone }}</div>

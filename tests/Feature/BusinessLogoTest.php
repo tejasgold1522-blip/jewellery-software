@@ -53,6 +53,12 @@ class BusinessLogoTest extends TestCase
         $invoice = \App\Models\Invoice::latest('id')->firstOrFail();
         $this->get(route('quick.print', $invoice->id))->assertOk()->assertSee('storage/' . $path, false);
 
+        // Brand tagline under the shop name on both GST invoice layouts
+        Setting::set('tagline', 'By. Test & Sons');
+        $this->get(route('quick.print', $invoice->id))->assertOk()->assertSee('By. Test &amp; Sons', false);
+        $this->get(route('pos.invoice', ['invoice' => $invoice->id, 'format' => 'a4']))->assertOk()
+            ->assertSee('By. Test &amp; Sons', false)->assertSee('storage/' . $path, false);
+
         // Login page (signed out)
         $this->post('/logout');
         $this->get('/login')->assertOk()->assertSee('storage/' . $path, false);

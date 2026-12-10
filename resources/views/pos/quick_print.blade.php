@@ -43,9 +43,10 @@
     <div class="sheet mx-auto my-6 bg-white shadow-lg p-6 text-[11px] leading-snug">
         <div class="text-center border-b-2 border-slate-800 pb-2">
             @if($businessLogo)
-                <img src="{{ $businessLogo }}" alt="" class="mx-auto mb-1 h-14 max-w-[180px] object-contain">
+                <img src="{{ $businessLogo }}" alt="{{ $businessName }}" class="mx-auto mb-1 h-[72px] max-w-[240px] object-contain">
             @endif
             <div class="text-lg font-extrabold tracking-wide">{{ strtoupper($businessName) }}</div>
+            @if(!empty($businessTagline) && $businessTagline !== 'Jewellery Suite')<div class="text-[11px] italic font-semibold -mt-0.5 mb-0.5">{{ $businessTagline }}</div>@endif
             <div>{{ $invoice->branch->address }}{{ $invoice->branch->city ? ', ' . $invoice->branch->city : '' }}{{ $invoice->branch->state ? ', ' . $invoice->branch->state : '' }}</div>
             <div>Ph: {{ $invoice->branch->phone }} · GSTIN: <strong>{{ $invoice->branch->gstin }}</strong></div>
             <div class="mt-1.5 inline-block border border-slate-800 px-3 py-0.5 font-bold tracking-widest">TAX INVOICE</div>
