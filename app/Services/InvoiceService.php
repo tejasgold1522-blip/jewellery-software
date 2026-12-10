@@ -27,7 +27,7 @@ class InvoiceService
     /** Data shared by the GST POS and the non-GST billing screen. */
     public function posViewData(bool $isGst, ?int $userBranchId = null): array
     {
-        $branchId = $userBranchId ?? Branch::first()?->id;
+        $branchId = $userBranchId ?? Branch::main()?->id;
         $customers = Customer::orderBy('name')->get();
 
         $availableItems = InventoryItem::with('product')

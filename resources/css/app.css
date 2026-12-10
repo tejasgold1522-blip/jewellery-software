@@ -32,3 +32,6 @@ body.nongst-mode .nongst-banner {
     body.nongst-mode { background: #fff !important; }
     .nongst-banner { display: none !important; }
 }
+
+/* Alpine: keep x-cloak elements hidden until Alpine starts */
+[x-cloak] { display: none !important; }

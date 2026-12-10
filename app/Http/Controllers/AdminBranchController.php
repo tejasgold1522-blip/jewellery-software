@@ -19,6 +19,7 @@ use App\Models\SalaryPayment;
 use App\Models\User;
 use App\Services\AuditService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -92,7 +93,7 @@ class AdminBranchController extends Controller
         Attendance::updateOrCreate(
             ['user_id' => $user->id, 'date' => today()],
             [
-                'branch_id' => $user->branch_id ?? Branch::first()->id,
+                'branch_id' => $user->branch_id ?? Branch::main()->id,
                 'check_in' => now()->format('H:i:s'),
                 'shift' => $data['shift'],
                 'status' => $data['status'],
@@ -107,6 +108,7 @@ class AdminBranchController extends Controller
         $branches = Branch::withCount(['users', 'inventoryItems', 'invoices'])
             ->withSum(['invoices as total_sales' => fn ($q) => $q->where('status', '!=', 'cancelled')], 'grand_total')
             ->withSum(['inventoryItems as total_net_weight' => fn ($q) => $q->where('status', 'available')], 'net_weight')
+            ->orderByDesc('is_head_office')->orderBy('id')
             ->get();
         $counters = Counter::with('branch')->get();
 
@@ -125,8 +127,64 @@ class AdminBranchController extends Controller
             'address' => 'nullable|string',
         ]);
 
+        $data['state'] = ($data['state'] ?? null) ?: 'Maharashtra';
+        $data['is_head_office'] = !Branch::exists(); // the very first branch becomes head office
         Branch::create($data);
         return back()->with('success', 'Showroom branch created.');
+    }
+
+    public function updateBranch(Branch $branch, Request $request)
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'code' => ['required', 'string', 'max:20', Rule::unique('branches', 'code')->ignore($branch->id)],
+            'phone' => 'nullable|string|max:30',
+            'email' => 'nullable|email|max:120',
+            'city' => 'nullable|string|max:100',
+            'state' => 'nullable|string|max:100',
+            'gstin' => 'nullable|string|max:20',
+            'address' => 'nullable|string|max:500',
+            'is_active' => 'nullable|boolean',
+            'make_head_office' => 'nullable|boolean',
+        ]);
+
+        $makeHo = $request->boolean('make_head_office') && !$branch->is_head_office;
+        $active = $request->boolean('is_active');
+        if (!$active && ($branch->is_head_office || $makeHo)) {
+            return back()->withErrors(['branch' => 'The head office must stay active.'])->with('editing', $branch->id);
+        }
+
+        DB::transaction(function () use ($branch, $data, $active, $makeHo) {
+            $branch->update([
+                'name' => $data['name'],
+                'code' => strtoupper(trim($data['code'])),
+                'phone' => $data['phone'] ?? null,
+                'email' => $data['email'] ?? null,
+                'city' => $data['city'] ?? null,
+                'state' => ($data['state'] ?? null) ?: 'Maharashtra',
+                'gstin' => isset($data['gstin']) ? strtoupper(trim($data['gstin'])) : null,
+                'address' => $data['address'] ?? null,
+                'is_active' => $active,
+            ]);
+            if ($makeHo) {
+                Branch::where('id', '!=', $branch->id)->update(['is_head_office' => false]);
+                $branch->update(['is_head_office' => true]);
+            }
+        });
+
+        AuditService::log('Branch', 'update', "Updated branch {$branch->name}" . ($makeHo ? ' (now head office)' : ''), $branch);
+        return back()->with('success', "Branch {$branch->name} saved." . ($makeHo ? ' It is now the head office.' : ''));
+    }
+
+    public function makeHeadOffice(Branch $branch)
+    {
+        DB::transaction(function () use ($branch) {
+            Branch::where('id', '!=', $branch->id)->update(['is_head_office' => false]);
+            $branch->update(['is_head_office' => true, 'is_active' => true]);
+        });
+
+        AuditService::log('Branch', 'head_office', "Head office changed to {$branch->name}", $branch);
+        return back()->with('success', "{$branch->name} is now the head office.");
     }
 
     public function destroyBranch(Branch $branch)

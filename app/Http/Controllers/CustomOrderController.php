@@ -75,7 +75,7 @@ class CustomOrderController extends Controller
 
     public function create()
     {
-        $branchId = Auth::user()?->branch_id ?? Branch::first()?->id;
+        $branchId = Auth::user()?->branch_id ?? Branch::main()?->id;
         $rates = [];
         foreach (QuickBillingController::PURITIES as $metal => $purities) {
             $base = MetalRate::latestRate($metal, $metal === 'Gold' ? '24K' : '999', $branchId);
@@ -125,7 +125,7 @@ class CustomOrderController extends Controller
         $order = DB::transaction(function () use ($data, $customer, $request) {
             $order = CustomOrder::create([
                 'order_no' => ReceivableAllocator::nextNumber(CustomOrder::class, 'order_no', 'CO-' . date('Y') . '-'),
-                'branch_id' => Auth::user()?->branch_id ?? Branch::first()?->id,
+                'branch_id' => Auth::user()?->branch_id ?? Branch::main()?->id,
                 'customer_id' => $customer->id,
                 'title' => $data['title'],
                 'design_notes' => $data['design_notes'] ?? null,

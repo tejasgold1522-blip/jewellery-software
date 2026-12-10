@@ -158,6 +158,8 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/staff/attendance', [AdminBranchController::class, 'markAttendance'])->name('admin.attendance');
     Route::get('/branches', [AdminBranchController::class, 'branches'])->name('admin.branches');
     Route::post('/branches', [AdminBranchController::class, 'storeBranch'])->name('admin.branches.store');
+    Route::put('/branches/{branch}', [AdminBranchController::class, 'updateBranch'])->name('admin.branches.update');
+    Route::post('/branches/{branch}/head-office', [AdminBranchController::class, 'makeHeadOffice'])->name('admin.branches.headoffice');
     Route::delete('/branches/{branch}', [AdminBranchController::class, 'destroyBranch'])->name('admin.branches.destroy');
     Route::get('/security', [AdminBranchController::class, 'securityAndApprovals'])->name('admin.security');
     Route::post('/approvals/{approval}/decide', [AdminBranchController::class, 'decideApproval'])->name('admin.approvals.decide');

@@ -13,6 +13,12 @@ class Branch extends Model
         return ['is_head_office' => 'boolean', 'is_active' => 'boolean'];
     }
 
+    /** The head office, used when a user has no branch of their own (falls back to the first branch). */
+    public static function main(): ?self
+    {
+        return static::where('is_head_office', true)->first() ?? static::orderBy('id')->first();
+    }
+
     public function counters()
     {
         return $this->hasMany(Counter::class);

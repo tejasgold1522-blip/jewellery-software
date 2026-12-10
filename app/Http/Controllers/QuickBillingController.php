@@ -28,7 +28,7 @@ class QuickBillingController extends Controller
 
     public function index()
     {
-        $branchId = Auth::user()->branch_id ?? Branch::first()?->id;
+        $branchId = Auth::user()->branch_id ?? Branch::main()?->id;
 
         $rates = [];
         foreach (self::PURITIES as $metal => $purities) {
@@ -137,7 +137,7 @@ class QuickBillingController extends Controller
         $items = array_map(fn ($row) => self::itemInput($row, $isGst), array_values($data['items']));
 
         $request->merge([
-            'branch_id' => Auth::user()->branch_id ?? Branch::first()?->id,
+            'branch_id' => Auth::user()->branch_id ?? Branch::main()?->id,
             'customer_id' => $customer?->id,
             'salesperson_id' => Auth::id(),
             'invoice_type' => 'sale',
