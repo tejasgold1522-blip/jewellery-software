@@ -75,6 +75,7 @@ class QuickBillingController extends Controller
             'exchange.*.rate' => 'nullable|numeric|min:0',
             'exchange.*.amount' => 'nullable|numeric|min:0',
             'is_gst' => 'nullable|boolean',
+            'billed_at' => 'nullable|date|before_or_equal:today',
             'gst_type' => 'nullable|in:intra,inter',
             'customer_phone' => 'nullable|string|max:30',
             'customer_name' => 'nullable|string|max:120',
@@ -95,6 +96,7 @@ class QuickBillingController extends Controller
             'items.*.weight.gt' => 'Enter the weight on every line.',
             'items.*.rate.gt' => 'Enter the rate per gram on every line.',
             'exchange.*.weight.gt' => 'Enter the weight of the old metal.',
+            'billed_at.before_or_equal' => 'Bill date cannot be in the future.',
         ]);
 
         foreach ($data['items'] as $i => $row) {

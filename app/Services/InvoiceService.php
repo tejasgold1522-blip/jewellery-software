@@ -112,7 +112,16 @@ class InvoiceService
                 $status = $invoiceType === 'estimate' ? 'estimate' : ($balanceDue <= 0 ? 'paid' : ($paidAmount > 0 ? 'partial' : 'credit'));
             }
 
-            $prefix = ($isGst ? 'INV-' : 'NG-') . date('Y') . '-';
+            // Back billing: a past date keeps today's clock time; today (or none) is simply now
+            $billedAt = now();
+            if ($request->filled('billed_at')) {
+                $day = \Illuminate\Support\Carbon::parse($request->input('billed_at'))->startOfDay();
+                if (!$day->isToday() && $day->lt(today())) {
+                    $billedAt = $day->setTimeFrom(now());
+                }
+            }
+
+            $prefix = ($isGst ? 'INV-' : 'NG-') . $billedAt->format('Y') . '-';
             $invoiceNo = ReceivableAllocator::nextNumber(Invoice::class, 'invoice_no', $prefix);
 
             $invoice = Invoice::create([
@@ -140,7 +149,7 @@ class InvoiceService
                 'balance_due' => $balanceDue,
                 'status' => $status,
                 'notes' => $request->notes,
-                'billed_at' => now(),
+                'billed_at' => $billedAt,
             ]);
 
             foreach ($items as $idx => $rawItem) {
@@ -204,6 +213,7 @@ class InvoiceService
                         'reference_no' => $p['reference'],
                         'notes' => "Paid at billing of {$invoiceNo}",
                         'received_by' => $userId,
+                        'received_at' => $billedAt,
                     ]);
                     // Unticked: settle this bill first, only the excess goes to older dues
                     if (!$request->boolean('adjust_old_dues', true)) {
@@ -219,7 +229,7 @@ class InvoiceService
                         'method' => $p['method'],
                         'amount' => $p['amount'],
                         'reference_no' => $p['reference'],
-                        'paid_at' => now(),
+                        'paid_at' => $billedAt,
                         'received_by' => $userId,
                     ]);
                 }

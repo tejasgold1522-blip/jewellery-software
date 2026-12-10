@@ -139,6 +139,38 @@ class QuickBillingTest extends TestCase
         $this->assertSame($count, Invoice::allBooks()->count());
     }
 
+    public function test_back_billing_uses_the_chosen_date(): void
+    {
+        $day = now()->subDays(5)->toDateString();
+        $this->post(route('quick.store'), $this->payload(true, ['billed_at' => $day, 'paid_amount' => 1000]))->assertRedirect();
+
+        $invoice = Invoice::latest('id')->firstOrFail();
+        $this->assertSame($day, $invoice->billed_at->toDateString());
+        // Payment of a ledger customer is dated the bill date too
+        $receipt = \App\Models\CustomerReceipt::latest('id')->firstOrFail();
+        $this->assertSame($day, $receipt->received_at->toDateString());
+
+        $this->get(route('quick.print', $invoice->id))->assertOk()->assertSee(now()->subDays(5)->format('d-m-Y'));
+        $this->get(route('quick.index'))->assertOk()->assertSee('Bill date');
+    }
+
+    public function test_bill_date_in_the_future_is_refused_and_blank_means_today(): void
+    {
+        $this->post(route('quick.store'), $this->payload(true, ['billed_at' => now()->addDay()->toDateString()]))
+            ->assertSessionHasErrors('billed_at');
+
+        $this->post(route('quick.store'), $this->payload(true))->assertRedirect();
+        $this->assertTrue(Invoice::latest('id')->firstOrFail()->billed_at->isToday());
+    }
+
+    public function test_back_dated_bill_from_last_year_gets_last_years_number(): void
+    {
+        $day = now()->subYear()->startOfYear()->addDays(10)->toDateString();
+        $this->post(route('quick.store'), $this->payload(false, ['billed_at' => $day]))->assertRedirect();
+        $estimate = Invoice::allBooks()->latest('id')->firstOrFail();
+        $this->assertStringStartsWith('NG-' . now()->subYear()->format('Y') . '-', $estimate->invoice_no);
+    }
+
     public function test_amount_in_words_uses_indian_numbering(): void
     {
         $this->assertSame('Rupees One Crore Twenty Lakh Five Thousand One Hundred One Only', QuickBillingController::amountInWords(12005101));

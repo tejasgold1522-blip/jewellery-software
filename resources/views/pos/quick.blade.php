@@ -36,6 +36,16 @@
                 <option value="intra">CGST + SGST (same state)</option>
                 <option value="inter">IGST (other state)</option>
             </select>
+
+            <!-- Bill date: change it to bill a sale that was missed earlier (back billing) -->
+            <label class="flex items-center gap-2 rounded-xl border-2 px-3 py-1.5 transition"
+                   :class="billDate !== today ? 'border-amber-500 bg-amber-50' : 'border-slate-200 bg-white'">
+                <span class="text-xs font-bold uppercase" :class="billDate !== today ? 'text-amber-800' : 'text-slate-500'">Bill date</span>
+                <input type="date" name="billed_at" x-model="billDate" max="{{ now()->toDateString() }}" required
+                       class="border border-slate-300 rounded-lg px-2 py-1 text-sm font-semibold bg-white">
+                <span x-show="billDate !== today" class="text-[11px] font-bold text-amber-800">⏪ Back-dated</span>
+                <button type="button" x-show="billDate !== today" @click="billDate = today" class="text-[11px] text-indigo-600 hover:underline">Today</button>
+            </label>
         </div>
 
         <!-- Customer -->
@@ -306,6 +316,8 @@
 function quickBill() {
     const customers = @json($customerMap);
     return {
+        today: @json(now()->toDateString()),
+        billDate: @json(old('billed_at', now()->toDateString())),
         rates: @json($rates),
         purities: @json($purities),
         defaults: { Gold: '22K', Silver: '925' },

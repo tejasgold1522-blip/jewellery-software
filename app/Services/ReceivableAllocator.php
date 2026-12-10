@@ -39,7 +39,8 @@ class ReceivableAllocator
 
     public function createReceipt(Customer $customer, bool $isGst, float $amount, array $attrs = []): CustomerReceipt
     {
-        $prefix = ($isGst ? 'RCP-' : 'NRC-') . date('Y') . '-';
+        $year = isset($attrs['received_at']) ? \Illuminate\Support\Carbon::parse($attrs['received_at'])->format('Y') : date('Y');
+        $prefix = ($isGst ? 'RCP-' : 'NRC-') . $year . '-';
 
         return CustomerReceipt::create($attrs + [
             'receipt_no' => self::nextNumber(CustomerReceipt::class, 'receipt_no', $prefix),
