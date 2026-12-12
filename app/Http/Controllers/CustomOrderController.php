@@ -28,7 +28,37 @@ use Illuminate\Validation\Rule;
  */
 class CustomOrderController extends Controller
 {
-    public const METHODS = ['cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card', 'bank_transfer' => 'Bank', 'cheque' => 'Cheque'];
+    public const METHODS = ['cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card', 'bank_transfer' => 'Bank', 'cheque' => 'Cheque', 'old_metal' => 'Old metal'];
+
+    /** Rules for an advance paid in old metal (fields om_*), any purity. */
+    private const OLD_METAL_RULES = [
+        'om_metal' => 'required_if:method,old_metal|nullable|in:Gold,Silver',
+        'om_weight' => 'required_if:method,old_metal|nullable|numeric|gt:0',
+        'om_purity' => 'required_if:method,old_metal|nullable|numeric|gt:0|max:100',
+        'om_rate' => 'required_if:method,old_metal|nullable|numeric|gt:0',
+    ];
+    private const OLD_METAL_MESSAGES = [
+        'om_weight.required_if' => 'Enter the weight of the old metal.',
+        'om_purity.required_if' => 'Enter the touch / purity of the old metal.',
+        'om_rate.required_if' => 'Enter the rate per gram of fine metal.',
+    ];
+
+    /** Old metal value: weight × touch = fine, × rate per gram of fine, in whole rupees. */
+    private static function oldMetal(array $data): ?array
+    {
+        if (($data['method'] ?? null) !== 'old_metal') {
+            return null;
+        }
+        $fine = round((float) $data['om_weight'] * (float) $data['om_purity'] / 100, 3);
+        return [
+            'metal_type' => $data['om_metal'],
+            'gross_weight' => round((float) $data['om_weight'], 3),
+            'purity_pct' => (float) $data['om_purity'],
+            'fine_weight' => $fine,
+            'metal_rate' => round((float) $data['om_rate'], 2),
+            'amount' => round($fine * (float) $data['om_rate']),
+        ];
+    }
 
     private const PHOTO_DIR = 'orders';
 
@@ -117,7 +147,7 @@ class CustomOrderController extends Controller
             'advance' => 'nullable|numeric|min:0',
             'method' => ['nullable', Rule::in(array_keys(self::METHODS))],
             'reference' => 'nullable|string|max:60',
-        ], [
+        ] + self::OLD_METAL_RULES, self::OLD_METAL_MESSAGES + [
             'customer_phone.required' => 'Enter the customer mobile number.',
             'estimated_amount.gt' => 'Enter the estimated amount of the order.',
         ]);
@@ -146,7 +176,9 @@ class CustomOrderController extends Controller
 
             $this->savePhotos($order, $request->file('photos', []));
 
-            if ((float) ($data['advance'] ?? 0) > 0) {
+            if ($old = self::oldMetal($data)) {
+                $this->addPayment($order, $old['amount'], 'old_metal', $data['reference'] ?? null, $old);
+            } elseif ((float) ($data['advance'] ?? 0) > 0) {
                 $this->addPayment($order, (float) $data['advance'], $data['method'] ?? 'cash', $data['reference'] ?? null);
             }
 
@@ -163,8 +195,19 @@ class CustomOrderController extends Controller
     {
         $order = CustomOrder::with(['customer', 'payments', 'invoice', 'karigar', 'metalMoves.karigar'])->findOrFail($order);
 
+        // Old metal advance: rate per gram of fine — the order's fixed rate for its own metal, else today's 24K / 999
+        $branchId = $order->branch_id ?? Branch::main()?->id;
+        $pureRates = [
+            'Gold' => round((float) MetalRate::latestRate('Gold', '24K', $branchId)),
+            'Silver' => round((float) MetalRate::latestRate('Silver', '999', $branchId)),
+        ];
+        if ((float) $order->locked_rate > 0) {
+            $pureRates[$order->metal_type] = round((float) $order->locked_rate * 100 / $order->orderPurityPct());
+        }
+
         return view('orders.show', [
             'order' => $order,
+            'pureRates' => $pureRates,
             'methods' => self::METHODS,
             'statuses' => CustomOrder::STATUSES,
             'karigars' => User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone']),
@@ -180,12 +223,18 @@ class CustomOrderController extends Controller
         abort_unless($order->isOpen(), 422, 'This order is closed.');
 
         $data = $request->validate([
-            'amount' => 'required|numeric|gt:0',
+            'amount' => 'required_unless:method,old_metal|nullable|numeric|gt:0',
             'method' => ['required', Rule::in(array_keys(self::METHODS))],
             'reference' => 'nullable|string|max:60',
-        ]);
+        ] + self::OLD_METAL_RULES, self::OLD_METAL_MESSAGES);
 
-        $payment = $this->addPayment($order, (float) $data['amount'], $data['method'], $data['reference'] ?? null);
+        $old = self::oldMetal($data);
+        if ($old && $old['amount'] < 1) {
+            return back()->withInput()->withErrors(['om_weight' => 'The old metal value is too small.']);
+        }
+        $payment = $old
+            ? $this->addPayment($order, $old['amount'], 'old_metal', $data['reference'] ?? null, $old)
+            : $this->addPayment($order, (float) $data['amount'], $data['method'], $data['reference'] ?? null);
 
         return redirect($this->route('receipt', ['order' => $order->id, 'payment' => $payment->id, 'autoprint' => 1]))
             ->with('success', "₹{$payment->amount} received on {$order->order_no}.");
@@ -260,7 +309,7 @@ class CustomOrderController extends Controller
             'mc_type' => 'required|in:per_gram,fixed',
             'mc_value' => 'nullable|numeric|min:0',
             'paid_amount' => 'nullable|numeric|min:0',
-            'method' => ['required', Rule::in(array_keys(self::METHODS))],
+            'method' => ['required', Rule::in(array_diff(array_keys(self::METHODS), ['old_metal']))],
             'reference' => 'nullable|string|max:60',
         ], [
             'weight.gt' => 'Enter the final weight of the piece.',
@@ -524,9 +573,9 @@ class CustomOrderController extends Controller
         return view('orders.karigars', ['rows' => $rows]);
     }
 
-    private function addPayment(CustomOrder $order, float $amount, string $method, ?string $reference): CustomOrderPayment
+    private function addPayment(CustomOrder $order, float $amount, string $method, ?string $reference, ?array $oldMetal = null): CustomOrderPayment
     {
-        $payment = $order->payments()->create([
+        $payment = $order->payments()->create(array_intersect_key((array) $oldMetal, array_flip(['metal_type', 'gross_weight', 'purity_pct', 'fine_weight', 'metal_rate'])) + [
             'receipt_no' => ReceivableAllocator::nextNumber(CustomOrderPayment::class, 'receipt_no', 'OA-' . date('Y') . '-'),
             'amount' => round($amount, 2),
             'method' => $method,

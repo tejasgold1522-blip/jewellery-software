@@ -114,12 +114,13 @@
         <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <h2 class="font-bold text-slate-800">Advance received</h2>
             <div class="grid grid-cols-2 gap-3">
-                <input type="number" step="1" min="0" name="advance" x-model.number="advance" placeholder="₹ 0"
-                       class="bg-white border-2 border-emerald-300 rounded-lg px-3 py-2 text-lg font-extrabold">
-                <select name="method" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
-                    @foreach($methods as $k => $label)<option value="{{ $k }}" @selected(old('method') === $k)>{{ $label }}</option>@endforeach
+                <input type="number" step="1" min="0" name="advance" x-model.number="advance" placeholder="₹ 0" :readonly="method === 'old_metal'"
+                       :class="method === 'old_metal' ? 'bg-slate-100' : 'bg-white'" class="border-2 border-emerald-300 rounded-lg px-3 py-2 text-lg font-extrabold">
+                <select name="method" x-model="method" @change="if (method === 'old_metal' && !om.rate) om.rate = pureRate(om.metal)" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
+                    @foreach($methods as $k => $label)<option value="{{ $k }}">{{ $label }}</option>@endforeach
                 </select>
             </div>
+            @include('orders._old_metal')
             <input type="text" name="reference" value="{{ old('reference') }}" placeholder="UPI / cheque ref (optional)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
             <div class="rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 flex justify-between font-bold">
                 <span class="text-rose-700">Pending</span>
@@ -149,9 +150,25 @@
             mcType: @json(old('making_charge_type', 'per_gram')),
             amount: @json(old('estimated_amount') !== null ? (float) old('estimated_amount') : null),
             advance: @json(old('advance') !== null ? (float) old('advance') : null),
+            method: @json(old('method', 'cash')),
+            touch: @json(\App\Models\CustomOrder::ORDER_TOUCH),
+            om: {
+                metal: @json(old('om_metal', old('metal_type', 'Gold'))),
+                weight: @json(old('om_weight') !== null ? (float) old('om_weight') : null),
+                purity: @json(old('om_purity') !== null ? (float) old('om_purity') : null),
+                rate: @json(old('om_rate') !== null ? (float) old('om_rate') : null),
+            },
+            // Rate per gram of fine: from the order's fixed rate when the old metal is the same metal, else today's 24K / 999
+            pureRate(m) {
+                if (m === this.metal && +this.rate > 0 && this.touch[this.purity]) return Math.round(+this.rate * 100 / this.touch[this.purity]);
+                return Math.round(this.rates[m][m === 'Gold' ? '24K' : '999'] || 0);
+            },
+            omFine() { return +((+this.om.weight || 0) * (+this.om.purity || 0) / 100).toFixed(3); },
+            omValue() { return Math.round(this.omFine() * (+this.om.rate || 0)); },
             amountTyped: @json(old('estimated_amount') !== null),
             previews: [],
             init() {
+                this.$watch(() => this.method === 'old_metal' ? this.omValue() : null, v => { if (v !== null) this.advance = v; });
                 if (!this.purities[this.metal].includes(this.purity)) this.purity = this.purities[this.metal][0];
                 if (this.rate === null) this.rate = Math.round(this.rates[this.metal][this.purity] || 0);
                 this.lookup();

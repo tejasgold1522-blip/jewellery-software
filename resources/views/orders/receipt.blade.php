@@ -76,6 +76,14 @@
             <div class="big" style="text-align: right">{{ $inr($payment->amount) }}</div>
             <div class="row"><span>Receipt</span><span>{{ $payment->receipt_no }}</span></div>
             <div class="row"><span>Mode</span><span>{{ $methods[$payment->method] ?? $payment->method }}{{ $payment->reference ? ' · ' . $payment->reference : '' }}</span></div>
+            @if($payment->isOldMetal())
+                <div class="dash"></div>
+                <div><b>OLD {{ strtoupper($payment->metal_type) }} RECEIVED</b></div>
+                <div class="row"><span>Weight</span><span>{{ number_format((float) $payment->gross_weight, 3) }} g</span></div>
+                <div class="row"><span>Touch</span><span>{{ rtrim(rtrim(number_format((float) $payment->purity_pct, 2), '0'), '.') }}%</span></div>
+                <div class="row"><span>Fine</span><b>{{ number_format((float) $payment->fine_weight, 3) }} g</b></div>
+                <div class="row"><span>Rate / g fine</span><span>{{ $inr($payment->metal_rate) }}</span></div>
+            @endif
         </div>
     @endif
 

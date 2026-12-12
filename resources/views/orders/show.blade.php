@@ -85,7 +85,8 @@
                         <tr>
                             <td class="py-1.5 font-mono">{{ $p->receipt_no }}</td>
                             <td>{{ $p->paid_at->format('d-m-Y h:i A') }}</td>
-                            <td>{{ $methods[$p->method] ?? $p->method }}{{ $p->reference ? ' · ' . $p->reference : '' }}</td>
+                            <td>{{ $methods[$p->method] ?? $p->method }}{{ $p->reference ? ' · ' . $p->reference : '' }}
+                                @if($p->isOldMetal())<div class="text-[11px] text-amber-800">{{ $p->oldMetalLine() }}</div>@endif</td>
                             <td class="text-right font-semibold">₹{{ $inr($p->amount, 2) }}</td>
                             <td class="text-right"><a href="{{ route($rp . 'receipt', [$order->id, 'payment' => $p->id]) }}" class="text-indigo-600 hover:underline text-xs">🖨️ Reprint</a></td>
                         </tr>
@@ -100,13 +101,19 @@
     <div class="space-y-4">
         @if($order->isOpen())
             <!-- More advance -->
-            <form action="{{ route($rp . 'pay', $order->id) }}" method="POST" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+            <form action="{{ route($rp . 'pay', $order->id) }}" method="POST" x-data="advanceForm()" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
                 @csrf
                 <h2 class="font-bold text-slate-800">Receive more advance</h2>
                 <div class="grid grid-cols-2 gap-2">
-                    <input type="number" step="1" min="1" name="amount" required placeholder="₹" class="bg-white border-2 border-emerald-300 rounded-lg px-3 py-2 text-lg font-extrabold">
-                    <select name="method" class="bg-white border border-slate-300 rounded-lg px-3 py-2">@foreach($methods as $k => $label)<option value="{{ $k }}">{{ $label }}</option>@endforeach</select>
+                    <input type="number" step="1" min="1" name="amount" placeholder="₹" :required="method !== 'old_metal'" :readonly="method === 'old_metal'"
+                           :value="method === 'old_metal' ? omValue() : null" :class="method === 'old_metal' ? 'bg-slate-100' : 'bg-white'"
+                           class="border-2 border-emerald-300 rounded-lg px-3 py-2 text-lg font-extrabold">
+                    <select name="method" x-model="method" class="bg-white border border-slate-300 rounded-lg px-3 py-2">@foreach($methods as $k => $label)<option value="{{ $k }}">{{ $label }}</option>@endforeach</select>
                 </div>
+                @include('orders._old_metal')
+                @if($errors->has('om_weight') || $errors->has('om_purity') || $errors->has('om_rate'))
+                    <div class="text-xs font-semibold text-rose-700">{{ $errors->first('om_weight') ?: ($errors->first('om_purity') ?: $errors->first('om_rate')) }}</div>
+                @endif
                 <input type="text" name="reference" placeholder="Reference (optional)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
                 <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg">Receive &amp; print receipt</button>
             </form>
@@ -165,7 +172,7 @@
                     <label class="block"><span class="text-[11px] font-semibold text-slate-600">Paid now ₹</span>
                         <input type="number" step="0.01" min="0" name="paid_amount" x-model.number="paid" @input="paidTyped = true" class="mt-0.5 w-full bg-white border-2 border-emerald-300 rounded-lg px-2 py-1.5 font-bold"></label>
                     <label class="block"><span class="text-[11px] font-semibold text-slate-600">Mode</span>
-                        <select name="method" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5">@foreach($methods as $k => $label)<option value="{{ $k }}">{{ $label }}</option>@endforeach</select></label>
+                        <select name="method" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5">@foreach(collect($methods)->except('old_metal') as $k => $label)<option value="{{ $k }}">{{ $label }}</option>@endforeach</select></label>
                 </div>
                 <input type="text" name="reference" placeholder="Reference (optional)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
                 <button class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-3 rounded-xl" onclick="return confirm('Make the final bill and mark the order delivered?')">Deliver &amp; print bill</button>
@@ -216,6 +223,17 @@
             total() { return Math.round(this.taxable() + this.gst()); },
             balance() { return Math.max(0, this.total() - advance); },
             fmt(v) { return (+v).toLocaleString('en-IN', { maximumFractionDigits: 2 }); },
+        };
+    }
+
+    function advanceForm() {
+        const pure = @json($pureRates);
+        return {
+            method: 'cash',
+            om: { metal: @json($order->metal_type), weight: null, purity: null, rate: pure[@json($order->metal_type)] || null },
+            pureRate(m) { return pure[m] || 0; },
+            omFine() { return +((+this.om.weight || 0) * (+this.om.purity || 0) / 100).toFixed(3); },
+            omValue() { return Math.round(this.omFine() * (+this.om.rate || 0)); },
         };
     }
 </script>
