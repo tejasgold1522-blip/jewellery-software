@@ -88,6 +88,10 @@
     @empty
         <div class="text-center" style="padding: 6px 0">No entries in this period.</div>
     @endforelse
+    @php($bars = $mode === 'voucher' ? $entries->where('type', 'exchange_in') : collect())
+    @if($bars->count() > 1)
+        <div class="row" style="border-top: 1px solid #000; padding-top: 2px"><b>Total impure ({{ $bars->count() }} bars) {{ \App\Support\Inr::format($bars->sum('gross_weight'), 3) }}g</b><b>Fine {{ $g($bars->sum('fine_weight')) }}</b></div>
+    @endif
 
     <div class="solid"></div>
     @if($mode === 'voucher')

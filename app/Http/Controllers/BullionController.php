@@ -211,14 +211,28 @@ class BullionController extends Controller
      */
     private function storeExchange(Request $request)
     {
+        // Several impure bars can come in one exchange; the old single-bar fields still work
+        $bars = collect((array) $request->input('bars', []))
+            ->filter(fn ($b) => is_array($b) && trim((string) ($b['gross_weight'] ?? '')) !== '')
+            ->values();
+        if ($bars->isEmpty() && trim((string) $request->input('gross_weight', '')) !== '') {
+            $bars = collect([[
+                'gross_weight' => $request->input('gross_weight'),
+                'purity_pct' => $request->input('purity_pct'),
+                'fine_override' => $request->input('fine_override'),
+            ]]);
+        }
+        $request->merge(['bars' => $bars->all()]);
+
         $data = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'entry_date' => 'required|date',
             'metal' => ['required', Rule::in(['Gold', 'Silver'])],
-            'gross_weight' => 'required|numeric|gt:0',
-            'purity_pct' => 'required|numeric|gt:0|max:100',
+            'bars' => 'required|array|min:1|max:50',
+            'bars.*.gross_weight' => 'required|numeric|gt:0',
+            'bars.*.purity_pct' => 'required|numeric|gt:0|max:100',
+            'bars.*.fine_override' => 'nullable|numeric|gt:0|lte:bars.*.gross_weight',
             'pure_purity' => 'required|numeric|gt:0|max:100',
-            'fine_override' => 'nullable|numeric|gt:0|lte:gross_weight',
             'pure_weight' => 'nullable|numeric|min:0',
             'exchange_charge' => 'nullable|numeric|min:0',
             'settled_now' => 'nullable|numeric|min:0',
@@ -226,18 +240,23 @@ class BullionController extends Controller
             'reference_no' => 'nullable|string|max:80',
             'notes' => 'nullable|string|max:500',
         ], [
-            'gross_weight.gt' => 'Enter the weight of the impure metal received.',
-            'purity_pct.gt' => 'Enter the touch / purity of the impure metal.',
-            'fine_override.lte' => 'Fine weight cannot be more than the impure weight.',
+            'bars.required' => 'Enter the weight of the impure metal received.',
+            'bars.*.gross_weight.gt' => 'Enter the weight of each impure bar.',
+            'bars.*.purity_pct.required' => 'Enter the touch / purity of each impure bar.',
+            'bars.*.purity_pct.gt' => 'Enter the touch / purity of each impure bar.',
+            'bars.*.fine_override.lte' => 'Fine weight cannot be more than the bar weight.',
         ]);
 
-        $inGross = round((float) $data['gross_weight'], 3);
-        $inPurity = (float) $data['purity_pct'];
         // Exact fine is kept for the records; the counter may round the fine it credits (that is what prints)
-        $calcFine = round($inGross * $inPurity / 100, 4);
-        $inFine = ($data['fine_override'] ?? null) !== null && $data['fine_override'] !== ''
-            ? round((float) $data['fine_override'], 3)
-            : round($calcFine, 3);
+        $lines = collect($data['bars'])->map(function ($b) {
+            $gross = round((float) $b['gross_weight'], 3);
+            $purity = (float) $b['purity_pct'];
+            $calc = round($gross * $purity / 100, 4);
+            $fine = ($b['fine_override'] ?? null) !== null && $b['fine_override'] !== '' ? round((float) $b['fine_override'], 3) : round($calc, 3);
+            return compact('gross', 'purity', 'calc', 'fine');
+        });
+        $inGross = round($lines->sum('gross'), 3);
+        $inFine = round($lines->sum('fine'), 3);
         $outPurity = (float) $data['pure_purity'];
         $outGross = ($data['pure_weight'] ?? '') === '' || $data['pure_weight'] === null
             ? round($inFine * 100 / $outPurity, 3)
@@ -258,11 +277,15 @@ class BullionController extends Controller
             'created_by' => Auth::id(),
         ];
 
-        DB::transaction(function () use ($common, $data, $inGross, $inPurity, $inFine, $calcFine, $outGross, $outPurity, $outFine, $charge, $settled) {
-            BullionEntry::create($common + [
-                'type' => 'exchange_in', 'metal' => $data['metal'], 'gross_weight' => $inGross, 'purity_pct' => $inPurity,
-                'fine_weight' => $inFine, 'calc_fine_weight' => $calcFine, 'metal_delta' => -$inFine, 'notes' => $data['notes'] ?? null,
-            ]);
+        DB::transaction(function () use ($common, $data, $lines, $outGross, $outPurity, $outFine, $charge, $settled) {
+            $many = $lines->count() > 1;
+            foreach ($lines as $i => $l) {
+                $note = trim(($many ? 'Bar ' . ($i + 1) : '') . ($i === 0 && !empty($data['notes']) ? ($many ? ' · ' : '') . $data['notes'] : ''));
+                BullionEntry::create($common + [
+                    'type' => 'exchange_in', 'metal' => $data['metal'], 'gross_weight' => $l['gross'], 'purity_pct' => $l['purity'],
+                    'fine_weight' => $l['fine'], 'calc_fine_weight' => $l['calc'], 'metal_delta' => -$l['fine'], 'notes' => $note !== '' ? $note : null,
+                ]);
+            }
             if ($outFine > 0) {
                 BullionEntry::create($common + [
                     'type' => 'exchange_out', 'metal' => $data['metal'], 'gross_weight' => $outGross, 'purity_pct' => $outPurity,
@@ -280,7 +303,7 @@ class BullionController extends Controller
             }
         });
 
-        AuditService::log('Bullion', 'exchange', "Bullion {$voucher}: {$data['metal']} impure {$inGross}g @ {$inPurity}% exchanged for {$outGross}g @ {$outPurity}%");
+        AuditService::log('Bullion', 'exchange', "Bullion {$voucher}: {$data['metal']} impure " . $lines->count() . " bar(s) {$inGross}g (fine {$inFine}g) exchanged for {$outGross}g @ {$outPurity}%");
 
         if ($request->boolean('print_slip')) {
             $first = BullionEntry::where('voucher_no', $voucher)->orderBy('id')->first();

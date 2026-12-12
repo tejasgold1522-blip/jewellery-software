@@ -94,7 +94,48 @@ class BullionDeskTest extends TestCase
         $this->assertEqualsWithDelta(-5, $sum('metal_delta'), 0.001);
 
         $this->post(route('nongst.bullion.store'), $base + ['gross_weight' => 0, 'purity_pct' => 75, 'pure_purity' => 99.5])
-            ->assertSessionHasErrors('gross_weight');
+            ->assertSessionHasErrors('bars.0.gross_weight');
+    }
+
+    public function test_exchange_takes_many_impure_silver_bars(): void
+    {
+        $party = Customer::create(['customer_code' => 'CUST-9005', 'name' => 'Bars Party', 'phone' => '9000055555']);
+        // 3 impure silver bars: 1000g @ 80% = 800, 500g @ 70% = 350, 250.5g @ 90.1% = 225.7005 → rounded to 225.70
+        $this->post(route('nongst.bullion.store'), [
+            'customer_id' => $party->id, 'entry_date' => now()->toDateString(), 'type' => 'exchange', 'metal' => 'Silver',
+            'bars' => [
+                ['gross_weight' => 1000, 'purity_pct' => 80, 'fine_override' => ''],
+                ['gross_weight' => 500, 'purity_pct' => 70, 'fine_override' => ''],
+                ['gross_weight' => 250.5, 'purity_pct' => 90.1, 'fine_override' => 225.70],
+                ['gross_weight' => '', 'purity_pct' => 99.9, 'fine_override' => ''], // empty row ignored
+            ],
+            'pure_purity' => 99.9, 'pure_weight' => '', 'exchange_charge' => 1500, 'print_slip' => 1,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $rows = BullionEntry::withoutGlobalScope('gst_book')->where('customer_id', $party->id)->orderBy('id')->get();
+        $in = $rows->where('type', 'exchange_in')->values();
+        $this->assertCount(3, $in);
+        $this->assertSame(1, $rows->pluck('voucher_no')->unique()->count());
+        $this->assertEquals([800, 350, 225.7], $in->pluck('fine_weight')->map(fn ($v) => (float) $v)->all());
+        $this->assertEquals(225.7005, (float) $in[2]->calc_fine_weight);
+        $this->assertSame('Bar 1', $in[0]->notes);
+
+        $out = $rows->firstWhere('type', 'exchange_out');
+        $this->assertEquals(1375.7, (float) $out->fine_weight);               // pure back for the full fine
+        $sum = fn ($col) => round((float) $rows->sum($col), 3);
+        $this->assertEqualsWithDelta(0, $sum('metal_delta'), 0.002);
+        $this->assertEquals(1500, $sum('cash_delta'));
+
+        $this->get(route('nongst.bullion.print', $in[0]->id))->assertOk()
+            ->assertSee('Total impure (3 bars) 1,750.500g', false)->assertSee('Fine 1,375.700 g', false)
+            ->assertSee('Bar 2')->assertDontSee('225.7005');
+
+        // A bar with no touch is refused
+        $this->post(route('nongst.bullion.store'), [
+            'customer_id' => $party->id, 'entry_date' => now()->toDateString(), 'type' => 'exchange', 'metal' => 'Silver',
+            'bars' => [['gross_weight' => 100, 'purity_pct' => 80], ['gross_weight' => 50, 'purity_pct' => '']],
+            'pure_purity' => 99.9,
+        ])->assertSessionHasErrors('bars.1.purity_pct');
     }
 
     public function test_booked_gold_can_be_delivered_without_charging_again(): void
@@ -138,7 +179,7 @@ class BullionDeskTest extends TestCase
             'gross_weight' => 10.237, 'purity_pct' => 91.6, 'pure_purity' => 99.5]; // exact fine 9.377092 → 9.3771
 
         $this->get(route('nongst.bullion.index'))->assertSee('fine_override', false);
-        $this->post(route('nongst.bullion.store'), $base + ['fine_override' => 99])->assertSessionHasErrors('fine_override');
+        $this->post(route('nongst.bullion.store'), $base + ['fine_override' => 99])->assertSessionHasErrors('bars.0.fine_override');
 
         // Round 9.3771 up to 9.380 and give pure for that; balance even
         $this->post(route('nongst.bullion.store'), $base + ['fine_override' => 9.38, 'print_slip' => 1])->assertSessionHasNoErrors();

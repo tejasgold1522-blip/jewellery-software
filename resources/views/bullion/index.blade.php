@@ -124,6 +124,8 @@
                         <option value="Silver">Silver</option>
                     </select>
                 </div>
+                <template x-if="!isExchange()">
+                <div class="contents">
                 <div>
                     <label class="block text-slate-500 mb-1" x-text="isExchange() ? 'Impure weight received (g)' : 'Gross weight (g)'"></label>
                     <input type="number" step="0.001" min="0" name="gross_weight" x-model.number="gross" @input="fineEdit = ''" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
@@ -137,21 +139,47 @@
                     <template x-if="!isExchange()">
                         <div class="px-2 py-1.5 bg-amber-50 border border-amber-200 rounded-lg font-semibold" x-text="fine().toFixed(3) + ' g'"></div>
                     </template>
-                    <template x-if="isExchange()">
-                        <div>
-                            <input type="number" step="0.001" min="0" name="fine_override" x-model="fineEdit" :placeholder="calcFine().toFixed(3)"
-                                   @focus="if (fineEdit === '') fineEdit = calcFine().toFixed(3); $event.target.select()"
-                                   class="w-full border-2 border-amber-400 bg-amber-50 rounded-lg px-2 py-1.5 font-semibold">
-                            <div class="text-[10px] text-slate-500 mt-0.5">Actual: <span x-text="calcFine().toFixed(4)"></span> g · not printed
-                                <template x-if="fineEdit !== '' && Math.abs(+fineEdit - calcFine()) >= 0.0001"><span class="text-amber-700 font-semibold" x-text="'(' + (+fineEdit - calcFine() > 0 ? '+' : '') + (+fineEdit - calcFine()).toFixed(4) + ')'"></span></template>
-                            </div>
-                        </div>
-                    </template>
                 </div>
+                </div>
+                </template>
             </div>
 
             <!-- Impure → pure exchange -->
             <div x-show="isExchange()" x-cloak class="space-y-2 border border-amber-200 bg-amber-50/50 rounded-lg p-3">
+                <div class="flex items-center justify-between">
+                    <span class="font-semibold text-slate-700">Impure bars received</span>
+                    <button type="button" @click="addBar()" class="px-2.5 py-1 rounded-lg border border-dashed border-amber-500 text-amber-800 font-semibold hover:bg-amber-100">+ Add bar</button>
+                </div>
+                <table class="w-full">
+                    <thead class="text-[10px] uppercase text-slate-500">
+                        <tr><th class="text-left w-6">#</th><th class="text-left px-1">Weight (g)</th><th class="text-left px-1">Touch %</th><th class="text-left px-1">Fine to credit (g) — edit to round</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="(b, i) in bars" :key="b.key">
+                            <tr>
+                                <td class="font-semibold text-slate-500" x-text="i + 1"></td>
+                                <td class="px-1 py-0.5"><input type="number" step="0.001" min="0" :name="isExchange() ? `bars[${i}][gross_weight]` : null" x-model.number="b.gross" @input="b.fineEdit = ''" @keydown.enter.prevent="addBar()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white"></td>
+                                <td class="px-1 py-0.5"><input type="number" step="0.01" min="0" max="100" :name="isExchange() ? `bars[${i}][purity_pct]` : null" x-model.number="b.purity" @input="b.fineEdit = ''" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 bg-white"></td>
+                                <td class="px-1 py-0.5">
+                                    <input type="number" step="0.001" min="0" :name="isExchange() ? `bars[${i}][fine_override]` : null" x-model="b.fineEdit" :placeholder="barCalc(b).toFixed(3)"
+                                           @focus="if (b.fineEdit === '') b.fineEdit = barCalc(b).toFixed(3); $event.target.select()"
+                                           class="w-full border-2 border-amber-400 bg-amber-50 rounded-lg px-2 py-1.5 font-semibold">
+                                    <div class="text-[10px] text-slate-500">Actual: <span x-text="barCalc(b).toFixed(4)"></span> g · not printed</div>
+                                </td>
+                                <td class="text-right"><button type="button" x-show="bars.length > 1" @click="bars.splice(i, 1)" class="text-rose-500 hover:text-rose-700 px-1" title="Remove bar">✕</button></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                    <tfoot>
+                        <tr class="border-t border-amber-200 font-bold">
+                            <td></td>
+                            <td class="px-1 pt-1" x-text="barsGross().toFixed(3) + ' g'"></td>
+                            <td class="px-1 pt-1 text-slate-500 font-semibold" x-text="bars.length + (bars.length === 1 ? ' bar' : ' bars')"></td>
+                            <td class="px-1 pt-1" x-text="'Fine ' + fine().toFixed(3) + ' g'"></td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
                     <div>
                         <label class="block text-slate-500 mb-1">Pure metal purity %</label>
@@ -415,6 +443,16 @@ function bullionForm() {
         pureWeight: '',
         fineEdit: '',
         exCharge: 0,
+        barKey: 1,
+        bars: [{ key: 1, gross: null, purity: 99.9, fineEdit: '' }],
+        addBar() {
+            const last = this.bars[this.bars.length - 1];
+            this.bars.push({ key: ++this.barKey, gross: null, purity: last ? last.purity : 99.9, fineEdit: '' });
+            this.$nextTick(() => document.querySelector(`[name="bars[${this.bars.length - 1}][gross_weight]"]`)?.focus());
+        },
+        barCalc(b) { return +((b.gross || 0) * (b.purity || 0) / 100).toFixed(4); },
+        barFine(b) { return b.fineEdit !== '' && b.fineEdit !== null ? +(+b.fineEdit || 0).toFixed(3) : +this.barCalc(b).toFixed(3); },
+        barsGross() { return +this.bars.reduce((t, b) => t + (+b.gross || 0), 0).toFixed(3); },
         isExchange() { return this.type === 'exchange'; },
         autoPure() { return (this.purePurity || 0) > 0 ? this.fine() * 100 / this.purePurity : 0; },
         pureGross() { return this.pureWeight === '' || this.pureWeight === null ? +this.autoPure().toFixed(3) : (+this.pureWeight || 0); },
@@ -424,7 +462,7 @@ function bullionForm() {
         calcFine() { return +((this.gross || 0) * (this.purity || 0) / 100).toFixed(4); },
         // Exchange: the counter may round the fine it credits; everything else uses that figure
         fine() {
-            if (this.isExchange() && this.fineEdit !== '' && this.fineEdit !== null) return +(+this.fineEdit || 0).toFixed(3);
+            if (this.isExchange()) return +this.bars.reduce((t, b) => t + this.barFine(b), 0).toFixed(3);
             return +((this.gross || 0) * (this.purity || 0) / 100).toFixed(3);
         },
         metalValue() { return +(this.fine() * (this.rate || 0)).toFixed(2); },
