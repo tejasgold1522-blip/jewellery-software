@@ -8,6 +8,7 @@
     <style>
         @page { size: A5 portrait; margin: 8mm; }
         .sheet { width: 132mm; min-height: 190mm; }
+        @media print { .sheet { min-height: 0 !important; height: auto; page-break-after: avoid; break-inside: avoid; } }
         .barcode svg { height: 40px; width: 60mm; }
         @media print {
             body { background: #fff !important; }
@@ -20,8 +21,7 @@
 @php
     $inr = fn ($v) => '₹' . \App\Support\Inr::format((float) $v, 2);
     $pct = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
-    $advance = $order->advanceTotal();
-    $branch = $order->branch ?? \App\Models\Branch::main();
+        $branch = $order->branch ?? \App\Models\Branch::main();
     $lastPayment = $order->payments->sortByDesc('id')->first();
     $photos = array_slice((array) $order->photos, 0, 3, true);
 @endphp
@@ -70,13 +70,13 @@
             <div class="text-[13px] font-extrabold">{{ $order->title }}</div>
             <div class="font-semibold">{{ $order->metal_type }} {{ $order->purity }}</div>
             @if($order->design_notes)
-                <div class="mt-1 whitespace-pre-line">{{ \Illuminate\Support\Str::limit($order->design_notes, 600) }}</div>
+                <div class="mt-1 whitespace-pre-line">{{ \Illuminate\Support\Str::limit($order->design_notes, 300) }}</div>
             @endif
         </div>
         @if($photos)
             <div class="flex gap-1.5 shrink-0">
                 @foreach($photos as $i => $p)
-                    <img src="{{ route($rp . 'photo', [$order->id, $i]) }}" alt="Design {{ $i + 1 }}" class="w-[26mm] h-[26mm] object-cover border border-slate-400 rounded">
+                    <img src="{{ route($rp . 'photo', [$order->id, $i]) }}" alt="Design {{ $i + 1 }}" class="w-[20mm] h-[20mm] object-cover border border-slate-400 rounded">
                 @endforeach
             </div>
         @endif
@@ -91,24 +91,9 @@
         </tbody>
     </table>
 
-    <div class="mt-2 ml-auto w-[70mm] border-2 border-slate-800 p-2 space-y-0.5 text-[12px]">
-        <div class="flex justify-between"><span>Estimated amount</span><b>{{ $inr($order->estimated_amount) }}</b></div>
-        <div class="flex justify-between"><span>Advance paid</span><b>{{ $inr($advance) }}</b></div>
-        <div class="flex justify-between border-t border-slate-800 pt-0.5 text-[14px] font-extrabold"><span>BALANCE</span><span>{{ $inr($order->pendingAmount()) }}</span></div>
-        @php($needed = round((float) $order->estimated_amount * 0.7, 2))
-        <div class="text-[10px] text-slate-600">70% advance = {{ $inr($needed) }}{{ $advance + 0.005 >= $needed ? ' · received' : ' · ' . $inr($needed - $advance) . ' more needed to start work' }}</div>
+    <div class="mt-2 ml-auto w-[70mm] border-2 border-slate-800 p-2 text-[14px] font-extrabold flex justify-between">
+        <span>Estimated amount</span><span>{{ $inr($order->estimated_amount) }}</span>
     </div>
-
-    @if($order->payments->isNotEmpty())
-        <table class="w-full mt-2 border-collapse text-[10px]">
-            <thead><tr class="border-y border-slate-800 uppercase"><th class="py-0.5 text-left">Advance receipt</th><th class="py-0.5 text-left">Date</th><th class="py-0.5 text-left">Mode</th><th class="py-0.5 text-right">Amount</th></tr></thead>
-            <tbody>
-                @foreach($order->payments->sortBy('id') as $p)
-                    <tr class="border-b border-slate-200"><td class="py-0.5">{{ $p->receipt_no }}</td><td>{{ $p->paid_at->format('d-m-Y') }}</td><td>{{ $methods[$p->method] ?? $p->method }}{{ $p->reference ? ' · ' . $p->reference : '' }}</td><td class="text-right">{{ $inr($p->amount) }}</td></tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
 
     <div class="mt-3 border border-slate-400 rounded p-2 text-[10px] leading-snug">
         <div class="font-bold text-[11px] mb-0.5">TERMS &amp; CONDITIONS</div>
@@ -118,7 +103,7 @@
         <div>4. Please bring this confirmation at delivery.</div>
     </div>
 
-    <div class="mt-6 flex items-end justify-between">
+    <div class="mt-4 flex items-end justify-between">
         <div>
             <div class="barcode">{!! \App\Support\Barcode128::svg($order->order_no, 2, 40) !!}</div>
             <div class="font-bold text-center">{{ $order->order_no }}</div>

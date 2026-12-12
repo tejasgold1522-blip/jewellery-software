@@ -79,17 +79,15 @@ class CustomOrderDeskTest extends TestCase
         $this->assertEquals(20000, $order->advanceTotal());
         $this->assertEquals(55000, $order->pendingAmount());
 
-        // Order confirmation is A5 with photos, estimate, balance and the 70% advance status
+        // Order confirmation is A5 with photos and only the estimated total (fits one page)
         $payment = $order->payments->first();
         $this->get(route('orders.receipt', $order->id))->assertOk()
             ->assertSee('size: A5', false)
             ->assertSee('CUSTOM ORDER CONFIRMATION')
             ->assertSee('Bridal necklace')
             ->assertSee(route('orders.photo', [$order->id, 0]), false)
-            ->assertSee('BALANCE')
-            ->assertSee('55,000.00')
-            ->assertSee('52,500.00 · ₹32,500.00 more needed to start work', false)
-            ->assertSee($payment->receipt_no)
+            ->assertSee('Estimated amount')->assertSee('75,000.00')
+            ->assertDontSee('BALANCE')->assertDontSee('Advance paid')
             ->assertDontSee('GSTIN');
 
         // Each advance prints on thermal
