@@ -83,6 +83,17 @@ class PrivatePanelBooksTest extends TestCase
         $response->assertRedirect(route('bullion.print', ['entry' => $slip->id, 'autoprint' => 1]));
         $this->get(route('bullion.print', $slip->id))->assertOk()->assertSee('BULLION SLIP');
 
+        // Exchange with print from the main desk opens its slip (was a 500)
+        $response = $this->post(route('bullion.store'), [
+            'customer_id' => $this->party->id, 'entry_date' => now()->toDateString(), 'type' => 'exchange', 'metal' => 'Silver',
+            'bars' => [['gross_weight' => 1000, 'purity_pct' => 80], ['gross_weight' => 500, 'purity_pct' => 70]],
+            'pure_purity' => 99.9, 'print_slip' => 1,
+        ])->assertSessionHasNoErrors();
+        $exIn = BullionEntry::withoutGlobalScope('gst_book')->where('type', 'exchange_in')->orderBy('id')->firstOrFail();
+        $this->assertFalse($exIn->is_gst);
+        $response->assertRedirect(route('bullion.print', ['entry' => $exIn->id, 'autoprint' => 1]));
+        $this->get(route('bullion.print', $exIn->id))->assertOk()->assertSee('Total impure (2 bars)', false);
+
         // Private Books shows every transaction
         $this->unlockPanel();
         $this->get(route('nongst.bullion.index'))->assertOk()

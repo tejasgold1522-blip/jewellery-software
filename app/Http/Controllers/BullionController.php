@@ -306,7 +306,11 @@ class BullionController extends Controller
         AuditService::log('Bullion', 'exchange', "Bullion {$voucher}: {$data['metal']} impure " . $lines->count() . " bar(s) {$inGross}g (fine {$inFine}g) exchanged for {$outGross}g @ {$outPurity}%");
 
         if ($request->boolean('print_slip')) {
-            $first = BullionEntry::where('voucher_no', $voucher)->orderBy('id')->first();
+            // Saved in the non-GST book, so look past the main-app filter; this session may print it once
+            $first = BullionEntry::withoutGlobalScope('gst_book')->where('voucher_no', $voucher)->orderBy('id')->firstOrFail();
+            if (!$this->private) {
+                $request->session()->push('bullion_print_ids', $first->id);
+            }
             return redirect($this->route('print', ['entry' => $first->id, 'autoprint' => 1]));
         }
         return back()->with('success', "Exchange voucher {$voucher} saved.");
