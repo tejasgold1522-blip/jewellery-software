@@ -309,10 +309,11 @@ class NonGstDataController extends Controller
     }
 
     /** Write a backup into the app folder and a copy into the Documents folder. Returns the file name, or null. */
-    private function saveBackup(string $what): ?string
+    /** Save a backup file (all of one kind, or just one party's bullion). Returns the file name, or null. */
+    public function saveBackup(string $what, ?int $customerId = null): ?string
     {
         $name = $this->fileName($what);
-        $json = json_encode($this->snapshot($what), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        $json = json_encode($this->snapshot($what, $customerId), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         if (!Storage::put(self::DIR . '/' . $name, $json)) {
             return null;
         }
@@ -344,7 +345,7 @@ class NonGstDataController extends Controller
     }
 
     /** Everything in the non-GST book of that kind, with the parties' names for reading the file later. */
-    private function snapshot(string $what): array
+    private function snapshot(string $what, ?int $customerId = null): array
     {
         if ($what === 'bills') {
             $invoices = Invoice::allBooks()->where('is_gst', false)->with(['items', 'payments', 'exchangeLines'])->orderBy('id')->get();
@@ -352,7 +353,8 @@ class NonGstDataController extends Controller
             $customerIds = $invoices->pluck('customer_id')->merge($receipts->pluck('customer_id'));
             $data = ['invoices' => $invoices->toArray(), 'receipts' => $receipts->toArray()];
         } else {
-            $entries = BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)->orderBy('id')->get();
+            $entries = BullionEntry::withoutGlobalScope('gst_book')->where('is_gst', false)
+                ->when($customerId, fn ($q) => $q->where('customer_id', $customerId))->orderBy('id')->get();
             $customerIds = $entries->pluck('customer_id');
             $data = ['bullion_entries' => $entries->toArray()];
         }

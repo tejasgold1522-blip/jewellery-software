@@ -353,6 +353,7 @@
                                         <a href="{{ route($rp . 'index', ['party' => $b->customer_id, 'deliver' => $m]) }}" class="inline-block bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded px-2 py-0.5 ml-1">Give {{ $m }}</a>
                                     @endif
                                 @endforeach
+                                <a href="{{ route($rp . 'party', ['customer' => $b->customer_id, 'delete' => 1]) }}#delete-party" title="Delete this party's bullion" class="inline-block text-rose-500 hover:text-rose-700 ml-1">🗑</a>
                             </td>
                         </tr>
                     @empty

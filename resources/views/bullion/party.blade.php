@@ -74,4 +74,28 @@
         </table>
     </div>
 </div>
+
+@if($privateBooks ?? false)
+    <details id="delete-party" class="mt-6 bg-white border-2 border-rose-200 rounded-xl p-4 text-sm" @if($errors->has('confirm') || $errors->has('password') || request('delete')) open @endif>
+        <summary class="cursor-pointer font-bold text-rose-700">🗑 Delete {{ $customer->name }}'s bullion entries &amp; balances</summary>
+        <form action="{{ route('nongst.bullion.party.destroy', $customer->id) }}" method="POST" class="mt-3 space-y-3"
+              onsubmit="return confirm('Delete ALL bullion entries of {{ addslashes($customer->name) }}? Their money, gold and silver balances become zero.')">
+            @csrf
+            @method('DELETE')
+            <p class="text-xs text-slate-600">Every bullion entry of this party (all dates) is deleted, so their money, gold and silver balances become zero.
+                A backup file is saved first (Backup &amp; Delete page) and can be restored from there.</p>
+            <label class="flex items-center gap-2 text-xs"><input type="checkbox" name="remove_party" value="1"> Also remove the party from the party list (only if they have no bills, orders or other records)</label>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                <label class="block"><span class="text-xs font-semibold text-slate-600">Type DELETE</span>
+                    <input name="confirm" autocomplete="off" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"></label>
+                <label class="block"><span class="text-xs font-semibold text-slate-600">Private Books password</span>
+                    <input type="password" name="password" autocomplete="current-password" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"></label>
+                <div class="flex items-end"><button class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg px-3 py-2">Delete party bullion</button></div>
+            </div>
+            @if($errors->has('confirm') || $errors->has('password'))
+                <div class="text-xs font-semibold text-rose-700">{{ $errors->first('confirm') ?: $errors->first('password') }}</div>
+            @endif
+        </form>
+    </details>
+@endif
 @endsection

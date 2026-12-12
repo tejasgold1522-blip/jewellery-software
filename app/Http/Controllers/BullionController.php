@@ -490,6 +490,64 @@ class BullionController extends Controller
         return back()->with('success', "Opening balance {$voucher} recorded.");
     }
 
+    /**
+     * Private Books only: wipe one party's bullion entries (so their balances go to zero), after the
+     * panel password and a backup file. The party itself is removed only if bullion was all they had —
+     * deleting a customer would also take their bills, orders and schemes with it.
+     */
+    public function destroyParty(Customer $customer, Request $request)
+    {
+        abort_unless($this->private, 404);
+        $request->validate([
+            'confirm' => 'required|in:DELETE',
+            'password' => 'required|string',
+            'remove_party' => 'nullable|boolean',
+        ], [
+            'confirm.in' => 'Type DELETE in capital letters to confirm.',
+            'confirm.required' => 'Type DELETE in capital letters to confirm.',
+        ]);
+        if (!\Illuminate\Support\Facades\Hash::check($request->password, Auth::guard('nongst')->user()->password)) {
+            return back()->withErrors(['password' => 'Wrong panel password. Nothing was deleted.']);
+        }
+
+        $query = fn () => BullionEntry::withoutGlobalScope('gst_book')->where('customer_id', $customer->id);
+        $count = $query()->count();
+        $backup = null;
+        if ($count) {
+            $backup = app(NonGstDataController::class)->saveBackup('bullion', $customer->id);
+            if (!$backup) {
+                return back()->withErrors(['confirm' => 'Could not save the backup file, so nothing was deleted.']);
+            }
+        }
+
+        $usedElsewhere = \App\Models\Invoice::allBooks()->where('customer_id', $customer->id)->exists()
+            || \App\Models\CustomOrder::withoutGlobalScope('gst_book')->where('customer_id', $customer->id)->exists()
+            || DB::table('customer_receipts')->where('customer_id', $customer->id)->exists()
+            || DB::table('gold_schemes')->where('customer_id', $customer->id)->exists()
+            || DB::table('repair_jobs')->where('customer_id', $customer->id)->exists()
+            || DB::table('old_gold_purchases')->where('customer_id', $customer->id)->exists()
+            || DB::table('sales_returns')->where('customer_id', $customer->id)->exists();
+        $removeParty = $request->boolean('remove_party') && !$usedElsewhere;
+        $name = $customer->name;
+
+        DB::transaction(function () use ($query, $customer, $removeParty) {
+            $query()->delete();
+            if ($removeParty) {
+                $customer->delete();
+            }
+        });
+
+        AuditService::log('Bullion', 'delete_party', "Deleted {$count} bullion entries of {$name}" . ($removeParty ? ' and the party' : '') . ($backup ? "; backup {$backup}" : ''));
+
+        $msg = "Deleted {$count} bullion entries of {$name}; their bullion balances are now zero." . ($backup ? " Backup: {$backup}." : '');
+        if ($removeParty) {
+            $msg .= ' The party was removed too.';
+        } elseif ($request->boolean('remove_party')) {
+            $msg .= ' The party was kept because they have bills, orders or other records.';
+        }
+        return redirect($this->route('index'))->with('success', $msg);
+    }
+
     public function destroy(BullionEntry $entry)
     {
         $voucher = $entry->voucher_no;

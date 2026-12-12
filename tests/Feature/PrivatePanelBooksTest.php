@@ -100,6 +100,54 @@ class PrivatePanelBooksTest extends TestCase
             ->assertSee($all[0]->voucher_no)->assertSee($slip->voucher_no)->assertSee('Recent Entries')->assertSee('Money to collect');
     }
 
+    public function test_one_party_bullion_can_be_deleted_with_password_and_backup(): void
+    {
+        $admin = User::where('email', 'admin@jewelerp.in')->firstOrFail();
+        $this->actingAs($admin);
+        $other = Customer::create(['customer_code' => 'CUST-PB2', 'name' => 'Other Party', 'phone' => '9000077778']);
+        $this->unlockPanel();
+        $this->cashReceipt('nongst.bullion.', 2000)->assertRedirect();
+        $this->post(route('nongst.bullion.store'), ['customer_id' => $this->party->id, 'entry_date' => now()->toDateString(), 'type' => 'metal_issue', 'metal' => 'Silver', 'gross_weight' => 500, 'purity_pct' => 100]);
+        $this->post(route('nongst.bullion.store'), ['customer_id' => $other->id, 'entry_date' => now()->toDateString(), 'type' => 'cash_payment', 'amount' => 700, 'payment_method' => 'cash']);
+        $entries = fn ($c) => BullionEntry::withoutGlobalScope('gst_book')->where('customer_id', $c->id)->count();
+        $this->assertSame(2, $entries($this->party));
+
+        $this->get(route('nongst.bullion.party', $this->party->id))->assertOk()->assertSee('Delete party bullion');
+        $this->get(route('nongst.bullion.index'))->assertSee('#delete-party', false);
+
+        // Wrong password / no DELETE: nothing happens
+        $this->delete(route('nongst.bullion.party.destroy', $this->party->id), ['confirm' => 'DELETE', 'password' => 'nope'])->assertSessionHasErrors('password');
+        $this->delete(route('nongst.bullion.party.destroy', $this->party->id), ['confirm' => 'delete', 'password' => 'Private@2026'])->assertSessionHasErrors('confirm');
+        $this->assertSame(2, $entries($this->party));
+
+        // Party with a bill elsewhere: bullion wiped, party kept
+        \App\Models\Invoice::allBooks()->create([
+            'invoice_no' => 'INV-TEST-1', 'branch_id' => Branch::firstOrFail()->id, 'customer_id' => $this->party->id,
+            'invoice_type' => 'sale', 'status' => 'paid', 'is_gst' => true, 'billed_at' => now(),
+            'subtotal' => 1, 'grand_total' => 1,
+        ]);
+        $this->delete(route('nongst.bullion.party.destroy', $this->party->id), ['confirm' => 'DELETE', 'password' => 'Private@2026', 'remove_party' => 1])
+            ->assertRedirect(route('nongst.bullion.index'))
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'Deleted 2 bullion entries') && str_contains($m, 'party was kept'));
+        $this->assertSame(0, $entries($this->party));
+        $this->assertNotNull($this->party->fresh());
+        $this->assertSame(1, $entries($other)); // other parties untouched
+
+        // Backup holds just that party's two entries
+        $file = collect(Storage::disk('local')->files('backups/nongst'))->last();
+        $json = json_decode(Storage::disk('local')->get($file), true);
+        $this->assertCount(2, $json['bullion_entries']);
+        $this->assertSame('nongst-bullion', $json['type']);
+
+        // Bullion-only party is removed completely when asked
+        $this->delete(route('nongst.bullion.party.destroy', $other->id), ['confirm' => 'DELETE', 'password' => 'Private@2026', 'remove_party' => 1])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'party was removed'));
+        $this->assertNull($other->fresh());
+
+        // Not reachable from the main app
+        $this->assertNull(app('router')->getRoutes()->getByName('bullion.party.destroy'));
+    }
+
     public function test_backup_download_and_delete_of_nongst_data(): void
     {
         $this->unlockPanel();
