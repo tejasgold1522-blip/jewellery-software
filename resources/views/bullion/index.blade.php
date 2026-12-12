@@ -397,6 +397,9 @@
                             @include('bullion.partials.metal', ['v' => $e->metal_delta, 'metal' => $e->metal])
                             <td class="px-2 py-2 text-right">
                                 <a href="{{ route($rp . 'print', $e) }}" class="text-amber-700 hover:underline mr-2">Print</a>
+                                @if(($privateBooks ?? false) && str_starts_with($e->type, 'exchange'))
+                                    <a href="{{ route('nongst.bullion.exchange.edit', $e->voucher_no) }}" class="text-indigo-600 hover:underline mr-2">Edit</a>
+                                @endif
                                 <form class="inline" action="{{ route($rp . 'destroy', $e) }}" method="POST" onsubmit="return confirm('Delete this entry?')">
                                     @csrf @method('DELETE')
                                     <button class="text-rose-600 hover:underline">Delete</button>

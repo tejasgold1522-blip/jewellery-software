@@ -209,7 +209,64 @@ class BullionController extends Controller
      * takes pure metal back. Whatever fine is not given back stays as metal due to the party;
      * extra pure given becomes metal due from them. Refining / labour charge goes to the money balance.
      */
-    private function storeExchange(Request $request)
+    /** Rows of one exchange voucher (any book), oldest first; 404 when it is not an exchange. */
+    private function exchangeRows(string $voucher)
+    {
+        $rows = BullionEntry::withoutGlobalScope('gst_book')->where('voucher_no', $voucher)->orderBy('id')->get();
+        abort_unless($rows->contains('type', 'exchange_in'), 404);
+        return $rows;
+    }
+
+    /** Private Books: change an exchange voucher (bars, pure metal, charges) — same number kept. */
+    public function editExchange(string $voucher)
+    {
+        abort_unless($this->private, 404);
+        $rows = $this->exchangeRows($voucher);
+        $in = $rows->where('type', 'exchange_in')->values();
+        $out = $rows->firstWhere('type', 'exchange_out');
+        $mc = $rows->firstWhere('type', 'exchange_metal_charge');
+        $paid = $rows->firstWhere('type', 'cash_receipt');
+        $inFine = (float) $in->sum('fine_weight');
+        $perKg = $mc ? ((preg_match('/^([\d.]+) g per kg/', (string) $mc->notes, $m) ? (float) $m[1] : ($inFine > 0 ? round($mc->fine_weight / $inFine * 1000, 3) : 0))) : 0;
+        $firstNote = (string) ($in->first()->notes ?? '');
+        $notes = trim(preg_replace('/^Bar 1( · )?/', '', $firstNote));
+
+        return view('bullion.exchange_edit', [
+            'voucher' => $voucher,
+            'first' => $rows->first(),
+            'customers' => Customer::orderBy('name')->get(['id', 'name', 'phone']),
+            'form' => [
+                'customer_id' => $rows->first()->customer_id,
+                'entry_date' => $rows->first()->entry_date->toDateString(),
+                'metal' => $in->first()->metal,
+                'bars' => $in->map(fn ($e) => [
+                    'gross' => (float) $e->gross_weight,
+                    'purity' => (float) $e->purity_pct,
+                    // keep a rounded fine only if it was rounded by hand
+                    'fineEdit' => $e->calc_fine_weight !== null && abs($e->calc_fine_weight - $e->fine_weight) >= 0.0005 ? number_format((float) $e->fine_weight, 3, '.', '') : '',
+                ])->all(),
+                'pure_purity' => $out ? (float) $out->purity_pct : ($in->first()->metal === 'Gold' ? 99.5 : 99.9),
+                // Blank when it was the automatic full value, so it follows bar changes
+                'pure_weight' => !$out ? '0' : (abs((float) $out->gross_weight - round(($inFine - (float) optional($mc)->fine_weight) * 100 / (float) $out->purity_pct, 3)) < 0.0005
+                    ? '' : number_format((float) $out->gross_weight, 3, '.', '')),
+                'per_kg' => $perKg,
+                'exchange_charge' => (float) optional($rows->firstWhere('type', 'exchange_charge'))->total_amount,
+                'settled_now' => (float) optional($paid)->total_amount,
+                'payment_method' => $paid->payment_method ?? 'cash',
+                'reference_no' => $rows->first()->reference_no,
+                'notes' => $notes,
+            ],
+        ]);
+    }
+
+    public function updateExchange(string $voucher, Request $request)
+    {
+        abort_unless($this->private, 404);
+        $this->exchangeRows($voucher);
+        return $this->storeExchange($request, $voucher);
+    }
+
+    private function storeExchange(Request $request, ?string $editVoucher = null)
     {
         // Several impure bars can come in one exchange; the old single-bar fields still work
         $bars = collect((array) $request->input('bars', []))
@@ -270,18 +327,23 @@ class BullionController extends Controller
         $settled = round((float) ($data['settled_now'] ?? 0), 2);
 
         $isGst = $this->isGstBook($request);
-        $voucher = ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', self::prefix($isGst, 'BUL-', 'NBL-'));
+        $old = $editVoucher ? BullionEntry::withoutGlobalScope('gst_book')->where('voucher_no', $editVoucher)->orderBy('id')->first() : null;
+        $voucher = $editVoucher ?? ReceivableAllocator::nextNumber(BullionEntry::class, 'voucher_no', self::prefix($isGst, 'BUL-', 'NBL-'));
         $common = [
             'voucher_no' => $voucher,
             'is_gst' => $isGst,
             'customer_id' => $data['customer_id'],
-            'branch_id' => Auth::user()?->branch_id,
+            'branch_id' => $old ? $old->branch_id : Auth::user()?->branch_id,
             'entry_date' => $data['entry_date'],
             'reference_no' => $data['reference_no'] ?? null,
-            'created_by' => Auth::id(),
+            'created_by' => $old ? $old->created_by : Auth::id(),
         ];
 
-        DB::transaction(function () use ($common, $data, $lines, $inFine, $perKg, $metalCharge, $outGross, $outPurity, $outFine, $charge, $settled) {
+        DB::transaction(function () use ($common, $data, $lines, $inFine, $perKg, $metalCharge, $outGross, $outPurity, $outFine, $charge, $settled, $editVoucher) {
+            if ($editVoucher) {
+                // Editing: the voucher's old lines are replaced by the new ones, same number
+                BullionEntry::withoutGlobalScope('gst_book')->where('voucher_no', $editVoucher)->delete();
+            }
             $many = $lines->count() > 1;
             foreach ($lines as $i => $l) {
                 $note = trim(($many ? 'Bar ' . ($i + 1) : '') . ($i === 0 && !empty($data['notes']) ? ($many ? ' · ' : '') . $data['notes'] : ''));
@@ -315,7 +377,7 @@ class BullionController extends Controller
             }
         });
 
-        AuditService::log('Bullion', 'exchange', "Bullion {$voucher}: {$data['metal']} impure " . $lines->count() . " bar(s) {$inGross}g (fine {$inFine}g) exchanged for {$outGross}g @ {$outPurity}%");
+        AuditService::log('Bullion', $editVoucher ? 'exchange_edit' : 'exchange', "Bullion {$voucher}" . ($editVoucher ? ' edited' : '') . ": {$data['metal']} impure " . $lines->count() . " bar(s) {$inGross}g (fine {$inFine}g) exchanged for {$outGross}g @ {$outPurity}%");
 
         if ($request->boolean('print_slip')) {
             // Saved in the non-GST book, so look past the main-app filter; this session may print it once
@@ -324,6 +386,9 @@ class BullionController extends Controller
                 $request->session()->push('bullion_print_ids', $first->id);
             }
             return redirect($this->route('print', ['entry' => $first->id, 'autoprint' => 1]));
+        }
+        if ($editVoucher) {
+            return redirect($this->route('party', $data['customer_id']))->with('success', "Exchange voucher {$voucher} updated.");
         }
         return back()->with('success', "Exchange voucher {$voucher} saved.");
     }

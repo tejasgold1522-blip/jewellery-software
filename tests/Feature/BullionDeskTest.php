@@ -161,6 +161,47 @@ class BullionDeskTest extends TestCase
             ->assertSee('Metal charge')->assertSee('13 g per kg')->assertSee('Fine 19.500 g', false);
     }
 
+    public function test_exchange_voucher_can_be_edited_keeping_its_number(): void
+    {
+        $party = Customer::create(['customer_code' => 'CUST-9007', 'name' => 'Edit Party', 'phone' => '9000077777']);
+        $base = ['customer_id' => $party->id, 'entry_date' => now()->toDateString(), 'type' => 'exchange', 'metal' => 'Gold',
+            'pure_purity' => 99.5, 'pure_weight' => ''];
+        // Saved by mistake as Gold with 2 bars
+        $this->post(route('nongst.bullion.store'), $base + ['bars' => [['gross_weight' => 1000, 'purity_pct' => 80], ['gross_weight' => 500, 'purity_pct' => 70]]])
+            ->assertSessionHasNoErrors();
+        $rows = fn () => BullionEntry::withoutGlobalScope('gst_book')->where('customer_id', $party->id)->orderBy('id')->get();
+        $voucher = $rows()->first()->voucher_no;
+
+        $this->get(route('nongst.bullion.party', $party->id))->assertSee(route('nongst.bullion.exchange.edit', $voucher), false);
+        $this->get(route('nongst.bullion.index'))->assertSee(route('nongst.bullion.exchange.edit', $voucher), false);
+        $this->get(route('nongst.bullion.exchange.edit', $voucher))->assertOk()
+            ->assertSee('Edit exchange ' . $voucher)->assertSee('"gross":1000', false)->assertSee('"gross":500', false)
+            ->assertSee('pureWeight: ""', false); // automatic pure weight follows the bars
+
+        // Change to Silver, 3 bars, 13 g / kg metal charge, ₹500 refining received in UPI
+        $this->put(route('nongst.bullion.exchange.update', $voucher), [
+            'customer_id' => $party->id, 'entry_date' => now()->subDay()->toDateString(), 'metal' => 'Silver',
+            'bars' => [['gross_weight' => 1000, 'purity_pct' => 80], ['gross_weight' => 500, 'purity_pct' => 70], ['gross_weight' => 250, 'purity_pct' => 60]],
+            'pure_purity' => 99.9, 'pure_weight' => '', 'metal_charge_per_kg' => 13, 'exchange_charge' => 500,
+            'settled_now' => 500, 'payment_method' => 'upi', 'notes' => 'corrected',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('nongst.bullion.party', $party->id));
+
+        $after = $rows();
+        $this->assertSame([$voucher], $after->pluck('voucher_no')->unique()->values()->all());
+        $this->assertSame(['Silver'], $after->whereNotNull('metal')->pluck('metal')->unique()->values()->all());
+        $this->assertCount(3, $after->where('type', 'exchange_in'));
+        $this->assertEquals(16.9, (float) $after->firstWhere('type', 'exchange_metal_charge')->fine_weight); // 800+350+150 = 1300 g fine × 13 / 1000
+        $this->assertEqualsWithDelta(0, (float) $after->sum('metal_delta'), 0.002);
+        $this->assertEquals(0, (float) $after->sum('cash_delta'));     // ₹500 charge, ₹500 received
+        $this->assertSame(now()->subDay()->toDateString(), $after->first()->entry_date->toDateString());
+        $this->assertSame('Bar 1 · corrected', $after->first()->notes);
+
+        // Edit page reads the metal charge back
+        $this->get(route('nongst.bullion.exchange.edit', $voucher))->assertSee('perKg: 13', false)->assertSee('"gross":250', false);
+        // Not an exchange → 404
+        $this->get(route('nongst.bullion.exchange.edit', 'NBL-NOPE'))->assertNotFound();
+    }
+
     public function test_booked_gold_can_be_delivered_without_charging_again(): void
     {
         $party = Customer::create(['customer_code' => 'CUST-9003', 'name' => 'Booking Party', 'phone' => '9000044444']);

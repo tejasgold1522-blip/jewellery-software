@@ -206,6 +206,8 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::get('/bullion/print/{entry}', [BullionController::class, 'printEntry'])->name('bullion.print');
         Route::delete('/bullion/{entry}', [BullionController::class, 'destroy'])->name('bullion.destroy');
         Route::delete('/bullion/party/{customer}', [BullionController::class, 'destroyParty'])->name('bullion.party.destroy');
+        Route::get('/bullion/exchange/{voucher}/edit', [BullionController::class, 'editExchange'])->name('bullion.exchange.edit');
+        Route::put('/bullion/exchange/{voucher}', [BullionController::class, 'updateExchange'])->name('bullion.exchange.update');
 
         // Custom design orders: photos, advances (thermal estimate), bill GST or non-GST at delivery
         Route::get('/orders', [CustomOrderController::class, 'index'])->name('orders.index');

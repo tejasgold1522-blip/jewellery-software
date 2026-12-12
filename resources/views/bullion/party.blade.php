@@ -54,7 +54,12 @@
                 @foreach($entries as $e)
                     <tr>
                         <td class="px-2 py-2 whitespace-nowrap">{{ $e->entry_date->format('d M Y') }}</td>
-                        <td class="px-2 py-2">{{ $e->voucher_no }}</td>
+                        <td class="px-2 py-2 whitespace-nowrap">{{ $e->voucher_no }}
+                            {{-- one Edit link per exchange voucher, on its first impure-bar line --}}
+                            @if(($privateBooks ?? false) && $e->type === 'exchange_in' && ($loop->first || $entries->values()[$loop->index - 1]->voucher_no !== $e->voucher_no))
+                                <a href="{{ route('nongst.bullion.exchange.edit', $e->voucher_no) }}" class="ml-1 text-indigo-600 hover:underline text-[11px]">✏️ Edit</a>
+                            @endif
+                        </td>
                         <td class="px-2 py-2 text-slate-600">{{ $e->typeLabel() }}{{ $e->payment_method ? ' · ' . strtoupper($e->payment_method) : '' }}{{ $e->notes ? ' · ' . $e->notes : '' }}</td>
                         <td class="px-2 py-2 text-right whitespace-nowrap">{{ $e->fine_weight > 0 ? \App\Support\Inr::format($e->fine_weight, 3) . 'g ' . $e->metal : '' }}</td>
                         <td class="px-2 py-2 text-right">{{ $e->rate > 0 ? '₹' . \App\Support\Inr::format($e->rate, 2) : '' }}</td>
