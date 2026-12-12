@@ -116,7 +116,7 @@
             <div class="grid grid-cols-2 gap-3">
                 <input type="number" step="1" min="0" name="advance" x-model.number="advance" placeholder="₹ 0" :readonly="method === 'old_metal'"
                        :class="method === 'old_metal' ? 'bg-slate-100' : 'bg-white'" class="border-2 border-emerald-300 rounded-lg px-3 py-2 text-lg font-extrabold">
-                <select name="method" x-model="method" @change="if (method === 'old_metal' && !om.rate) om.rate = pureRate(om.metal)" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
+                <select name="method" x-model="method" @change="if (method === 'old_metal' && !om.rate) omSetMetal(om.metal)" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
                     @foreach($methods as $k => $label)<option value="{{ $k }}">{{ $label }}</option>@endforeach
                 </select>
             </div>
@@ -157,14 +157,22 @@
                 weight: @json(old('om_weight') !== null ? (float) old('om_weight') : null),
                 purity: @json(old('om_purity') !== null ? (float) old('om_purity') : null),
                 rate: @json(old('om_rate') !== null ? (float) old('om_rate') : null),
+                calc: @json(old('om_calc') !== null ? (float) old('om_calc') : null),
             },
-            // Rate per gram of fine: from the order's fixed rate when the old metal is the same metal, else today's 24K / 999
-            pureRate(m) {
-                if (m === this.metal && +this.rate > 0 && this.touch[this.purity]) return Math.round(+this.rate * 100 / this.touch[this.purity]);
-                return Math.round(this.rates[m][m === 'Gold' ? '24K' : '999'] || 0);
-            },
+            pureRate(m) { return Math.round(this.rates[m][m === 'Gold' ? '24K' : '999'] || 0); },
+            orderMetal() { return this.metal; },
+            orderTouch() { return +this.touch[this.purity] || 0; },
+            orderRate() { return Math.round(+this.rate || 0); },
+            orderPurityName() { return this.purity; },
             omFine() { return +((+this.om.weight || 0) * (+this.om.purity || 0) / 100).toFixed(3); },
-            omValue() { return Math.round(this.omFine() * (+this.om.rate || 0)); },
+            // Old metal matched to the order's purity (e.g. 67% → grams of 22K at 91.6); the match % is editable
+            omCredited() { const m = +this.om.calc || 100; return +((+this.om.weight || 0) * (+this.om.purity || 0) / m).toFixed(3); },
+            omValue() { return Math.round(this.omCredited() * (+this.om.rate || 0)); },
+            omUnit() { return this.om.metal === this.orderMetal() ? this.orderPurityName() : (this.om.metal === 'Gold' ? '24K fine' : '999 fine'); },
+            omSetMetal(m) {
+                if (m === this.orderMetal()) { this.om.calc = this.orderTouch(); this.om.rate = this.orderRate() || null; }
+                else { this.om.calc = 100; this.om.rate = this.pureRate(m) || null; }
+            },
             amountTyped: @json(old('estimated_amount') !== null),
             previews: [],
             init() {

@@ -129,25 +129,34 @@ class CustomOrderDeskTest extends TestCase
 
     public function test_old_metal_of_any_purity_can_be_given_as_advance(): void
     {
-        // Booking advance paid in old gold: 12.5 g @ 75% = 9.375 g fine × ₹7,642/g (7,000 ÷ 0.916) = ₹71,644
+        // 67% old gold matched to 22K at 91.6: 10 g × 67 / 91.6 = 7.314 g of 22K × ₹7,000 (order rate) = ₹51,198
         $order = $this->book(['advance' => 999999, 'method' => 'old_metal',
-            'om_metal' => 'Gold', 'om_weight' => 12.5, 'om_purity' => 75, 'om_rate' => 7642]);
+            'om_metal' => 'Gold', 'om_weight' => 10, 'om_purity' => 67, 'om_calc' => 91.6, 'om_rate' => 7000]);
         $p = $order->payments->first();
         $this->assertSame('old_metal', $p->method);
-        $this->assertEquals(9.375, (float) $p->fine_weight);
-        $this->assertEquals(71644, (float) $p->amount);                 // worked out on the server, typed amount ignored
-        $this->assertEquals(71644, $order->advanceTotal());
+        $this->assertEquals(6.7, (float) $p->fine_weight);
+        $this->assertEquals(7.314, $p->creditedWeight());
+        $this->assertEquals(51198, (float) $p->amount);                 // worked out on the server, typed amount ignored
 
         $this->get(route('orders.receipt', [$order->id, 'payment' => $p->id]))->assertOk()
-            ->assertSee('OLD GOLD RECEIVED')->assertSee('12.500 g')->assertSee('75%')->assertSee('9.375 g')->assertSee('71,644.00');
+            ->assertSee('OLD GOLD RECEIVED')->assertSee('10.000 g')->assertSee('67%')
+            ->assertSee('7.314 g 22K')->assertSee('51,198.00')->assertDontSee('91.6');
         $this->get(route('orders.show', $order->id))->assertOk()
-            ->assertSee('Old Gold 12.500 g @ 75% = fine 9.375 g', false)
-            ->assertSee('"Gold":7642', false);                           // fixed order rate 7,000 for 22K → per g of fine
+            ->assertSee('Old Gold 10.000 g @ 67% = 7.314 g of 22K', false)
+            ->assertSee('Match to %');                                   // only in the form
 
-        // Later: old silver of a different purity
-        $this->post(route('orders.pay', $order->id), ['method' => 'old_metal', 'om_metal' => 'Silver', 'om_weight' => 100, 'om_purity' => 60, 'om_rate' => 90])
+        // Shop edits the match to 93 → credits less (7.204 g of 22K = ₹50,428); 93 is never printed
+        $this->post(route('orders.pay', $order->id), ['method' => 'old_metal', 'om_metal' => 'Gold', 'om_weight' => 10, 'om_purity' => 67, 'om_calc' => 93, 'om_rate' => 7000])
             ->assertRedirect();
-        $this->assertEquals(71644 + 5400, $order->fresh()->advanceTotal());
+        $p2 = $order->fresh()->payments->sortByDesc('id')->first();
+        $this->assertEquals(7.204, $p2->creditedWeight());
+        $this->assertEquals(50428, (float) $p2->amount);
+        $this->get(route('orders.receipt', [$order->id, 'payment' => $p2->id]))->assertSee('7.204 g 22K')->assertDontSee('93%')->assertDontSee('>93<', false);
+
+        // Old silver against a gold order is valued as fine at the given rate
+        $this->post(route('orders.pay', $order->id), ['method' => 'old_metal', 'om_metal' => 'Silver', 'om_weight' => 100, 'om_purity' => 60, 'om_calc' => 100, 'om_rate' => 90])
+            ->assertRedirect();
+        $this->assertEquals(51198 + 50428 + 5400, $order->fresh()->advanceTotal());
 
         // Missing touch is refused; delivery can't be "paid" in old metal
         $this->post(route('orders.pay', $order->id), ['method' => 'old_metal', 'om_metal' => 'Gold', 'om_weight' => 5])->assertSessionHasErrors('om_purity');

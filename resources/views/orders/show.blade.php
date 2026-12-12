@@ -230,10 +230,22 @@
         const pure = @json($pureRates);
         return {
             method: 'cash',
-            om: { metal: @json($order->metal_type), weight: null, purity: null, rate: pure[@json($order->metal_type)] || null },
+            om: { metal: @json($order->metal_type), weight: null, purity: null,
+                  calc: @json($order->orderPurityPct()), rate: @json($orderRate ?: null) },
             pureRate(m) { return pure[m] || 0; },
+            orderMetal() { return @json($order->metal_type); },
+            orderTouch() { return @json($order->orderPurityPct()); },
+            orderRate() { return @json($orderRate); },
+            orderPurityName() { return @json($order->purity); },
             omFine() { return +((+this.om.weight || 0) * (+this.om.purity || 0) / 100).toFixed(3); },
-            omValue() { return Math.round(this.omFine() * (+this.om.rate || 0)); },
+            // Old metal matched to the order's purity (e.g. 67% → grams of 22K at 91.6); the match % is editable
+            omCredited() { const m = +this.om.calc || 100; return +((+this.om.weight || 0) * (+this.om.purity || 0) / m).toFixed(3); },
+            omValue() { return Math.round(this.omCredited() * (+this.om.rate || 0)); },
+            omUnit() { return this.om.metal === this.orderMetal() ? this.orderPurityName() : (this.om.metal === 'Gold' ? '24K fine' : '999 fine'); },
+            omSetMetal(m) {
+                if (m === this.orderMetal()) { this.om.calc = this.orderTouch(); this.om.rate = this.orderRate() || null; }
+                else { this.om.calc = 100; this.om.rate = this.pureRate(m) || null; }
+            },
         };
     }
 </script>

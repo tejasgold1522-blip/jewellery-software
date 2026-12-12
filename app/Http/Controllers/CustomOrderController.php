@@ -36,6 +36,7 @@ class CustomOrderController extends Controller
         'om_weight' => 'required_if:method,old_metal|nullable|numeric|gt:0',
         'om_purity' => 'required_if:method,old_metal|nullable|numeric|gt:0|max:100',
         'om_rate' => 'required_if:method,old_metal|nullable|numeric|gt:0',
+        'om_calc' => 'nullable|numeric|gt:0|max:100', // purity the old metal is matched to (e.g. 91.6 for 22K), editable, never printed
     ];
     private const OLD_METAL_MESSAGES = [
         'om_weight.required_if' => 'Enter the weight of the old metal.',
@@ -43,20 +44,27 @@ class CustomOrderController extends Controller
         'om_rate.required_if' => 'Enter the rate per gram of fine metal.',
     ];
 
-    /** Old metal value: weight × touch = fine, × rate per gram of fine, in whole rupees. */
+    /**
+     * Old metal value. weight × touch = fine; matched to a purity (default the order's, e.g. 91.6 for 22K)
+     * → grams of that purity credited; × rate per gram of that purity, in whole rupees.
+     * The match % may be raised by the shop to credit less; it is stored but never printed.
+     */
     private static function oldMetal(array $data): ?array
     {
         if (($data['method'] ?? null) !== 'old_metal') {
             return null;
         }
+        $match = (float) ($data['om_calc'] ?? 0) > 0 ? (float) $data['om_calc'] : 100.0;
         $fine = round((float) $data['om_weight'] * (float) $data['om_purity'] / 100, 3);
+        $credited = round((float) $data['om_weight'] * (float) $data['om_purity'] / $match, 3);
         return [
             'metal_type' => $data['om_metal'],
             'gross_weight' => round((float) $data['om_weight'], 3),
             'purity_pct' => (float) $data['om_purity'],
+            'calc_pct' => $match,
             'fine_weight' => $fine,
             'metal_rate' => round((float) $data['om_rate'], 2),
-            'amount' => round($fine * (float) $data['om_rate']),
+            'amount' => round($credited * (float) $data['om_rate']),
         ];
     }
 
@@ -195,19 +203,21 @@ class CustomOrderController extends Controller
     {
         $order = CustomOrder::with(['customer', 'payments', 'invoice', 'karigar', 'metalMoves.karigar'])->findOrFail($order);
 
-        // Old metal advance: rate per gram of fine — the order's fixed rate for its own metal, else today's 24K / 999
+        // Old metal advance: today's 24K / 999 rates for metal other than the order's
         $branchId = $order->branch_id ?? Branch::main()?->id;
         $pureRates = [
             'Gold' => round((float) MetalRate::latestRate('Gold', '24K', $branchId)),
             'Silver' => round((float) MetalRate::latestRate('Silver', '999', $branchId)),
         ];
-        if ((float) $order->locked_rate > 0) {
-            $pureRates[$order->metal_type] = round((float) $order->locked_rate * 100 / $order->orderPurityPct());
-        }
+        // Rate per gram of the order's purity: the rate fixed at ordering, else today's rate for that purity
+        $orderRate = (float) $order->locked_rate > 0
+            ? round((float) $order->locked_rate, 2)
+            : (round((float) MetalRate::latestRate($order->metal_type, $order->purity, $branchId)) ?: round($pureRates[$order->metal_type] * $order->orderPurityPct() / 100));
 
         return view('orders.show', [
             'order' => $order,
             'pureRates' => $pureRates,
+            'orderRate' => $orderRate,
             'methods' => self::METHODS,
             'statuses' => CustomOrder::STATUSES,
             'karigars' => User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone']),
@@ -575,7 +585,7 @@ class CustomOrderController extends Controller
 
     private function addPayment(CustomOrder $order, float $amount, string $method, ?string $reference, ?array $oldMetal = null): CustomOrderPayment
     {
-        $payment = $order->payments()->create(array_intersect_key((array) $oldMetal, array_flip(['metal_type', 'gross_weight', 'purity_pct', 'fine_weight', 'metal_rate'])) + [
+        $payment = $order->payments()->create(array_intersect_key((array) $oldMetal, array_flip(['metal_type', 'gross_weight', 'purity_pct', 'calc_pct', 'fine_weight', 'metal_rate'])) + [
             'receipt_no' => ReceivableAllocator::nextNumber(CustomOrderPayment::class, 'receipt_no', 'OA-' . date('Y') . '-'),
             'amount' => round($amount, 2),
             'method' => $method,

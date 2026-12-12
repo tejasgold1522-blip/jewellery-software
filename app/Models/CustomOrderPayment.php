@@ -18,15 +18,32 @@ class CustomOrderPayment extends Model
         return $this->method === 'old_metal';
     }
 
-    /** e.g. "Old Gold 12.500 g @ 75% = fine 9.375 g × ₹13,155/g" */
+    /** Grams credited at the matched purity (weight × touch ÷ match %); the match % itself is never printed. */
+    public function creditedWeight(): float
+    {
+        $match = (float) $this->calc_pct > 0 ? (float) $this->calc_pct : 100.0;
+        return round((float) $this->gross_weight * (float) $this->purity_pct / $match, 3);
+    }
+
+    /** What the credited grams are: the order's purity (e.g. "22K") for the same metal, else fine metal. */
+    public function creditedUnit(): string
+    {
+        $order = $this->order;
+        if ($order && $order->metal_type === $this->metal_type && abs((float) $this->calc_pct - 100) >= 0.005) {
+            return (string) $order->purity;
+        }
+        return $this->metal_type === 'Silver' ? '999 fine' : '24K fine';
+    }
+
+    /** e.g. "Old Gold 12.500 g @ 67% = 9.143 g of 22K × ₹12,000/g" */
     public function oldMetalLine(): string
     {
         if (!$this->isOldMetal()) {
             return '';
         }
         $pct = rtrim(rtrim(number_format((float) $this->purity_pct, 2), '0'), '.');
-        return "Old {$this->metal_type} " . number_format((float) $this->gross_weight, 3) . " g @ {$pct}% = fine "
-            . number_format((float) $this->fine_weight, 3) . ' g × ₹' . \App\Support\Inr::format((float) $this->metal_rate, 2) . '/g';
+        return "Old {$this->metal_type} " . number_format((float) $this->gross_weight, 3) . " g @ {$pct}% = "
+            . number_format($this->creditedWeight(), 3) . ' g of ' . $this->creditedUnit() . ' × ₹' . \App\Support\Inr::format((float) $this->metal_rate, 2) . '/g';
     }
 
     public function order()

@@ -81,8 +81,8 @@
                 <div><b>OLD {{ strtoupper($payment->metal_type) }} RECEIVED</b></div>
                 <div class="row"><span>Weight</span><span>{{ number_format((float) $payment->gross_weight, 3) }} g</span></div>
                 <div class="row"><span>Touch</span><span>{{ rtrim(rtrim(number_format((float) $payment->purity_pct, 2), '0'), '.') }}%</span></div>
-                <div class="row"><span>Fine</span><b>{{ number_format((float) $payment->fine_weight, 3) }} g</b></div>
-                <div class="row"><span>Rate / g fine</span><span>{{ $inr($payment->metal_rate) }}</span></div>
+                <div class="row"><span>Taken as</span><b>{{ number_format($payment->creditedWeight(), 3) }} g {{ $payment->creditedUnit() }}</b></div>
+                <div class="row"><span>Rate / g {{ $payment->creditedUnit() }}</span><span>{{ $inr($payment->metal_rate) }}</span></div>
             @endif
         </div>
     @endif
