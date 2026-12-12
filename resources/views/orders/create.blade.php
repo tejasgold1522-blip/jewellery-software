@@ -89,8 +89,18 @@
                     <input type="number" step="0.001" min="0" name="estimated_weight" x-model.number="weight" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
                 <label class="block"><span class="text-xs font-semibold text-slate-600">Rate / g (today)</span>
                     <input type="number" step="0.01" min="0" name="locked_rate" x-model.number="rate" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
-                <label class="block"><span class="text-xs font-semibold text-slate-600">Making / g</span>
-                    <input type="number" step="0.01" min="0" name="making_charge" x-model.number="mc" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+                <label class="block"><span class="text-xs font-semibold text-slate-600">Wastage %</span>
+                    <input type="number" step="0.01" min="0" max="100" name="wastage_pct" x-model.number="wastage" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+                <div class="block col-span-2">
+                    <span class="text-xs font-semibold text-slate-600">Making charge</span>
+                    <div class="mt-1 flex">
+                        <select name="making_charge_type" x-model="mcType" @change="autoAmount()" class="shrink-0 bg-slate-50 border border-r-0 border-slate-300 rounded-l-lg px-2 py-2 text-xs font-semibold">
+                            <option value="per_gram">₹ / gram</option>
+                            <option value="fixed">Fixed ₹</option>
+                        </select>
+                        <input type="number" step="0.01" min="0" name="making_charge" x-model.number="mc" @input="autoAmount()" :placeholder="mcType === 'fixed' ? 'Total ₹' : '₹ per g'" class="w-full min-w-0 bg-white border border-slate-300 rounded-r-lg px-3 py-2">
+                    </div>
+                </div>
                 <label class="block"><span class="text-xs font-semibold text-slate-600">Delivery date</span>
                     <input type="date" name="expected_delivery" value="{{ old('expected_delivery', now()->addDays(15)->toDateString()) }}" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
             </div>
@@ -135,6 +145,8 @@
             weight: @json(old('estimated_weight') !== null ? (float) old('estimated_weight') : null),
             rate: @json(old('locked_rate') !== null ? (float) old('locked_rate') : null),
             mc: @json(old('making_charge') !== null ? (float) old('making_charge') : null),
+            wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : null),
+            mcType: @json(old('making_charge_type', 'per_gram')),
             amount: @json(old('estimated_amount') !== null ? (float) old('estimated_amount') : null),
             advance: @json(old('advance') !== null ? (float) old('advance') : null),
             amountTyped: @json(old('estimated_amount') !== null),
@@ -158,7 +170,10 @@
             autoAmount() {
                 if (this.amountTyped) return;
                 const w = +this.weight || 0;
-                if (w > 0) this.amount = Math.round(w * ((+this.rate || 0) + (+this.mc || 0)));
+                const rate = +this.rate || 0;
+                const wastageWt = w * (+this.wastage || 0) / 100;
+                const making = this.mcType === 'fixed' ? (+this.mc || 0) : w * (+this.mc || 0);
+                if (w > 0) this.amount = Math.round(w * rate + wastageWt * rate + making);
             },
             preview(e) {
                 this.previews = [];

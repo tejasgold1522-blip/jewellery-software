@@ -40,7 +40,13 @@
             @endif
 
             <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div class="rounded-lg bg-slate-50 border border-slate-200 p-3"><div class="text-[11px] uppercase text-slate-500 font-semibold">Approx. weight</div><div class="text-lg font-extrabold">{{ (float) $order->estimated_weight > 0 ? number_format($order->estimated_weight, 3) . ' g' : '—' }}</div></div>
+                <div class="rounded-lg bg-slate-50 border border-slate-200 p-3"><div class="text-[11px] uppercase text-slate-500 font-semibold">Approx. weight</div><div class="text-lg font-extrabold">{{ (float) $order->estimated_weight > 0 ? number_format($order->estimated_weight, 3) . ' g' : '—' }}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">
+                        @if((float) $order->locked_rate > 0)Rate ₹{{ $inr($order->locked_rate) }}/g @endif
+                        @if((float) $order->wastage_pct > 0)· Wastage {{ rtrim(rtrim(number_format($order->wastage_pct, 2), '0'), '.') }}% @endif
+                        @if((float) $order->making_charge > 0)· MC {{ $order->making_charge_type === 'fixed' ? '₹' . $inr($order->making_charge) . ' fixed' : '₹' . $inr($order->making_charge) . '/g' }}@endif
+                    </div>
+                </div>
                 <div class="rounded-lg bg-amber-50 border border-amber-200 p-3"><div class="text-[11px] uppercase text-amber-700 font-semibold">Estimate</div><div class="text-lg font-extrabold">₹{{ $inr($order->estimated_amount) }}</div></div>
                 <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-3"><div class="text-[11px] uppercase text-emerald-700 font-semibold">Advance paid</div><div class="text-lg font-extrabold">₹{{ $inr($advance) }}</div></div>
                 <div class="rounded-lg bg-rose-50 border border-rose-200 p-3"><div class="text-[11px] uppercase text-rose-700 font-semibold">Pending</div><div class="text-lg font-extrabold">{{ $order->isOpen() ? '₹' . $inr($order->pendingAmount()) : '—' }}</div></div>
@@ -192,9 +198,9 @@
             bill: @json(old('bill_type', 'gst')),
             weight: @json(old('weight') !== null ? (float) old('weight') : ($order->pieceReceived() ? (float) $order->pieceReceived()->weight : ((float) $order->estimated_weight ?: null))),
             stone: @json(old('stone_weight') !== null ? (float) old('stone_weight') : ($order->pieceReceived() && (float) $order->pieceReceived()->stone_weight > 0 ? (float) $order->pieceReceived()->stone_weight : null)),
-            wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : null),
+            wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : ((float) $order->wastage_pct ?: null)),
             rate: @json(old('rate') !== null ? (float) old('rate') : ((float) $order->locked_rate ?: null)),
-            mcType: @json(old('mc_type', 'per_gram')),
+            mcType: @json(old('mc_type', $order->making_charge_type ?: 'per_gram')),
             mc: @json(old('mc_value') !== null ? (float) old('mc_value') : ((float) $order->making_charge ?: null)),
             paid: @json(old('paid_amount') !== null ? (float) old('paid_amount') : null),
             paidTyped: @json(old('paid_amount') !== null),

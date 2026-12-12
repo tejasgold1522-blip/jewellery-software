@@ -95,6 +95,26 @@ class CustomOrderDeskTest extends TestCase
         $this->get(route('orders.index', ['q' => $order->order_no]))->assertRedirect(route('orders.show', $order->id));
     }
 
+    public function test_order_keeps_wastage_and_fixed_or_per_gram_making(): void
+    {
+        $order = $this->book(['wastage_pct' => 8, 'making_charge_type' => 'fixed', 'making_charge' => 3500]);
+        $this->assertEquals(8, (float) $order->wastage_pct);
+        $this->assertSame('fixed', $order->making_charge_type);
+
+        $this->get(route('orders.create'))->assertOk()->assertSee('Wastage %')->assertSee('Fixed ₹', false);
+        // Delivery form starts from the order's wastage and making type
+        $this->get(route('orders.show', $order->id))->assertOk()
+            ->assertSee('Wastage 8%')->assertSee('₹3,500 fixed', false)
+            ->assertSee('wastage: 8', false)->assertSee('mcType: "fixed"', false);
+        $this->get(route('orders.receipt', $order->id))->assertOk()
+            ->assertSee('Wastage')->assertSee('8%')->assertSee('(fixed)');
+
+        // Default is per gram
+        $perGram = $this->book(['making_charge' => 450]);
+        $this->assertSame('per_gram', $perGram->making_charge_type);
+        $this->get(route('orders.receipt', $perGram->id))->assertSee('/ g');
+    }
+
     public function test_more_advance_gets_its_own_receipt(): void
     {
         $order = $this->book();

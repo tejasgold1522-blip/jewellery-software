@@ -57,6 +57,12 @@
     @if((float) $order->locked_rate > 0)
         <div class="row"><span>Rate / g</span><span>{{ $inr($order->locked_rate) }}</span></div>
     @endif
+    @if((float) $order->wastage_pct > 0)
+        <div class="row"><span>Wastage</span><span>{{ rtrim(rtrim(number_format($order->wastage_pct, 2), '0'), '.') }}%</span></div>
+    @endif
+    @if((float) $order->making_charge > 0)
+        <div class="row"><span>Making charge</span><span>{{ $inr($order->making_charge) }}{{ $order->making_charge_type === 'fixed' ? ' (fixed)' : ' / g' }}</span></div>
+    @endif
     @if($order->design_notes)
         <div style="white-space: pre-line; font-size: 11px">{{ \Illuminate\Support\Str::limit($order->design_notes, 300) }}</div>
     @endif
