@@ -223,15 +223,16 @@ class CustomOrderController extends Controller
         return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, max-age=86400']);
     }
 
-    /** Thermal estimate: order confirmation, or the receipt of one payment. */
+    /** A5 order confirmation, or the thermal receipt of one advance payment. */
     public function receipt(int $order, Request $request)
     {
-        $order = CustomOrder::with(['customer', 'payments'])->findOrFail($order);
+        $order = CustomOrder::with(['customer', 'payments', 'branch'])->findOrFail($order);
         $payment = $request->query('payment')
             ? $order->payments->firstWhere('id', (int) $request->query('payment'))
             : null;
 
-        return view('orders.receipt', [
+        // Order confirmation prints on A5; each advance payment gets its own thermal receipt
+        return view($payment ? 'orders.receipt' : 'orders.confirmation', [
             'order' => $order,
             'payment' => $payment,
             'methods' => self::METHODS,

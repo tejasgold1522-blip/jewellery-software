@@ -125,7 +125,7 @@
                 <span class="text-rose-700">Pending</span>
                 <span class="text-rose-700" x-text="'₹' + Math.max(0, (amount || 0) - (advance || 0)).toLocaleString('en-IN')"></span>
             </div>
-            <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-base">✔ Book order &amp; print receipt</button>
+            <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-base">✔ Book order &amp; print confirmation</button>
         </div>
     </div>
 </form>

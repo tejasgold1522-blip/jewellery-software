@@ -10,7 +10,7 @@
 <div class="mb-4 flex flex-wrap items-center gap-2 text-sm">
     <a href="{{ route($rp . 'index') }}" class="text-slate-600 hover:underline">← All orders</a>
     <span class="flex-1"></span>
-    <a href="{{ route($rp . 'receipt', $order->id) }}" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-4 py-2 rounded-lg">🧾 Print order receipt</a>
+    <a href="{{ route($rp . 'receipt', $order->id) }}" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-4 py-2 rounded-lg">🧾 Print order confirmation (A5)</a>
 </div>
 
 @if($errors->any())
