@@ -107,7 +107,8 @@ class CustomOrderDeskTest extends TestCase
             ->assertSee('Wastage 8%')->assertSee('₹3,500 fixed', false)
             ->assertSee('wastage: 8', false)->assertSee('mcType: "fixed"', false);
         $this->get(route('orders.receipt', $order->id))->assertOk()
-            ->assertSee('Wastage')->assertSee('8%')->assertSee('(fixed)');
+            ->assertSee('Wastage')->assertSee('8%')->assertSee('(fixed)')
+            ->assertSee('70% of the estimated amount')->assertSee('fixed at the time of ordering')->assertSee('₹7,000.00/g', false)->assertSee('Thank you!');
 
         // Default is per gram
         $perGram = $this->book(['making_charge' => 450]);

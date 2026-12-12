@@ -87,7 +87,14 @@
     </div>
 
     <div class="dash"></div>
-    <div style="text-align: center; font-size: 11px">Final amount on actual weight &amp; rate at delivery. Advance will be adjusted in the final bill. Please bring this slip.</div>
+    <div style="font-size: 11px">
+        <div style="text-align: center"><b>TERMS &amp; CONDITIONS</b></div>
+        <div>1. The order will be given for work only after <b>70% of the estimated amount</b> is paid as advance.</div>
+        <div>2. The gold / silver rate is <b>fixed at the time of ordering</b>{{ (float) $order->locked_rate > 0 ? ' (' . $inr($order->locked_rate) . '/g)' : '' }} and will not change later, even if the market price goes up or down.</div>
+        <div>3. Final amount is on the actual weight at delivery. The advance is adjusted in the final bill.</div>
+        <div>4. Please bring this slip at delivery.</div>
+        <div style="text-align: center; margin-top: 4px"><b>Thank you!</b></div>
+    </div>
     <div class="dash"></div>
     <div class="barcode" style="text-align: center">{!! \App\Support\Barcode128::svg($order->order_no, 2, 44) !!}</div>
     <div style="text-align: center"><b>{{ $order->order_no }}</b></div>
