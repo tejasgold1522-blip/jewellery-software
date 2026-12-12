@@ -119,7 +119,7 @@
             <div x-show="isMetal()" class="grid grid-cols-2 md:grid-cols-4 gap-2">
                 <div>
                     <label class="block text-slate-500 mb-1">Metal</label>
-                    <select name="metal" x-model="metal" @change="rate = rates[metal]; purity = metal === 'Gold' ? 99.5 : 99.9; purePurity = metal === 'Gold' ? 99.5 : 99.9" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                    <select name="metal" x-model="metal" @change="rate = rates[metal]; purity = metal === 'Gold' ? 99.5 : 99.9; purePurity = metal === 'Gold' ? 99.5 : 99.9; perKg = metal === 'Silver' ? 13 : 0" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                         <option value="Gold">Gold</option>
                         <option value="Silver">Silver</option>
                     </select>
@@ -180,7 +180,7 @@
                         </tr>
                     </tfoot>
                 </table>
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div class="grid grid-cols-2 md:grid-cols-5 gap-2">
                     <div>
                         <label class="block text-slate-500 mb-1">Pure metal purity %</label>
                         <input type="number" step="0.01" min="0" max="100" name="pure_purity" x-model.number="purePurity" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
@@ -189,6 +189,11 @@
                         <label class="block text-slate-500 mb-1">Pure weight given (g)</label>
                         <input type="number" step="0.001" min="0" name="pure_weight" x-model="pureWeight" :placeholder="autoPure().toFixed(3)" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
                         <div class="text-[10px] text-slate-400 mt-0.5">Blank = full fine value</div>
+                    </div>
+                    <div>
+                        <label class="block text-slate-500 mb-1">Metal charge (g per kg)</label>
+                        <input type="number" step="0.001" min="0" max="500" name="metal_charge_per_kg" x-model.number="perKg" class="w-full border border-slate-300 rounded-lg px-2 py-1.5">
+                        <div class="text-[10px] text-slate-500 mt-0.5">Kept: <b x-text="metalCharge().toFixed(3) + ' g'"></b></div>
                     </div>
                     <div>
                         <label class="block text-slate-500 mb-1">Refining / labour ₹</label>
@@ -203,6 +208,7 @@
                 </div>
                 <div class="text-[11px] text-slate-600">
                     Fine received <strong x-text="fine().toFixed(3) + ' g'"></strong> ·
+                    <template x-if="metalCharge() > 0"><span>Metal charge <strong x-text="'− ' + metalCharge().toFixed(3) + ' g'"></strong> ·</span></template>
                     Pure given <strong x-text="pureGross().toFixed(3) + ' g @ ' + (purePurity || 0) + '%'"></strong>
                     = fine <strong x-text="pureFine().toFixed(3) + ' g'"></strong>
                 </div>
@@ -444,6 +450,8 @@ function bullionForm() {
         pureWeight: '',
         fineEdit: '',
         exCharge: 0,
+        perKg: 0, // 13 g per kg is filled in when Silver is picked
+        metalCharge() { return +((this.fine() / 1000) * (+this.perKg || 0)).toFixed(3); },
         barKey: 1,
         bars: [{ key: 1, gross: null, purity: 99.9, fineEdit: '' }],
         addBar() {
@@ -455,10 +463,10 @@ function bullionForm() {
         barFine(b) { return b.fineEdit !== '' && b.fineEdit !== null ? +(+b.fineEdit || 0).toFixed(3) : +this.barCalc(b).toFixed(3); },
         barsGross() { return +this.bars.reduce((t, b) => t + (+b.gross || 0), 0).toFixed(3); },
         isExchange() { return this.type === 'exchange'; },
-        autoPure() { return (this.purePurity || 0) > 0 ? this.fine() * 100 / this.purePurity : 0; },
+        autoPure() { return (this.purePurity || 0) > 0 ? (this.fine() - this.metalCharge()) * 100 / this.purePurity : 0; },
         pureGross() { return this.pureWeight === '' || this.pureWeight === null ? +this.autoPure().toFixed(3) : (+this.pureWeight || 0); },
         pureFine() { return +(this.pureGross() * (this.purePurity || 0) / 100).toFixed(3); },
-        exNet() { return +(this.pureFine() - this.fine()).toFixed(3); },
+        exNet() { return +(this.pureFine() + this.metalCharge() - this.fine()).toFixed(3); },
         isSale() { return ['sale_fixed', 'rate_fix_sale'].includes(this.type); },
         calcFine() { return +((this.gross || 0) * (this.purity || 0) / 100).toFixed(4); },
         // Exchange: the counter may round the fine it credits; everything else uses that figure

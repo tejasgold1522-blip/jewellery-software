@@ -235,6 +235,7 @@ class BullionController extends Controller
             'pure_purity' => 'required|numeric|gt:0|max:100',
             'pure_weight' => 'nullable|numeric|min:0',
             'exchange_charge' => 'nullable|numeric|min:0',
+            'metal_charge_per_kg' => 'nullable|numeric|min:0|max:500',
             'settled_now' => 'nullable|numeric|min:0',
             'payment_method' => 'nullable|string|max:30',
             'reference_no' => 'nullable|string|max:80',
@@ -257,9 +258,12 @@ class BullionController extends Controller
         });
         $inGross = round($lines->sum('gross'), 3);
         $inFine = round($lines->sum('fine'), 3);
+        // Metal charge: grams kept per kg of fine exchanged (e.g. 13 g / kg), taken off the metal given back
+        $perKg = (float) ($data['metal_charge_per_kg'] ?? 0);
+        $metalCharge = round($inFine / 1000 * $perKg, 3);
         $outPurity = (float) $data['pure_purity'];
         $outGross = ($data['pure_weight'] ?? '') === '' || $data['pure_weight'] === null
-            ? round($inFine * 100 / $outPurity, 3)
+            ? round(($inFine - $metalCharge) * 100 / $outPurity, 3)
             : round((float) $data['pure_weight'], 3);
         $outFine = round($outGross * $outPurity / 100, 3);
         $charge = round((float) ($data['exchange_charge'] ?? 0), 2);
@@ -277,13 +281,21 @@ class BullionController extends Controller
             'created_by' => Auth::id(),
         ];
 
-        DB::transaction(function () use ($common, $data, $lines, $outGross, $outPurity, $outFine, $charge, $settled) {
+        DB::transaction(function () use ($common, $data, $lines, $inFine, $perKg, $metalCharge, $outGross, $outPurity, $outFine, $charge, $settled) {
             $many = $lines->count() > 1;
             foreach ($lines as $i => $l) {
                 $note = trim(($many ? 'Bar ' . ($i + 1) : '') . ($i === 0 && !empty($data['notes']) ? ($many ? ' · ' : '') . $data['notes'] : ''));
                 BullionEntry::create($common + [
                     'type' => 'exchange_in', 'metal' => $data['metal'], 'gross_weight' => $l['gross'], 'purity_pct' => $l['purity'],
                     'fine_weight' => $l['fine'], 'calc_fine_weight' => $l['calc'], 'metal_delta' => -$l['fine'], 'notes' => $note !== '' ? $note : null,
+                ]);
+            }
+            if ($metalCharge > 0) {
+                $kg = rtrim(rtrim(number_format($perKg, 3), '0'), '.');
+                BullionEntry::create($common + [
+                    'type' => 'exchange_metal_charge', 'metal' => $data['metal'], 'gross_weight' => $metalCharge, 'purity_pct' => 100,
+                    'fine_weight' => $metalCharge, 'metal_delta' => $metalCharge,
+                    'notes' => "{$kg} g per kg on " . number_format($inFine, 3) . ' g fine',
                 ]);
             }
             if ($outFine > 0) {

@@ -138,6 +138,29 @@ class BullionDeskTest extends TestCase
         ])->assertSessionHasErrors('bars.1.purity_pct');
     }
 
+    public function test_silver_exchange_keeps_metal_charge_per_kg(): void
+    {
+        $party = Customer::create(['customer_code' => 'CUST-9006', 'name' => 'Kg Party', 'phone' => '9000066666']);
+        // 2 bars, fine 1000 + 500 = 1500 g; 13 g per kg kept = 19.5 g; pure 99.9 back for 1480.5 g fine
+        $this->post(route('nongst.bullion.store'), [
+            'customer_id' => $party->id, 'entry_date' => now()->toDateString(), 'type' => 'exchange', 'metal' => 'Silver',
+            'bars' => [['gross_weight' => 1250, 'purity_pct' => 80], ['gross_weight' => 625, 'purity_pct' => 80]],
+            'pure_purity' => 99.9, 'pure_weight' => '', 'metal_charge_per_kg' => 13, 'print_slip' => 1,
+        ])->assertSessionHasNoErrors();
+
+        $rows = BullionEntry::withoutGlobalScope('gst_book')->where('customer_id', $party->id)->orderBy('id')->get();
+        $mc = $rows->firstWhere('type', 'exchange_metal_charge');
+        $this->assertEquals(19.5, (float) $mc->fine_weight);
+        $this->assertSame('13 g per kg on 1,500.000 g fine', $mc->notes);
+        $out = $rows->firstWhere('type', 'exchange_out');
+        $this->assertEquals(1481.982, (float) $out->gross_weight);   // 1480.5 / 0.999
+        $this->assertEquals(1480.5, (float) $out->fine_weight);
+        $this->assertEqualsWithDelta(0, (float) $rows->sum('metal_delta'), 0.002); // even
+
+        $this->get(route('nongst.bullion.print', $rows->first()->id))->assertOk()
+            ->assertSee('Metal charge')->assertSee('13 g per kg')->assertSee('Fine 19.500 g', false);
+    }
+
     public function test_booked_gold_can_be_delivered_without_charging_again(): void
     {
         $party = Customer::create(['customer_code' => 'CUST-9003', 'name' => 'Booking Party', 'phone' => '9000044444']);

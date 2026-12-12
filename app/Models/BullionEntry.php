@@ -60,6 +60,7 @@ class BullionEntry extends Model
         'exchange_in' => 'Exchange — impure metal received',
         'exchange_out' => 'Exchange — pure metal given',
         'exchange_charge' => 'Exchange — refining / labour charge',
+        'exchange_metal_charge' => 'Exchange — metal charge (g per kg)',
     ];
 
     public function typeLabel(): string
@@ -84,6 +85,7 @@ class BullionEntry extends Model
             'exchange_in' => 'Impure metal received from you',
             'exchange_out' => 'Pure metal given to you',
             'exchange_charge' => 'Refining / labour charge',
+            'exchange_metal_charge' => 'Metal charge',
         ][$this->type] ?? $this->typeLabel();
     }
 }
