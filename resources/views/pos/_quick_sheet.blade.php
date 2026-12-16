@@ -27,7 +27,7 @@
             </div>
             <div class="text-right">
                 <div>Invoice No: <strong>{{ $invoice->invoice_no }}</strong></div>
-                <div>Date: {{ $invoice->billed_at->format('d-m-Y h:i A') }}</div>
+                <div>Date: {{ $invoice->billed_at->format('d-m-Y') }}</div>
                 <div>Supply: {{ $invoice->igst_amount > 0 ? 'Inter-state' : 'Intra-state' }}</div>
             </div>
         </div>
@@ -107,7 +107,7 @@
     <div class="sheet mx-auto my-6 bg-white shadow-lg p-3 text-[11px] leading-tight">
         <div class="text-center text-base font-extrabold tracking-[0.3em] py-1">ESTIMATE</div>
         <div class="dash my-1"></div>
-        <div class="flex justify-between"><span>No: {{ \Illuminate\Support\Str::afterLast($invoice->invoice_no, '-') }}</span><span>{{ $invoice->billed_at->format('d-m-Y h:i A') }}</span></div>
+        <div class="flex justify-between"><span>No: {{ \Illuminate\Support\Str::afterLast($invoice->invoice_no, '-') }}</span><span>{{ $invoice->billed_at->format('d-m-Y') }}</span></div>
         @if($invoice->customer)
             <div>Name: {{ $invoice->customer->name }}</div>
             <div>Mob: {{ $invoice->customer->phone }}</div>

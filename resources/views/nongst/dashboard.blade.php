@@ -52,7 +52,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse($invoices as $inv)
                         <tr>
-                            <td class="px-2 py-2 whitespace-nowrap">{{ $inv->billed_at->format('d M Y, h:i A') }}</td>
+                            <td class="px-2 py-2 whitespace-nowrap">{{ $inv->billed_at->format('d M Y') }}</td>
                             <td class="px-2 py-2 font-medium"><a href="{{ route('nongst.invoice', $inv->id) }}" class="text-indigo-700 hover:underline">{{ $inv->invoice_no }}</a></td>
                             <td class="px-2 py-2"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold {{ $inv->is_gst ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100 text-indigo-800' }}">{{ $inv->is_gst ? 'GST' : 'NON-GST' }}</span></td>
                             <td class="px-2 py-2">

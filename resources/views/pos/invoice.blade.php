@@ -46,7 +46,7 @@
         <div class="grid grid-cols-2 gap-4 mb-4 text-xs">
             <div>
                 <div><span class="text-slate-500">Invoice No:</span> <span class="font-bold">{{ $invoice->invoice_no }}</span></div>
-                <div><span class="text-slate-500">Date:</span> {{ $invoice->billed_at->format('d M Y, h:i A') }}</div>
+                <div><span class="text-slate-500">Date:</span> {{ $invoice->billed_at->format('d M Y') }}</div>
                 <div><span class="text-slate-500">Salesperson:</span> {{ $invoice->salesperson->name ?? '-' }}</div>
             </div>
             <div class="text-right">
