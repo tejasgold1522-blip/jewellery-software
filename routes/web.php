@@ -199,6 +199,13 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::get('/bill-generator/print', [BillGeneratorController::class, 'printAll'])->name('generator.print');
 
         // Bullion desk with both books (GST + non-GST)
+        // Purchases: GST and non-GST purchase bills together
+        Route::get('/purchases', [PurchaseSupplierController::class, 'index'])->name('purchases.index');
+        Route::post('/purchase-invoices', [PurchaseSupplierController::class, 'storePurchaseInvoice'])->name('purchases.store');
+        Route::delete('/purchase-invoices/{purchaseInvoice}', [PurchaseSupplierController::class, 'destroyPurchaseInvoice'])->name('purchases.destroy');
+        Route::post('/supplier-payments', [PurchaseSupplierController::class, 'paySupplier'])->name('suppliers.pay');
+        Route::post('/suppliers', [PurchaseSupplierController::class, 'storeSupplier'])->name('suppliers.store');
+
         Route::get('/bullion', [BullionController::class, 'index'])->name('bullion.index');
         Route::post('/bullion', [BullionController::class, 'store'])->name('bullion.store');
         Route::post('/bullion/opening', [BullionController::class, 'storeOpening'])->name('bullion.opening');

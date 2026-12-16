@@ -8,8 +8,8 @@
     <form action="{{ route('finance.gst-sales') }}" method="GET" x-data="{ from: @js(now()->startOfMonth()->toDateString()), to: @js(now()->toDateString()) }"
           class="bg-white rounded-xl border-2 border-emerald-200 p-4 flex flex-wrap items-end gap-3">
         <div class="mr-2">
-            <div class="font-bold text-slate-800">📥 GST sales report for filing</div>
-            <div class="text-xs text-slate-500">All GST tax invoices with taxable value, CGST / SGST / IGST, rate-wise and HSN summary — opens in Excel</div>
+            <div class="font-bold text-slate-800">📥 GST report for filing (sales + input tax credit)</div>
+            <div class="text-xs text-slate-500">GST sales invoices, HSN summary, purchase bills (input tax credit) and net GST payable — opens in Excel</div>
         </div>
         <label class="text-xs font-semibold text-slate-600">From
             <input type="date" name="from" x-model="from" required class="mt-0.5 block bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>

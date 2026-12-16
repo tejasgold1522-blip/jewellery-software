@@ -24,6 +24,7 @@
             <a href="{{ route('nongst.pos') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.pos') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">+ Non-GST Bill</a>
             <a href="{{ route('nongst.generator.index') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.generator.*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Bill Generator</a>
             <a href="{{ route('nongst.bullion.index') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.bullion.*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Bullion</a>
+            <a href="{{ route('nongst.purchases.index') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.purchases.*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Purchases</a>
             <a href="{{ route('nongst.orders.index') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.orders.*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Orders</a>
             <a href="{{ route('nongst.data') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.data*') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Backup &amp; Delete</a>
             <a href="{{ route('nongst.password') }}" class="px-3 py-1.5 rounded-lg {{ request()->routeIs('nongst.password') ? 'bg-indigo-800 text-white' : 'hover:bg-indigo-900' }}">Password</a>

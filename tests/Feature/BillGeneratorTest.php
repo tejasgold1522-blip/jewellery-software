@@ -140,7 +140,7 @@ class BillGeneratorTest extends TestCase
         // Other days are left out; to-date before from-date is refused
         $this->assertStringNotContainsString($bills[0]->invoice_no, $this->get(route('finance.gst-sales', ['from' => now()->toDateString(), 'to' => now()->toDateString()]))->streamedContent());
         $this->get(route('finance.gst-sales', ['from' => $day, 'to' => now()->subDays(5)->toDateString()]))->assertSessionHasErrors('to');
-        $this->get(route('finance.index'))->assertOk()->assertSee('GST sales report for filing');
+        $this->get(route('finance.index'))->assertOk()->assertSee('GST report for filing');
     }
 
     public function test_future_date_and_tiny_amounts_are_refused(): void

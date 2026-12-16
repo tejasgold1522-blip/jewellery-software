@@ -115,6 +115,42 @@ class FinanceController extends Controller
                 $n($b['cgst']), $n($b['sgst']), $n($b['igst']), $n($b['cgst'] + $b['sgst'] + $b['igst'])];
         }
 
+        // Input tax credit: GST purchase bills in the same period
+        $purchases = PurchaseInvoice::with('supplier')
+            ->where('is_gst', true)
+            ->whereDate('bill_date', '>=', $data['from'])
+            ->whereDate('bill_date', '<=', $data['to'])
+            ->when($data['branch_id'] ?? null, fn ($q, $b) => $q->where('branch_id', $b))
+            ->orderBy('bill_date')->orderBy('id')
+            ->get();
+        $rows[] = [];
+        $rows[] = ['PURCHASES — INPUT TAX CREDIT'];
+        $rows[] = ['Bill date', 'Supplier bill no', 'Our ref', 'Supplier', 'Supplier GSTIN', 'Supply type', 'HSN', 'Item', 'Weight (g)',
+            'Taxable value', 'GST rate %', 'CGST', 'SGST', 'IGST', 'Total GST', 'Bill total'];
+        $itc = ['taxable' => 0, 'cgst' => 0, 'sgst' => 0, 'igst' => 0, 'total' => 0];
+        foreach ($purchases as $p) {
+            $rows[] = [$p->bill_date?->format('d-m-Y'), $p->supplier_bill_no, $p->bill_no, $p->supplier?->name, $p->supplier?->gstin,
+                $p->gst_type === 'inter' ? 'Inter-state (IGST)' : 'Intra-state (CGST+SGST)', $p->hsn, $p->item_name ?: trim($p->metal_type . ' ' . $p->purity),
+                number_format((float) $p->metal_weight, 3, '.', ''), $n($p->taxable_value), $n($p->gst_rate),
+                $n($p->cgst_amount), $n($p->sgst_amount), $n($p->igst_amount), $n($p->totalGst()), $n($p->total_amount)];
+            $itc['taxable'] += (float) $p->taxable_value;
+            $itc['cgst'] += (float) $p->cgst_amount;
+            $itc['sgst'] += (float) $p->sgst_amount;
+            $itc['igst'] += (float) $p->igst_amount;
+            $itc['total'] += (float) $p->total_amount;
+        }
+        $rows[] = ['TOTAL', $purchases->count() . ' bills', '', '', '', '', '', '', '', $n($itc['taxable']), '',
+            $n($itc['cgst']), $n($itc['sgst']), $n($itc['igst']), $n($itc['cgst'] + $itc['sgst'] + $itc['igst']), $n($itc['total'])];
+
+        // Net GST: output on sales less input tax credit on purchases (before any cross-utilisation)
+        $rows[] = [];
+        $rows[] = ['NET GST'];
+        $rows[] = ['', 'CGST', 'SGST', 'IGST', 'Total'];
+        $rows[] = ['Output GST (sales)', $n($tot['cgst']), $n($tot['sgst']), $n($tot['igst']), $n($tot['cgst'] + $tot['sgst'] + $tot['igst'])];
+        $rows[] = ['Input tax credit (purchases)', $n($itc['cgst']), $n($itc['sgst']), $n($itc['igst']), $n($itc['cgst'] + $itc['sgst'] + $itc['igst'])];
+        $net = ($tot['cgst'] + $tot['sgst'] + $tot['igst']) - ($itc['cgst'] + $itc['sgst'] + $itc['igst']);
+        $rows[] = ['Net GST ' . ($net >= 0 ? 'payable' : 'credit carried forward'), $n($tot['cgst'] - $itc['cgst']), $n($tot['sgst'] - $itc['sgst']), $n($tot['igst'] - $itc['igst']), $n(abs($net))];
+
         AuditService::log('Finance', 'gst_sales_report', "GST sales report downloaded for {$data['from']} to {$data['to']} ({$invoices->count()} invoices)");
 
         $file = 'GST-Sales-' . $data['from'] . '-to-' . $data['to'] . '.csv';
@@ -142,7 +178,7 @@ class FinanceController extends Controller
         $totalCgst = Invoice::where('status', '!=', 'cancelled')->sum('cgst_amount');
         $totalSgst = Invoice::where('status', '!=', 'cancelled')->sum('sgst_amount');
         $totalIgst = Invoice::where('status', '!=', 'cancelled')->sum('igst_amount');
-        $inputGst = PurchaseInvoice::sum('gst_amount');
+        $inputGst = PurchaseInvoice::sum(\Illuminate\Support\Facades\DB::raw('cgst_amount + sgst_amount + igst_amount'));
         $netReceivables = Invoice::where('status', '!=', 'cancelled')->sum('balance_due');
         $netPayables = PurchaseInvoice::selectRaw('COALESCE(SUM(total_amount - paid_amount), 0) as due')->value('due');
 
