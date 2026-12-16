@@ -27,6 +27,7 @@
             <button type="button" @click="from = @js(now()->subMonthNoOverflow()->startOfMonth()->toDateString()); to = @js(now()->subMonthNoOverflow()->endOfMonth()->toDateString())" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold">Last month</button>
         </div>
         <button class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-lg">⬇ Download report</button>
+        <a href="{{ route('finance.gst') }}" class="text-indigo-700 font-semibold hover:underline text-xs pb-2">View on screen →</a>
         @error('to')<div class="w-full text-xs text-rose-600 font-semibold">{{ $message }}</div>@enderror
     </form>
 

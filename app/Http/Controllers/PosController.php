@@ -62,7 +62,10 @@ class PosController extends Controller
 
         $returns = SalesReturn::with(['invoice', 'customer', 'branch'])->latest()->take(15)->get();
 
-        return view('pos.invoices_list', compact('invoices', 'returns'));
+        // Output GST on sales vs input GST on purchases for the month (the GST filing screen has the detail)
+        $gstMonth = \App\Services\GstReturnData::build(now()->startOfMonth()->toDateString(), now()->toDateString(), null, false);
+
+        return view('pos.invoices_list', compact('invoices', 'returns', 'gstMonth'));
     }
 
     public function cancelInvoice(Invoice $invoice, Request $request, InvoiceService $service)

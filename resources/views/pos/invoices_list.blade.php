@@ -3,6 +3,28 @@
 @section('header', 'Invoices, Sales Returns & Exchanges')
 
 @section('content')
+@php $gi = fn ($v) => \App\Support\Inr::format((float) $v, 2); @endphp
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5 text-sm">
+    <div class="bg-white rounded-xl border-2 border-indigo-200 p-3">
+        <div class="text-[11px] font-semibold uppercase text-indigo-700">Output GST · {{ now()->format('M Y') }}</div>
+        <div class="text-xl font-extrabold">₹{{ $gi($gstMonth['output']['gst']) }}</div>
+        <div class="text-[11px] text-slate-500">{{ $gstMonth['output']['count'] }} sales bills · taxable ₹{{ $gi($gstMonth['output']['taxable']) }}</div>
+    </div>
+    <div class="bg-white rounded-xl border-2 border-emerald-200 p-3">
+        <div class="text-[11px] font-semibold uppercase text-emerald-700">Input GST (ITC) · {{ now()->format('M Y') }}</div>
+        <div class="text-xl font-extrabold">₹{{ $gi($gstMonth['itc']['gst']) }}</div>
+        <div class="text-[11px] text-slate-500">{{ $gstMonth['itc']['count'] }} purchase bills</div>
+    </div>
+    <div class="rounded-xl p-3 text-white {{ $gstMonth['net']['total'] >= 0 ? 'bg-rose-600' : 'bg-emerald-600' }}">
+        <div class="text-[11px] font-semibold uppercase opacity-90">{{ $gstMonth['net']['total'] >= 0 ? 'Net GST payable' : 'Credit carried forward' }}</div>
+        <div class="text-xl font-extrabold">₹{{ $gi(abs($gstMonth['net']['total'])) }}</div>
+        <div class="text-[11px] opacity-90">Output − input this month</div>
+    </div>
+    <a href="{{ route('finance.gst') }}" class="bg-slate-900 hover:bg-slate-800 text-white rounded-xl p-3 flex flex-col justify-center">
+        <div class="font-bold">🧾 GST filing data →</div>
+        <div class="text-[11px] text-slate-300">Invoices, HSN, input tax credit, download for filing</div>
+    </a>
+</div>
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5">
         <div class="flex items-center justify-between mb-4">
@@ -20,6 +42,7 @@
                         <th class="px-3 py-2 text-left">Invoice #</th>
                         <th class="px-3 py-2 text-left">Date</th>
                         <th class="px-3 py-2 text-left">Customer</th>
+                        <th class="px-3 py-2 text-right">GST</th>
                         <th class="px-3 py-2 text-right">Total</th>
                         <th class="px-3 py-2 text-center">Status</th>
                         <th class="px-3 py-2 text-right">Actions</th>
@@ -31,6 +54,7 @@
                             <td class="px-3 py-2 font-medium"><a href="{{ route('pos.invoice', $inv) }}" class="text-amber-700 hover:underline">{{ $inv->invoice_no }}</a></td>
                             <td class="px-3 py-2 text-xs text-slate-500">{{ $inv->billed_at->format('d M Y') }}</td>
                             <td class="px-3 py-2">{{ $inv->customer->name ?? 'Walk-in' }}</td>
+                            <td class="px-3 py-2 text-right text-xs text-indigo-700">₹{{ number_format((float) $inv->cgst_amount + (float) $inv->sgst_amount + (float) $inv->igst_amount, 2) }}</td>
                             <td class="px-3 py-2 text-right font-semibold">₹{{ number_format($inv->grand_total, 2) }}</td>
                             <td class="px-3 py-2 text-center">
                                 <span class="px-2 py-0.5 text-xs rounded-full {{ $inv->status === 'paid' ? 'bg-emerald-100 text-emerald-700' : ($inv->status === 'cancelled' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700') }}">{{ ucfirst($inv->status) }}</span>

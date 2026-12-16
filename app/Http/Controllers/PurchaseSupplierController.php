@@ -43,7 +43,7 @@ class PurchaseSupplierController extends Controller
         $purchaseInvoices = PurchaseInvoice::with(['supplier', 'branch'])->latest('bill_date')->latest('id')->take(50)->get();
         $branches = Branch::where('is_active', true)->get();
 
-        $month = PurchaseInvoice::where('is_gst', true)->whereBetween('bill_date', [now()->startOfMonth()->toDateString(), now()->toDateString()]);
+        $month = PurchaseInvoice::where('is_gst', true)->whereDate('bill_date', '>=', now()->startOfMonth()->toDateString())->whereDate('bill_date', '<=', now()->toDateString());
         $itcMonth = (float) (clone $month)->sum(DB::raw('cgst_amount + sgst_amount + igst_amount'));
 
         return view('purchases.index', [

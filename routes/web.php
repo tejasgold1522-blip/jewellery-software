@@ -149,6 +149,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
 
     // Module 19: Accounts & Finance
     Route::get('/finance', [FinanceController::class, 'index'])->name('finance.index');
+    Route::get('/finance/gst', [FinanceController::class, 'gst'])->name('finance.gst');
     Route::get('/finance/gst-sales-report', [FinanceController::class, 'gstSalesReport'])->name('finance.gst-sales');
     Route::post('/finance/vouchers', [FinanceController::class, 'storeVoucher'])->name('finance.vouchers.store');
     Route::delete('/finance/vouchers/{voucher}', [FinanceController::class, 'destroyVoucher'])->name('finance.vouchers.destroy');

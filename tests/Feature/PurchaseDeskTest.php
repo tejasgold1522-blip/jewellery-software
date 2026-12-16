@@ -64,6 +64,28 @@ class PurchaseDeskTest extends TestCase
         $this->assertStringContainsString('"Input tax credit (purchases)",1350.00,1350.00,21000.40,23700.40', $csv);
     }
 
+    public function test_gst_filing_screen_and_invoices_screen_show_output_and_input_gst(): void
+    {
+        $this->buy(['bill_date' => now()->toDateString()])->assertRedirect();   // ITC ₹2,700
+        $out = (float) \App\Models\Invoice::where('status', '!=', 'cancelled')->whereBetween('billed_at', [now()->startOfMonth(), now()->endOfDay()])
+            ->get()->sum(fn ($i) => $i->cgst_amount + $i->sgst_amount + $i->igst_amount);
+        $fmt = fn ($v) => \App\Support\Inr::format($v, 2);
+        $itc = (float) PurchaseInvoice::whereDate('bill_date', '>=', now()->startOfMonth()->toDateString())->whereDate('bill_date', '<=', now()->toDateString())
+            ->get()->sum(fn ($p) => $p->totalGst());   // the demo data has a purchase bill too
+        $this->assertGreaterThanOrEqual(2700, $itc);
+
+        $this->get(route('finance.gst'))->assertOk()
+            ->assertSee('Output GST (sales)')->assertSee('₹' . $fmt($out))
+            ->assertSee('Input GST (purchases — ITC)')->assertSee('₹' . $fmt($itc))
+            ->assertSee('₹' . $fmt(abs($out - $itc)))->assertSee('SB/77')->assertSee('29AAAAA1111A1Z5');
+
+        $this->get(route('pos.invoices'))->assertOk()
+            ->assertSee('Output GST · ' . now()->format('M Y'))->assertSee('Input GST (ITC)')->assertSee('₹' . $fmt($itc))->assertSee('GST filing data');
+
+        // A period without bills
+        $this->get(route('finance.gst', ['from' => '2025-01-01', 'to' => '2025-01-31']))->assertOk()->assertSee('No GST purchase bills in this period.');
+    }
+
     public function test_non_gst_purchase_is_kept_in_private_books(): void
     {
         $this->buy(['is_gst' => 0, 'supplier_name' => 'Local Karigar', 'supplier_gstin' => '', 'supplier_bill_no' => '', 'taxable_value' => '', 'total_amount' => 45000])
