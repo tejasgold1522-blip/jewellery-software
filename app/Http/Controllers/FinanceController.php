@@ -15,6 +15,119 @@ use Illuminate\Support\Str;
 
 class FinanceController extends Controller
 {
+    /** HSN for the GST summary: articles of jewellery of precious metal. */
+    public const JEWELLERY_HSN = '7113';
+
+    /**
+     * Sales report for GST filing (GSTR-1 / GSTR-3B) as a CSV that opens in Excel:
+     * every GST tax invoice in the period, then rate-wise and HSN-wise summaries.
+     * Only GST bills are read here (the gst_book scope), cancelled bills and estimates left out.
+     */
+    public function gstSalesReport(Request $request)
+    {
+        $data = $request->validate([
+            'from' => 'required|date',
+            'to' => 'required|date|after_or_equal:from',
+            'branch_id' => 'nullable|integer|exists:branches,id',
+        ], ['to.after_or_equal' => 'The "to" date must be on or after the "from" date.']);
+
+        $invoices = Invoice::with(['customer', 'branch', 'items', 'payments'])
+            ->where('status', '!=', 'cancelled')
+            ->where('invoice_type', '!=', 'estimate')
+            ->whereDate('billed_at', '>=', $data['from'])
+            ->whereDate('billed_at', '<=', $data['to'])
+            ->when($data['branch_id'] ?? null, fn ($q, $b) => $q->where('branch_id', $b))
+            ->orderBy('billed_at')->orderBy('id')
+            ->get();
+
+        $receipts = \App\Models\CustomerReceipt::whereIn('notes', $invoices->map(fn ($i) => 'Paid at billing of ' . $i->invoice_no))
+            ->get(['notes', 'method'])->groupBy('notes');
+        $methodNames = ['cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card', 'bank_transfer' => 'Bank', 'cheque' => 'Cheque'];
+
+        $n = fn ($v) => number_format((float) $v, 2, '.', '');
+        $rows = [];
+        $rows[] = ['GST SALES REPORT', '', Branch::main()?->name ?? config('app.name')];
+        $rows[] = ['Period', \Carbon\Carbon::parse($data['from'])->format('d-m-Y') . ' to ' . \Carbon\Carbon::parse($data['to'])->format('d-m-Y')];
+        $rows[] = [];
+        $rows[] = ['Invoice date', 'Invoice no', 'Branch', 'Branch GSTIN', 'Customer', 'Mobile', 'Supply type', 'HSN', 'Items',
+            'Net weight (g)', 'Taxable value', 'GST rate %', 'CGST', 'SGST', 'IGST', 'Total GST', 'Round off', 'Invoice value', 'Old gold adjusted', 'Paid by'];
+
+        $tot = ['wt' => 0, 'taxable' => 0, 'cgst' => 0, 'sgst' => 0, 'igst' => 0, 'round' => 0, 'value' => 0, 'old' => 0];
+        $byRate = [];
+        $byHsn = [];
+        foreach ($invoices as $inv) {
+            $taxable = (float) $inv->items->sum('taxable_value');
+            $gst = (float) $inv->cgst_amount + (float) $inv->sgst_amount + (float) $inv->igst_amount;
+            $value = $taxable + $gst + (float) $inv->round_off;
+            $wt = (float) $inv->items->sum('net_weight');
+            $rates = $inv->items->pluck('gst_rate')->map(fn ($r) => (float) $r)->unique()->implode(' / ');
+            $paidBy = $inv->payments->pluck('method')->merge(($receipts['Paid at billing of ' . $inv->invoice_no] ?? collect())->pluck('method'))
+                ->unique()->map(fn ($m) => $methodNames[$m] ?? ucfirst((string) $m))->implode(' + ');
+
+            $rows[] = [$inv->billed_at?->format('d-m-Y'), $inv->invoice_no, $inv->branch?->name, $inv->branch?->gstin,
+                $inv->customer?->name ?? 'Walk-in', $inv->customer?->phone, $inv->gst_type === 'inter' ? 'Inter-state (IGST)' : 'Intra-state (CGST+SGST)',
+                self::JEWELLERY_HSN, $inv->items->pluck('product_name')->unique()->implode(', '),
+                number_format($wt, 3, '.', ''), $n($taxable), $rates, $n($inv->cgst_amount), $n($inv->sgst_amount), $n($inv->igst_amount),
+                $n($gst), $n($inv->round_off), $n($value), $n($inv->old_gold_deduction), $paidBy];
+
+            foreach (['wt' => $wt, 'taxable' => $taxable, 'cgst' => $inv->cgst_amount, 'sgst' => $inv->sgst_amount, 'igst' => $inv->igst_amount,
+                         'round' => $inv->round_off, 'value' => $value, 'old' => $inv->old_gold_deduction] as $k => $v) {
+                $tot[$k] += (float) $v;
+            }
+
+            // Rate-wise and HSN/metal-wise: the bill's own CGST / SGST / IGST shared over its items by taxable value,
+            // so the summaries always add up to the invoice-wise totals above
+            foreach ($inv->items as $it) {
+                $rate = (float) $it->gst_rate;
+                $share = $taxable > 0 ? (float) $it->taxable_value / $taxable : 1 / max(1, $inv->items->count());
+                $split = [(float) $inv->cgst_amount * $share, (float) $inv->sgst_amount * $share, (float) $inv->igst_amount * $share];
+                foreach ([['r' => &$byRate, 'k' => $n($rate)], ['r' => &$byHsn, 'k' => self::JEWELLERY_HSN . '|' . ($it->metal_type ?: 'Other')]] as $bucket) {
+                    $b = &$bucket['r'][$bucket['k']];
+                    $b ??= ['count' => [], 'wt' => 0, 'taxable' => 0, 'cgst' => 0, 'sgst' => 0, 'igst' => 0];
+                    $b['count'][$inv->id] = true;
+                    $b['wt'] += (float) $it->net_weight;
+                    $b['taxable'] += (float) $it->taxable_value;
+                    $b['cgst'] += $split[0];
+                    $b['sgst'] += $split[1];
+                    $b['igst'] += $split[2];
+                    unset($b);
+                }
+            }
+        }
+        $rows[] = ['TOTAL', $invoices->count() . ' invoices', '', '', '', '', '', '', '', number_format($tot['wt'], 3, '.', ''), $n($tot['taxable']), '',
+            $n($tot['cgst']), $n($tot['sgst']), $n($tot['igst']), $n($tot['cgst'] + $tot['sgst'] + $tot['igst']), $n($tot['round']), $n($tot['value']), $n($tot['old']), ''];
+
+        $rows[] = [];
+        $rows[] = ['RATE-WISE SUMMARY'];
+        $rows[] = ['GST rate %', 'Invoices', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Total GST'];
+        ksort($byRate);
+        foreach ($byRate as $rate => $b) {
+            $rows[] = [$rate, count($b['count']), $n($b['taxable']), $n($b['cgst']), $n($b['sgst']), $n($b['igst']), $n($b['cgst'] + $b['sgst'] + $b['igst'])];
+        }
+
+        $rows[] = [];
+        $rows[] = ['HSN-WISE SUMMARY'];
+        $rows[] = ['HSN', 'Description', 'UQC', 'Total quantity (g)', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Total GST'];
+        ksort($byHsn);
+        foreach ($byHsn as $key => $b) {
+            [$hsn, $metal] = explode('|', $key);
+            $rows[] = [$hsn, "{$metal} jewellery", 'GMS', number_format($b['wt'], 3, '.', ''), $n($b['taxable']),
+                $n($b['cgst']), $n($b['sgst']), $n($b['igst']), $n($b['cgst'] + $b['sgst'] + $b['igst'])];
+        }
+
+        AuditService::log('Finance', 'gst_sales_report', "GST sales report downloaded for {$data['from']} to {$data['to']} ({$invoices->count()} invoices)");
+
+        $file = 'GST-Sales-' . $data['from'] . '-to-' . $data['to'] . '.csv';
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF"); // so Excel reads ₹ and names correctly
+            foreach ($rows as $r) {
+                fputcsv($out, $r);
+            }
+            fclose($out);
+        }, $file, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     public function index()
     {
         $accounts = FinancialAccount::all();

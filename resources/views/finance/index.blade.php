@@ -4,6 +4,32 @@
 
 @section('content')
 <div class="space-y-6">
+    <!-- GST sales report for filing -->
+    <form action="{{ route('finance.gst-sales') }}" method="GET" x-data="{ from: @js(now()->startOfMonth()->toDateString()), to: @js(now()->toDateString()) }"
+          class="bg-white rounded-xl border-2 border-emerald-200 p-4 flex flex-wrap items-end gap-3">
+        <div class="mr-2">
+            <div class="font-bold text-slate-800">📥 GST sales report for filing</div>
+            <div class="text-xs text-slate-500">All GST tax invoices with taxable value, CGST / SGST / IGST, rate-wise and HSN summary — opens in Excel</div>
+        </div>
+        <label class="text-xs font-semibold text-slate-600">From
+            <input type="date" name="from" x-model="from" required class="mt-0.5 block bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+        <label class="text-xs font-semibold text-slate-600">To
+            <input type="date" name="to" x-model="to" required class="mt-0.5 block bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+        @if($branches->count() > 1)
+            <label class="text-xs font-semibold text-slate-600">Branch
+                <select name="branch_id" class="mt-0.5 block bg-white border border-slate-300 rounded-lg px-2 py-1.5">
+                    <option value="">All branches</option>
+                    @foreach($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach
+                </select></label>
+        @endif
+        <div class="flex gap-1 text-xs">
+            <button type="button" @click="from = @js(now()->startOfMonth()->toDateString()); to = @js(now()->toDateString())" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold">This month</button>
+            <button type="button" @click="from = @js(now()->subMonthNoOverflow()->startOfMonth()->toDateString()); to = @js(now()->subMonthNoOverflow()->endOfMonth()->toDateString())" class="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold">Last month</button>
+        </div>
+        <button class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-lg">⬇ Download report</button>
+        @error('to')<div class="w-full text-xs text-rose-600 font-semibold">{{ $message }}</div>@enderror
+    </form>
+
     <!-- Financial Summary -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div class="bg-white rounded-xl border border-slate-200 p-4">

@@ -108,6 +108,41 @@ class BillGeneratorTest extends TestCase
             ->assertSessionHasErrors('rows.0.upi_amount');
     }
 
+    public function test_gst_sales_report_downloads_for_filing(): void
+    {
+        $day = now()->subDays(2)->toDateString();
+        $this->post(route('nongst.generator.store'), ['bill_date' => $day, 'gst_type' => 'intra', 'purity' => '925', 'rate' => 162, 'mc_per_gram' => 15,
+            'rows' => [
+                ['phone' => '9811100011', 'name' => 'Ravi', 'amount' => 10300, 'mode' => 'upi'],
+                ['phone' => '', 'name' => '', 'amount' => 12000, 'mode' => 'split', 'upi_amount' => 10000],
+            ]])->assertRedirect();
+        $bills = Invoice::latest('id')->take(2)->get()->sortBy('id')->values();
+        $this->actingAs(User::where('email', 'admin@jewelerp.in')->firstOrFail(), 'web'); // report is in the main app (Finance)
+
+        $res = $this->get(route('finance.gst-sales', ['from' => $day, 'to' => $day]));
+        $res->assertOk();
+        $this->assertStringContainsString('attachment; filename=GST-Sales-' . $day . '-to-' . $day . '.csv', $res->headers->get('content-disposition'));
+        $csv = $res->streamedContent();
+        $taxable = $bills->sum(fn ($b) => $b->items->sum('taxable_value'));
+        $gst = $bills->sum(fn ($b) => $b->cgst_amount + $b->sgst_amount);
+
+        $this->assertStringContainsString($bills[0]->invoice_no, $csv);
+        $this->assertStringContainsString($bills[1]->invoice_no, $csv);
+        $this->assertStringContainsString('Ravi', $csv);
+        $this->assertStringContainsString('UPI + Cash', $csv);
+        $this->assertStringContainsString('TOTAL,"2 invoices"', $csv);
+        $this->assertStringContainsString(number_format($taxable, 2, '.', ''), $csv);
+        $this->assertStringContainsString(number_format($gst, 2, '.', ''), $csv);
+        $this->assertStringContainsString('HSN-WISE SUMMARY', $csv);
+        $this->assertStringContainsString('7113,"Silver jewellery",GMS', $csv);
+        $this->assertStringContainsString('3.00,2,' . number_format($taxable, 2, '.', ''), $csv);
+
+        // Other days are left out; to-date before from-date is refused
+        $this->assertStringNotContainsString($bills[0]->invoice_no, $this->get(route('finance.gst-sales', ['from' => now()->toDateString(), 'to' => now()->toDateString()]))->streamedContent());
+        $this->get(route('finance.gst-sales', ['from' => $day, 'to' => now()->subDays(5)->toDateString()]))->assertSessionHasErrors('to');
+        $this->get(route('finance.index'))->assertOk()->assertSee('GST sales report for filing');
+    }
+
     public function test_future_date_and_tiny_amounts_are_refused(): void
     {
         $base = ['purity' => '925', 'rate' => 162, 'mc_per_gram' => 15, 'rows' => [['amount' => 1000, 'mode' => 'cash']]];
