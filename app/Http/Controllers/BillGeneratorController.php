@@ -60,14 +60,23 @@ class BillGeneratorController extends Controller
             'rows.*.phone' => 'nullable|string|max:30',
             'rows.*.name' => 'nullable|string|max:120',
             'rows.*.amount' => 'required|integer|min:1',
-            'rows.*.mode' => ['required', Rule::in(array_keys(self::MODES))],
+            'rows.*.mode' => ['required', Rule::in(array_merge(array_keys(self::MODES), ['split']))],
+            // Split: part by UPI, the rest in cash
+            'rows.*.upi_amount' => 'nullable|required_if:rows.*.mode,split|integer|min:1',
             'rows.*.reference' => 'nullable|string|max:60',
         ], [
             'rows.required' => 'Add at least one person with the amount received.',
             'rows.*.amount.required' => 'Enter the amount on every row.',
             'rows.*.amount.integer' => 'Enter amounts in whole rupees.',
             'bill_date.before_or_equal' => 'Bill date cannot be in the future.',
+            'rows.*.upi_amount.required_if' => 'Enter the UPI part on every split row.',
         ]);
+
+        foreach ($data['rows'] as $i => $row) {
+            if ($row['mode'] === 'split' && (int) $row['upi_amount'] >= (int) $row['amount']) {
+                return back()->withInput()->withErrors(["rows.{$i}.upi_amount" => 'Row ' . ($i + 1) . ': the UPI part must be less than the total (the rest is cash).']);
+            }
+        }
 
         $isGst = true; // generated bills are always GST tax invoices
         $mc = (float) ($data['mc_per_gram'] ?? 0);
@@ -99,6 +108,10 @@ class BillGeneratorController extends Controller
                     'paid_amount' => (int) $row['amount'],
                     'payment_method' => $row['mode'],
                     'payment_reference' => $row['reference'] ?? null,
+                    'payments' => $row['mode'] === 'split' ? [
+                        ['method' => 'upi', 'amount' => (int) $row['upi_amount'], 'reference' => $row['reference'] ?? null],
+                        ['method' => 'cash', 'amount' => (int) $row['amount'] - (int) $row['upi_amount'], 'reference' => null],
+                    ] : [],
                     'billed_at' => $data['bill_date'],
                     'adjust_old_dues' => 0,
                     'notes' => 'Bill generator',

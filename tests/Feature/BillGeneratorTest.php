@@ -87,6 +87,27 @@ class BillGeneratorTest extends TestCase
             ->assertSee($bills[0]->invoice_no)->assertSee($bills[2]->invoice_no)->assertSee(now()->subDays(3)->format('d-m-Y'));
     }
 
+    public function test_split_payment_part_upi_part_cash(): void
+    {
+        $base = ['bill_date' => now()->toDateString(), 'gst_type' => 'intra', 'purity' => '925', 'rate' => 162, 'mc_per_gram' => 15];
+        $this->post(route('nongst.generator.store'), $base + ['rows' => [
+            ['phone' => '9811100009', 'name' => 'Kumar', 'amount' => 12000, 'mode' => 'split', 'upi_amount' => 10000, 'reference' => 'UTR9'],
+        ]])->assertRedirect(route('nongst.generator.done'));
+
+        $bill = Invoice::latest('id')->first();
+        $this->assertEquals(12000, (float) $bill->grand_total);
+        $this->assertSame('paid', $bill->status);
+        $this->assertDatabaseHas('customer_receipts', ['method' => 'upi', 'amount' => 10000, 'reference_no' => 'UTR9']);
+        $this->assertDatabaseHas('customer_receipts', ['method' => 'cash', 'amount' => 2000]);
+        $this->get(route('nongst.generator.done'))->assertOk()->assertSee('UPI, Cash');
+
+        // UPI part missing, or not less than the total, is refused
+        $this->post(route('nongst.generator.store'), $base + ['rows' => [['amount' => 5000, 'mode' => 'split']]])
+            ->assertSessionHasErrors('rows.0.upi_amount');
+        $this->post(route('nongst.generator.store'), $base + ['rows' => [['amount' => 5000, 'mode' => 'split', 'upi_amount' => 5000]]])
+            ->assertSessionHasErrors('rows.0.upi_amount');
+    }
+
     public function test_future_date_and_tiny_amounts_are_refused(): void
     {
         $base = ['purity' => '925', 'rate' => 162, 'mc_per_gram' => 15, 'rows' => [['amount' => 1000, 'mode' => 'cash']]];

@@ -45,8 +45,9 @@
     <details class="bg-white rounded-xl border border-slate-200 px-4 py-2">
         <summary class="cursor-pointer font-semibold text-slate-700">📋 Paste a list (from WhatsApp / Excel / UPI statement)</summary>
         <div class="mt-2 space-y-2">
-            <p class="text-xs text-slate-500">One person per line: <b>mobile, name, amount, upi/cash</b> (commas or tabs). Mode is optional (UPI if left out).</p>
-            <textarea x-model="pasteText" rows="5" placeholder="9876543210, Ramesh, 2500, upi&#10;9123456780, Sunita, 1800, cash" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 font-mono text-xs"></textarea>
+            <p class="text-xs text-slate-500">One person per line: <b>mobile, name, amount, upi/cash</b> (commas or tabs). Mode is optional (UPI if left out).
+                Split payment: add the UPI part, e.g. <b>12000, upi 10000</b> (or the cash part, <b>cash 2000</b>) — the rest is the other mode.</p>
+            <textarea x-model="pasteText" rows="5" placeholder="9876543210, Ramesh, 2500, upi&#10;9123456780, Sunita, 1800, cash&#10;9988776655, Kumar, 12000, upi 10000" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 font-mono text-xs"></textarea>
             <button type="button" @click="paste()" class="bg-slate-800 text-white px-4 py-1.5 rounded-lg font-semibold text-xs">Add these rows</button>
         </div>
     </details>
@@ -79,9 +80,17 @@
                             <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
                                 <button type="button" @click="row.mode = 'upi'" :class="row.mode === 'upi' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600'" class="px-2.5 py-1 rounded-md">UPI</button>
                                 <button type="button" @click="row.mode = 'cash'" :class="row.mode === 'cash' ? 'bg-emerald-600 text-white font-bold' : 'text-slate-600'" class="px-2.5 py-1 rounded-md">Cash</button>
+                                <button type="button" @click="row.mode = 'split'" :class="row.mode === 'split' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600'" class="px-2.5 py-1 rounded-md">Split</button>
+                            </div>
+                            <div x-show="row.mode === 'split'" class="mt-1 flex items-center gap-1 text-xs">
+                                <span class="text-indigo-700 font-semibold">UPI ₹</span>
+                                <input type="number" step="1" min="1" :name="`rows[${i}][upi_amount]`" x-model.number="row.upi" :disabled="row.mode !== 'split'"
+                                       class="w-24 bg-white border border-indigo-300 rounded px-2 py-0.5 text-right font-semibold">
+                                <span class="text-emerald-700 font-semibold" x-text="'+ Cash ₹' + fmt(cashPart(row))"
+                                      :class="cashPart(row) <= 0 && +row.upi > 0 ? 'text-rose-600' : ''"></span>
                             </div>
                         </td>
-                        <td class="px-1"><input type="text" :name="`rows[${i}][reference]`" x-model="row.reference" x-show="row.mode === 'upi'" placeholder="optional" class="w-28 bg-white border border-slate-300 rounded px-2 py-1 text-xs"></td>
+                        <td class="px-1"><input type="text" :name="`rows[${i}][reference]`" x-model="row.reference" x-show="row.mode !== 'cash'" placeholder="optional" class="w-28 bg-white border border-slate-300 rounded px-2 py-1 text-xs"></td>
                         <td class="px-1 text-right font-semibold bg-indigo-50/50" x-text="plan(row) ? plan(row).weight.toFixed(3) + ' g' : '—'"></td>
                         <td class="px-1 text-right bg-indigo-50/50" x-text="plan(row) ? '₹' + plan(row).mc.toFixed(2) : '—'"></td>
                         <td class="px-1 text-right"><button type="button" @click="rows.splice(i, 1); if (!rows.length) addRow()" class="text-rose-500 hover:text-rose-700 text-xs">✕</button></td>
@@ -110,7 +119,8 @@
         const today = @json(now()->toDateString());
         const oldRows = @json(old('rows', []));
         let key = 0;
-        const blank = (r = {}) => ({ key: ++key, phone: r.phone || '', name: r.name || '', amount: r.amount ? +r.amount : null, mode: r.mode || 'upi', reference: r.reference || '' });
+        const blank = (r = {}) => ({ key: ++key, phone: r.phone || '', name: r.name || '', amount: r.amount ? +r.amount : null, mode: r.mode || 'upi', reference: r.reference || '',
+                                       upi: (r.upi ?? r.upi_amount) ? +(r.upi ?? r.upi_amount) : null });
         return {
             today,
             customers: @json($customerMap),
@@ -138,7 +148,15 @@
                 return { weight: w, mc: Math.max(0, (taxable - w * r) / w) };
             },
             filled() { return this.rows.filter(r => +r.amount > 0); },
-            sum(mode) { return this.filled().filter(r => mode === 'all' || r.mode === mode).reduce((s, r) => s + Math.round(+r.amount), 0); },
+            cashPart(row) { return Math.round(+row.amount || 0) - Math.round(+row.upi || 0); },
+            // Split rows count their UPI part under UPI and the rest under Cash
+            part(r, mode) {
+                const a = Math.round(+r.amount);
+                if (mode === 'all') return a;
+                if (r.mode === 'split') return mode === 'upi' ? Math.round(+r.upi || 0) : this.cashPart(r);
+                return r.mode === mode ? a : 0;
+            },
+            sum(mode) { return this.filled().reduce((s, r) => s + this.part(r, mode), 0); },
             totalWeight() { return this.filled().reduce((s, r) => s + (this.plan(r)?.weight || 0), 0); },
             fmt(v) { return (+v).toLocaleString('en-IN'); },
             paste() {
@@ -148,17 +166,25 @@
                     // Split on tabs/semicolons and on commas — but not a comma inside an amount like 2,350 or 1,25,000
                     line = line.replace(/(\d{10}),/g, '$1;'); // a 10-digit mobile followed by a comma is never part of an amount
                     const parts = line.split(/[\t;]+|,\s+|(?<!\d),|,(?!\d)/).map(s => s.trim()).filter(Boolean);
-                    let phone = '', name = '', amount = null, mode = 'upi';
+                    let phone = '', name = '', amount = null, mode = 'upi', upiPart = null, cashGiven = null;
                     parts.forEach(p => {
                         const low = p.toLowerCase();
-                        if (low === 'upi' || low === 'cash') mode = low;
+                        const sp = low.match(/^(upi|cash|split)\s*[:=]?\s*₹?\s*([\d,]+)$/); // "upi 10000" / "cash 2000" → split payment
+                        if (sp) { const v = Math.round(+sp[2].replace(/,/g, '')); if (sp[1] === 'cash') cashGiven = v; else upiPart = v; }
+                        else if (low === 'upi' || low === 'cash') mode = low;
                         else if (/^\+?\d[\d\s]{8,}$/.test(p)) phone = p.replace(/\D/g, '').slice(-10);
                         else if (/^₹?\s*[\d,]+(\.\d+)?$/.test(p)) amount = Math.round(+p.replace(/[₹,\s]/g, ''));
                         else name = name ? name + ' ' + p : p;
                     });
                     if (!amount) return;
+                    if (cashGiven !== null && upiPart === null) upiPart = amount - cashGiven;
+                    if (upiPart !== null) {
+                        if (upiPart >= amount) { mode = 'upi'; upiPart = null; }          // all of it by UPI
+                        else if (upiPart <= 0) { mode = 'cash'; upiPart = null; }         // all of it in cash
+                        else mode = 'split';
+                    }
                     if (!name && this.customers[phone]) name = this.customers[phone];
-                    added.push(blank({ phone, name, amount, mode }));
+                    added.push(blank({ phone, name, amount, mode, upi: upiPart }));
                 });
                 if (!added.length) { alert('No amounts found in the pasted text.'); return; }
                 this.rows = this.rows.filter(r => +r.amount > 0 || r.phone).concat(added);
