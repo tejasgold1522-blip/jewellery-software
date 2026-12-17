@@ -33,6 +33,10 @@
                 <div class="text-xs font-medium text-slate-500">{{ $label }}</div>
                 <div class="text-lg font-bold text-amber-700 mt-1">₹{{ number_format($val, 2) }}</div>
                 <div class="text-[11px] text-slate-400">per gram</div>
+                <div class="mt-2 pt-2 border-t border-dashed border-amber-200">
+                    <div class="text-[11px] font-medium text-emerald-700">With 3% GST</div>
+                    <div class="text-base font-bold text-emerald-700">₹{{ number_format(round($val * 1.03, 2), 2) }}</div>
+                </div>
             </div>
         @endforeach
     </div>
