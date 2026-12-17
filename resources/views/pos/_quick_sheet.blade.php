@@ -20,7 +20,7 @@
         <div class="grid grid-cols-2 gap-2 py-2 border-b border-slate-300">
             <div>
                 <div class="text-slate-500">Billed to</div>
-                <div class="font-bold">{{ $invoice->customer->name ?? 'Cash Customer' }}</div>
+                <div class="font-bold">{{ $invoice->customer->name ?? ($invoice->customer_name ?: 'Cash Customer') }}</div>
                 @if($invoice->customer?->phone)<div>Ph: {{ $invoice->customer->phone }}</div>@endif
                 @if($invoice->customer?->address)<div>{{ $invoice->customer->address }}</div>@endif
                 @if($invoice->customer?->pan_number)<div>PAN: {{ $invoice->customer->pan_number }}</div>@endif

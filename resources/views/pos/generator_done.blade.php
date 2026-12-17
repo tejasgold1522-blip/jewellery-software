@@ -34,7 +34,7 @@
                     <tr>
                         <td class="px-3 py-2 font-mono font-bold">{{ $inv->invoice_no }}</td>
                         <td class="px-3 py-2">{{ $inv->billed_at->format('d-m-Y') }}</td>
-                        <td class="px-3 py-2">{{ $inv->customer->name ?? 'Walk-in' }}<div class="text-xs text-slate-500">{{ $inv->customer->phone ?? '' }}</div></td>
+                        <td class="px-3 py-2">{{ $inv->customer->name ?? ($inv->customer_name ?: 'Walk-in') }}<div class="text-xs text-slate-500">{{ $inv->customer->phone ?? '' }}</div></td>
                         <td class="px-3 py-2 text-right">{{ number_format($it->net_weight ?? 0, 3) }} g</td>
                         <td class="px-3 py-2 text-right">₹{{ $inr($it->metal_rate ?? 0, 2) }}</td>
                         <td class="px-3 py-2 text-right">₹{{ $inr($it->making_charge_rate ?? 0, 2) }}</td>

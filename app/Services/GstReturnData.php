@@ -48,7 +48,7 @@ class GstReturnData
                 $sales[] = [
                     'id' => $inv->id, 'date' => $inv->billed_at, 'invoice_no' => $inv->invoice_no,
                     'branch' => $inv->branch?->name, 'branch_gstin' => $inv->branch?->gstin,
-                    'customer' => $inv->customer?->name ?? 'Walk-in', 'phone' => $inv->customer?->phone,
+                    'customer' => $inv->customer?->name ?? ($inv->customer_name ?: 'Walk-in'), 'phone' => $inv->customer?->phone,
                     'gst_type' => $inv->gst_type === 'inter' ? 'inter' : 'intra', 'hsn' => self::JEWELLERY_HSN,
                     'items' => $inv->items->pluck('product_name')->unique()->implode(', '),
                     'weight' => $wt, 'taxable' => $taxable, 'rates' => $inv->items->pluck('gst_rate')->map(fn ($r) => (float) $r)->unique()->implode(' / '),

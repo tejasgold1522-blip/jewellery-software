@@ -53,7 +53,7 @@
                         <tr>
                             <td class="px-3 py-2 font-medium"><a href="{{ route('pos.invoice', $inv) }}" class="text-amber-700 hover:underline">{{ $inv->invoice_no }}</a></td>
                             <td class="px-3 py-2 text-xs text-slate-500">{{ $inv->billed_at->format('d M Y') }}</td>
-                            <td class="px-3 py-2">{{ $inv->customer->name ?? 'Walk-in' }}</td>
+                            <td class="px-3 py-2">{{ $inv->customer->name ?? ($inv->customer_name ?: 'Walk-in') }}</td>
                             <td class="px-3 py-2 text-right text-xs text-indigo-700">₹{{ number_format((float) $inv->cgst_amount + (float) $inv->sgst_amount + (float) $inv->igst_amount, 2) }}</td>
                             <td class="px-3 py-2 text-right font-semibold">₹{{ number_format($inv->grand_total, 2) }}</td>
                             <td class="px-3 py-2 text-center">

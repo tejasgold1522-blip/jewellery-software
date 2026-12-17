@@ -50,7 +50,7 @@
                 <div><span class="text-slate-500">Salesperson:</span> {{ $invoice->salesperson->name ?? '-' }}</div>
             </div>
             <div class="text-right">
-                <div><span class="text-slate-500">Customer:</span> <span class="font-bold">{{ $invoice->customer->name ?? 'Walk-in Customer' }}</span></div>
+                <div><span class="text-slate-500">Customer:</span> <span class="font-bold">{{ $invoice->customer->name ?? ($invoice->customer_name ?: 'Walk-in Customer') }}</span></div>
                 <div><span class="text-slate-500">Phone:</span> {{ $invoice->customer->phone ?? '-' }}</div>
                 <div><span class="text-slate-500">PAN:</span> {{ $invoice->customer->pan_number ?? '-' }}</div>
             </div>
