@@ -257,7 +257,7 @@ class CustomOrderController extends Controller
         $order = CustomOrder::findOrFail($order);
         abort_unless($order->isOpen(), 422, 'This order is closed.');
 
-        $status = $request->validate(['status' => ['required', Rule::in(['pending_approval', 'in_production', 'ready', 'cancelled'])]])['status'];
+        $status = $request->validate(['status' => ['required', Rule::in(['pending_approval', 'in_production', 'at_hallmark', 'ready', 'cancelled'])]])['status'];
         $order->update(['status' => $status]);
 
         return redirect($this->route('show', $order->id))->with('success', "{$order->order_no}: {$order->statusLabel()}.");
@@ -609,6 +609,47 @@ class CustomOrderController extends Controller
         $sample->delete();
 
         return redirect($this->route('show', $order->id) . '#karigar')->with('success', 'Sample entry removed.');
+    }
+
+    /** Piece handed over by the karigar goes to the hallmarking centre; prints the thermal hallmark slip. */
+    public function sendToHallmark(int $order)
+    {
+        $order = CustomOrder::with('metalMoves')->findOrFail($order);
+        abort_unless($order->isOpen(), 422, 'This order is closed.');
+        if (!$order->pieceReceived()) {
+            return back()->withErrors(['hallmark' => 'Receive the piece from the karigar first.']);
+        }
+        $order->update(['status' => 'at_hallmark', 'hallmark_sent_at' => now(), 'hallmark_back_at' => null]);
+        AuditService::log('CustomOrder', 'hallmark_sent', "{$order->order_no} sent for hallmarking", $order);
+
+        return redirect($this->route('hallmarkslip', ['order' => $order->id, 'autoprint' => 1]))
+            ->with('success', "{$order->order_no} sent for hallmarking.");
+    }
+
+    /** Back from hallmarking, with the HUID if given. */
+    public function hallmarkBack(int $order, Request $request)
+    {
+        $order = CustomOrder::findOrFail($order);
+        abort_unless($order->isOpen() && $order->hallmark_sent_at, 422, 'This order is not at hallmarking.');
+        $data = $request->validate(['huid' => ['nullable', 'regex:/^[A-Za-z0-9]{6}$/']], ['huid.regex' => 'HUID is 6 letters / numbers.']);
+        $order->update(['status' => 'ready', 'hallmark_back_at' => now(), 'huid' => isset($data['huid']) ? strtoupper($data['huid']) : $order->huid]);
+        AuditService::log('CustomOrder', 'hallmark_back', "{$order->order_no} back from hallmarking" . ($order->huid ? " (HUID {$order->huid})" : ''), $order);
+
+        return redirect($this->route('show', $order->id) . '#hallmark')->with('success', "{$order->order_no} back from hallmarking — ready for delivery.");
+    }
+
+    /** Thermal slip that goes with the piece to the hallmarking centre: item, customer name and order number only. */
+    public function hallmarkSlip(int $order, Request $request)
+    {
+        $order = CustomOrder::with(['customer', 'metalMoves'])->findOrFail($order);
+        abort_unless($order->hallmark_sent_at, 404);
+
+        return view('orders.hallmark_slip', [
+            'order' => $order,
+            'piece' => $order->pieceReceived(),
+            'autoprint' => $request->boolean('autoprint'),
+            'backUrl' => $this->route('show', $order->id),
+        ]);
     }
 
     /** Undo a wrong metal entry (open orders only). */

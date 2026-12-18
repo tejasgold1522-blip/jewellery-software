@@ -12,6 +12,7 @@ class CustomOrder extends Model
     public const STATUSES = [
         'pending_approval' => 'Booked',
         'in_production' => 'With karigar',
+        'at_hallmark' => 'At hallmark',
         'ready' => 'Ready',
         'delivered' => 'Delivered',
         'cancelled' => 'Cancelled',
@@ -45,6 +46,8 @@ class CustomOrder extends Model
             'expected_delivery' => 'date',
             'delivered_at' => 'datetime',
             'assigned_at' => 'datetime',
+            'hallmark_sent_at' => 'datetime',
+            'hallmark_back_at' => 'datetime',
             'is_gst' => 'boolean',
             'photos' => 'array',
         ];

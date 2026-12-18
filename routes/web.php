@@ -123,6 +123,9 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
     Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
     Route::get('/orders/{order}/karigar-slip', [CustomOrderController::class, 'jobSlip'])->whereNumber('order')->name('orders.jobslip');
+    Route::post('/orders/{order}/hallmark', [CustomOrderController::class, 'sendToHallmark'])->whereNumber('order')->name('orders.hallmark');
+    Route::post('/orders/{order}/hallmark/back', [CustomOrderController::class, 'hallmarkBack'])->whereNumber('order')->name('orders.hallmark.back');
+    Route::get('/orders/{order}/hallmark-slip', [CustomOrderController::class, 'hallmarkSlip'])->whereNumber('order')->name('orders.hallmarkslip');
     Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
     Route::post('/orders/{order}/samples', [CustomOrderController::class, 'giveSample'])->whereNumber('order')->name('orders.samples.store');
     Route::post('/orders/{order}/samples/{sample}/return', [CustomOrderController::class, 'returnSample'])->whereNumber(['order', 'sample'])->name('orders.samples.return');
@@ -241,6 +244,9 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
         Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
         Route::get('/orders/{order}/karigar-slip', [CustomOrderController::class, 'jobSlip'])->whereNumber('order')->name('orders.jobslip');
+        Route::post('/orders/{order}/hallmark', [CustomOrderController::class, 'sendToHallmark'])->whereNumber('order')->name('orders.hallmark');
+        Route::post('/orders/{order}/hallmark/back', [CustomOrderController::class, 'hallmarkBack'])->whereNumber('order')->name('orders.hallmark.back');
+        Route::get('/orders/{order}/hallmark-slip', [CustomOrderController::class, 'hallmarkSlip'])->whereNumber('order')->name('orders.hallmarkslip');
         Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
         Route::post('/orders/{order}/samples', [CustomOrderController::class, 'giveSample'])->whereNumber('order')->name('orders.samples.store');
         Route::post('/orders/{order}/samples/{sample}/return', [CustomOrderController::class, 'returnSample'])->whereNumber(['order', 'sample'])->name('orders.samples.return');

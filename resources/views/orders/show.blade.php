@@ -57,6 +57,7 @@
         </div>
 
         @include('orders._karigar')
+        @include('orders._hallmark')
 
         <!-- Photos -->
         <div class="bg-white rounded-xl border border-slate-200 p-5" x-data="{ big: null }">
@@ -126,7 +127,7 @@
                 @csrf
                 <h2 class="font-bold text-slate-800 mb-2">Work status</h2>
                 <div class="flex flex-wrap gap-2">
-                    @foreach(['pending_approval' => 'Booked', 'in_production' => 'With karigar', 'ready' => 'Ready'] as $k => $label)
+                    @foreach(['pending_approval' => 'Booked', 'in_production' => 'With karigar', 'at_hallmark' => 'At hallmark', 'ready' => 'Ready'] as $k => $label)
                         <button name="status" value="{{ $k }}" class="px-3 py-1.5 rounded-lg border text-xs font-semibold {{ $order->status === $k ? 'bg-amber-500 border-amber-500 text-slate-950' : 'border-slate-300 hover:bg-slate-50' }}">{{ $label }}</button>
                     @endforeach
                     <button name="status" value="cancelled" onclick="return confirm('Cancel order {{ $order->order_no }}? Refund any advance by hand.')" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 text-xs font-semibold hover:bg-rose-50">Cancel order</button>

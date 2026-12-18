@@ -433,4 +433,37 @@ class CustomOrderDeskTest extends TestCase
             ->assertSee('1 ruby 4mm, 12 CZ')->assertSee('Sample ring')->assertSee('Job slip with design')
             ->assertDontSee('Order Customer');
     }
+
+    public function test_piece_from_karigar_goes_to_hallmark_with_thermal_slip(): void
+    {
+        $order = $this->book();
+        $rahim = User::where('role', 'artisan')->firstOrFail();
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $rahim->id]);
+
+        // Not before the karigar hands over the piece
+        $this->get(route('orders.show', $order->id))->assertDontSee('Send to hallmark');
+        $this->post(route('orders.hallmark', $order->id))->assertSessionHasErrors('hallmark');
+
+        $this->metal($order, ['type' => 'receive', 'move_weight' => 10.25, 'move_purity' => 91.6])->assertRedirect();
+        $this->get(route('orders.show', $order->id))->assertSee('Send to hallmark');
+
+        $this->post(route('orders.hallmark', $order->id))
+            ->assertRedirect(route('orders.hallmarkslip', ['order' => $order->id, 'autoprint' => 1]));
+        $order->refresh();
+        $this->assertSame('at_hallmark', $order->status);
+        $this->assertSame('At hallmark', $order->statusLabel());
+
+        $this->get(route('orders.hallmarkslip', $order->id))->assertOk()
+            ->assertSee('FOR HALLMARKING')->assertSee('size: 80mm', false)
+            ->assertSee($order->order_no)->assertSee('Order Customer')->assertSee('Bridal necklace')->assertSee('Gold 22K')->assertSee('10.250 g')
+            ->assertDontSee('9888800001')->assertDontSee('75,000')->assertDontSee($rahim->name);
+
+        // Back with HUID → ready for delivery
+        $this->post(route('orders.hallmark.back', $order->id), ['huid' => 'ab12'])->assertSessionHasErrors('huid');
+        $this->post(route('orders.hallmark.back', $order->id), ['huid' => 'ab12cd'])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('ready', $order->status);
+        $this->assertSame('AB12CD', $order->huid);
+        $this->get(route('orders.show', $order->id))->assertSee('Hallmarked')->assertSee('HUID AB12CD');
+    }
 }
