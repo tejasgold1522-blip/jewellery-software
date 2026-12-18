@@ -5,6 +5,9 @@
 @section('content')
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
     <div class="space-y-6">
+        @include('orders._add_karigar', ['karigarRoute' => 'orders.karigars.store'])
+        <a href="{{ route('orders.karigars') }}" class="-mt-4 block text-xs text-indigo-600 hover:underline">All karigars &amp; metal balances →</a>
+
         <div class="bg-white rounded-xl border border-slate-200 p-5">
             <h2 class="text-sm font-semibold text-slate-800 mb-3">Register Staff / Employee</h2>
             <form action="{{ route('admin.staff.store') }}" method="POST" class="space-y-2.5 text-xs">

@@ -220,7 +220,7 @@ class CustomOrderController extends Controller
             'orderRate' => $orderRate,
             'methods' => self::METHODS,
             'statuses' => CustomOrder::STATUSES,
-            'karigars' => User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone']),
+            'karigars' => User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone', 'specialization']),
             'purityChips' => self::PURITY_CHIPS,
             'forms' => self::METAL_FORMS,
         ]);
@@ -422,18 +422,12 @@ class CustomOrderController extends Controller
             'karigar_id' => ['nullable', Rule::exists('users', 'id')->where('role', 'artisan')],
             'new_karigar_name' => 'nullable|required_without:karigar_id|string|max:120',
             'new_karigar_phone' => 'nullable|string|max:30',
+            'new_karigar_work' => 'nullable|string|max:120',
         ], ['new_karigar_name.required_without' => 'Pick a karigar or type the new karigar name.']);
 
         $karigarId = $data['karigar_id'] ?? null;
         if (!$karigarId) {
-            $karigarId = User::create([
-                'branch_id' => $order->branch_id,
-                'name' => trim($data['new_karigar_name']),
-                'phone' => $data['new_karigar_phone'] ?? null,
-                'email' => 'karigar-' . Str::lower(Str::random(10)) . '@karigar.local',
-                'password' => Hash::make(Str::random(40)),
-                'role' => 'artisan',
-            ])->id;
+            $karigarId = self::createKarigar($data['new_karigar_name'], $data['new_karigar_phone'] ?? null, $data['new_karigar_work'] ?? null, $order->branch_id)->id;
         }
 
         // Changing karigar is allowed only once the current one has given back all metal
@@ -555,7 +549,7 @@ class CustomOrderController extends Controller
     /** Every karigar with the fine metal they hold (orders visible in this panel) and their open work. */
     public function karigars()
     {
-        $karigars = User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone']);
+        $karigars = User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone', 'specialization']);
         $orders = CustomOrder::with(['customer', 'metalMoves'])
             ->whereNotNull('karigar_id')
             ->where(fn ($q) => $q->whereNotIn('status', ['delivered', 'cancelled'])->orWhereHas('metalMoves'))
@@ -580,7 +574,59 @@ class CustomOrderController extends Controller
             ];
         });
 
-        return view('orders.karigars', ['rows' => $rows]);
+        return view('orders.karigars', ['rows' => $rows, 'works' => self::KARIGAR_WORKS]);
+    }
+
+    /** Suggestions for a karigar's line of work (any text may be typed). */
+    public const KARIGAR_WORKS = ['Gold ornaments', 'Silver ornaments', 'Silver articles', 'Stone setting', 'Casting', 'Chain making',
+        'Bangles', 'Polishing', 'Engraving', 'Enamel / Meena', 'Antique / Temple jewellery', 'Repairs'];
+
+    /** A karigar is a user with role artisan who never signs in; only name, mobile and work are needed. */
+    public static function createKarigar(string $name, ?string $phone, ?string $work, ?int $branchId = null): User
+    {
+        return User::create([
+            'branch_id' => $branchId ?? Auth::user()?->branch_id ?? Branch::main()?->id,
+            'name' => trim($name),
+            'phone' => ($phone = trim((string) $phone)) !== '' ? $phone : null,
+            'specialization' => ($work = trim((string) $work)) !== '' ? $work : null,
+            'email' => 'karigar-' . Str::lower(Str::random(10)) . '@karigar.local',
+            'password' => Hash::make(Str::random(40)),
+            'role' => 'artisan',
+        ]);
+    }
+
+    private function karigarRules(?int $ignoreId = null): array
+    {
+        return [
+            'name' => 'required|string|max:120',
+            'phone' => ['required', 'regex:/^[6-9]\d{9}$/', Rule::unique('users', 'phone')->where('role', 'artisan')->ignore($ignoreId)],
+            'specialization' => 'nullable|string|max:120',
+        ];
+    }
+
+    private const KARIGAR_MESSAGES = [
+        'name.required' => 'Enter the karigar\'s name.',
+        'phone.required' => 'Enter the karigar\'s mobile number.',
+        'phone.regex' => 'Enter a 10-digit mobile number.',
+        'phone.unique' => 'A karigar with this mobile number is already added.',
+    ];
+
+    public function storeKarigar(Request $request)
+    {
+        $data = $request->validateWithBag('karigar', $this->karigarRules(), self::KARIGAR_MESSAGES);
+        $k = self::createKarigar($data['name'], $data['phone'], $data['specialization'] ?? null);
+        AuditService::log('Orders', 'add_karigar', "Karigar {$k->name} ({$k->phone}) added");
+
+        return back()->with('success', "Karigar {$k->name} added.");
+    }
+
+    public function updateKarigar(int $karigar, Request $request)
+    {
+        $k = User::where('role', 'artisan')->findOrFail($karigar);
+        $data = $request->validateWithBag('karigar' . $k->id, $this->karigarRules($k->id), self::KARIGAR_MESSAGES);
+        $k->update(['name' => trim($data['name']), 'phone' => $data['phone'], 'specialization' => trim((string) ($data['specialization'] ?? '')) ?: null]);
+
+        return back()->with('success', "Karigar {$k->name} updated.");
     }
 
     private function addPayment(CustomOrder $order, float $amount, string $method, ?string $reference, ?array $oldMetal = null): CustomOrderPayment

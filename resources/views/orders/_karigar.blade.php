@@ -42,10 +42,12 @@
             <form action="{{ route($rp . 'assign', $order->id) }}" method="POST" class="mt-2 grid grid-cols-1 sm:grid-cols-4 gap-2 text-sm" x-data="{ isNew: {{ $karigars->isEmpty() || old('new_karigar_name') ? 'true' : 'false' }} }">
                 @csrf
                 <select name="karigar_id" x-show="!isNew" :disabled="isNew" class="sm:col-span-2 bg-white border border-slate-300 rounded-lg px-3 py-2">
-                    @foreach($karigars as $k)<option value="{{ $k->id }}" @selected($order->karigar_id === $k->id)>{{ $k->name }}{{ $k->phone ? ' · ' . $k->phone : '' }}</option>@endforeach
+                    @foreach($karigars as $k)<option value="{{ $k->id }}" @selected($order->karigar_id === $k->id)>{{ $k->name }}{{ $k->specialization ? ' (' . $k->specialization . ')' : '' }}{{ $k->phone ? ' · ' . $k->phone : '' }}</option>@endforeach
                 </select>
                 <input x-show="isNew" :disabled="!isNew" type="text" name="new_karigar_name" value="{{ old('new_karigar_name') }}" placeholder="New karigar name" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
-                <input x-show="isNew" :disabled="!isNew" type="text" name="new_karigar_phone" value="{{ old('new_karigar_phone') }}" placeholder="Mobile (optional)" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
+                <input x-show="isNew" :disabled="!isNew" type="tel" name="new_karigar_phone" value="{{ old('new_karigar_phone') }}" inputmode="numeric" maxlength="10" placeholder="Mobile number" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
+                <input x-show="isNew" :disabled="!isNew" type="text" name="new_karigar_work" value="{{ old('new_karigar_work') }}" list="karigar-works-assign" placeholder="Work (e.g. Stone setting)" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
+                <datalist id="karigar-works-assign">@foreach(\App\Http\Controllers\CustomOrderController::KARIGAR_WORKS as $w)<option value="{{ $w }}">@endforeach</datalist>
                 <button type="button" @click="isNew = !isNew" class="text-xs text-indigo-600 hover:underline" x-text="isNew ? 'Pick existing karigar' : '+ New karigar'"></button>
                 <button class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-2 rounded-lg">Assign</button>
             </form>

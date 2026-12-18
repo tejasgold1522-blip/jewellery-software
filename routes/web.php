@@ -119,6 +119,8 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/orders/{order}/deliver', [CustomOrderController::class, 'deliver'])->whereNumber('order')->name('orders.deliver');
     Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
     Route::get('/orders/karigars', [CustomOrderController::class, 'karigars'])->name('orders.karigars');
+    Route::post('/orders/karigars', [CustomOrderController::class, 'storeKarigar'])->name('orders.karigars.store');
+    Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
     Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
     Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
     Route::get('/orders/{order}/metal/{move}', [CustomOrderController::class, 'voucher'])->whereNumber(['order', 'move'])->name('orders.voucher');
@@ -231,6 +233,8 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::post('/orders/{order}/deliver', [CustomOrderController::class, 'deliver'])->whereNumber('order')->name('orders.deliver');
         Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
         Route::get('/orders/karigars', [CustomOrderController::class, 'karigars'])->name('orders.karigars');
+        Route::post('/orders/karigars', [CustomOrderController::class, 'storeKarigar'])->name('orders.karigars.store');
+        Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
         Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
         Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
         Route::get('/orders/{order}/metal/{move}', [CustomOrderController::class, 'voucher'])->whereNumber(['order', 'move'])->name('orders.voucher');

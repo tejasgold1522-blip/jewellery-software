@@ -10,6 +10,8 @@
         <span class="text-xs text-slate-500">Fine metal = weight × purity %. Positive = karigar holds your metal.</span>
     </div>
 
+    @include('orders._add_karigar', ['karigarRoute' => $rp . 'karigars.store'])
+
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         @forelse($rows as $r)
             <div class="bg-white rounded-xl border border-slate-200 p-4">
@@ -17,6 +19,7 @@
                     <div>
                         <div class="font-extrabold text-slate-900">{{ $r['karigar']->name }}</div>
                         <div class="text-xs text-slate-500">{{ $r['karigar']->phone }}</div>
+                        @if($r['karigar']->specialization)<div class="mt-0.5 inline-block rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">{{ $r['karigar']->specialization }}</div>@endif
                     </div>
                     <div class="text-right text-sm">
                         <div class="{{ $r['gold'] > 0.0005 ? 'text-rose-700' : 'text-slate-500' }}"><span class="text-[11px] uppercase font-semibold">Gold fine</span> <b class="text-base">{{ number_format($r['gold'], 3) }} g</b></div>
@@ -34,9 +37,21 @@
                         <div class="text-slate-400">No open orders.</div>
                     @endforelse
                 </div>
+                @php($bag = $errors->getBag('karigar' . $r['karigar']->id))
+                <details class="mt-2 text-xs" @if($bag->any()) open @endif>
+                    <summary class="cursor-pointer text-indigo-600 hover:underline">Edit details</summary>
+                    @if($bag->any())<div class="mt-1 font-semibold text-rose-700">{{ $bag->first() }}</div>@endif
+                    <form action="{{ route($rp . 'karigars.update', $r['karigar']->id) }}" method="POST" class="mt-2 grid grid-cols-1 gap-1.5">
+                        @csrf @method('PUT')
+                        <input type="text" name="name" value="{{ $r['karigar']->name }}" required maxlength="120" placeholder="Name" class="border border-slate-300 rounded-lg px-2 py-1.5">
+                        <input type="tel" name="phone" value="{{ $r['karigar']->phone }}" required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="Mobile number" class="border border-slate-300 rounded-lg px-2 py-1.5">
+                        <input type="text" name="specialization" value="{{ $r['karigar']->specialization }}" list="karigar-works" maxlength="120" placeholder="Work" class="border border-slate-300 rounded-lg px-2 py-1.5">
+                        <button class="bg-slate-800 text-white font-semibold py-1.5 rounded-lg">Save</button>
+                    </form>
+                </details>
             </div>
         @empty
-            <div class="text-slate-500 text-sm">No karigars yet. Assign one from an order.</div>
+            <div class="text-slate-500 text-sm">No karigars yet. Add one above.</div>
         @endforelse
     </div>
 </div>

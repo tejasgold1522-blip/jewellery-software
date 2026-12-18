@@ -4,6 +4,8 @@
 
 @section('content')
 <div class="space-y-6">
+    @include('orders._add_karigar', ['karigarRoute' => 'orders.karigars.store'])
+
     <!-- 3 Creation Forms -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Manufacturing Job -->
@@ -15,7 +17,7 @@
                     <select name="branch_id" class="border border-slate-300 rounded-lg px-2 py-2">@foreach($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select>
                     <select name="artisan_id" class="border border-slate-300 rounded-lg px-2 py-2">
                         <option value="">Assign Artisan</option>
-                        @foreach($artisans as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach
+                        @foreach($artisans as $a)<option value="{{ $a->id }}">{{ $a->name }}{{ $a->specialization ? ' (' . $a->specialization . ')' : '' }}</option>@endforeach
                     </select>
                 </div>
                 <input type="text" name="design_name" required placeholder="Design Name" class="w-full border border-slate-300 rounded-lg px-3 py-2">
@@ -55,7 +57,7 @@
                 </div>
                 <select name="artisan_id" class="w-full border border-slate-300 rounded-lg px-3 py-2">
                     <option value="">Assign Artisan</option>
-                    @foreach($artisans as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach
+                    @foreach($artisans as $a)<option value="{{ $a->id }}">{{ $a->name }}{{ $a->specialization ? ' (' . $a->specialization . ')' : '' }}</option>@endforeach
                 </select>
                 <button class="w-full bg-slate-800 text-white py-2 rounded-lg font-semibold">Log Repair Job</button>
             </form>
