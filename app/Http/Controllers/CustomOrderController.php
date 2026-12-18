@@ -201,7 +201,7 @@ class CustomOrderController extends Controller
 
     public function show(int $order)
     {
-        $order = CustomOrder::with(['customer', 'payments', 'invoice', 'karigar', 'metalMoves.karigar'])->findOrFail($order);
+        $order = CustomOrder::with(['customer', 'payments', 'invoice', 'karigar', 'metalMoves.karigar', 'samples.karigar'])->findOrFail($order);
 
         // Old metal advance: today's 24K / 999 rates for metal other than the order's
         $branchId = $order->branch_id ?? Branch::main()?->id;
@@ -434,7 +434,13 @@ class CustomOrderController extends Controller
         if ($order->karigar_id && (int) $order->karigar_id !== (int) $karigarId) {
             $held = $order->metalMoves()->where('karigar_id', $order->karigar_id)->get()->sum(fn ($m) => $m->signedFine());
             if (abs($held) > 0.0005) {
-                return back()->withErrors(['karigar_id' => 'The current karigar still holds ' . round($held, 3) . ' g fine metal for this order. Take it back first.']);
+                return back()->withErrors(['karigar_id' => $held > 0
+                    ? 'The current karigar still holds ' . round($held, 3) . ' g fine metal for this order. Take it back first.'
+                    : 'You still owe the current karigar ' . round(-$held, 3) . ' g fine metal for this order. Give it first.']);
+            }
+            $out = $order->samples()->whereNull('returned_at')->where('karigar_id', $order->karigar_id)->pluck('description');
+            if ($out->isNotEmpty()) {
+                return back()->withErrors(['karigar_id' => 'The current karigar still has the sample: ' . $out->implode(', ') . '. Take it back first.']);
             }
         }
 
@@ -452,9 +458,13 @@ class CustomOrderController extends Controller
     public function metal(int $order, Request $request)
     {
         $order = CustomOrder::with('metalMoves')->findOrFail($order);
-        abort_unless($order->isOpen(), 422, 'This order is closed.');
+        // Metal may be given later: after the piece is received, or even after delivery while still owed
+        abort_unless($order->canMoveMetal(), 422, 'This order is closed.');
         if (!$order->karigar_id) {
             return back()->withErrors(['karigar_id' => 'Assign a karigar first.']);
+        }
+        if (!$order->isOpen() && $request->input('type') === 'receive') {
+            return back()->withErrors(['move_weight' => 'The piece is already delivered.']);
         }
 
         $data = $request->validate([
@@ -506,7 +516,7 @@ class CustomOrderController extends Controller
             'user_id' => Auth::id(),
         ]);
 
-        $status = match ($data['type']) {
+        $status = !$order->isOpen() ? $order->status : match ($data['type']) {
             'issue' => in_array($order->status, ['pending_approval'], true) ? 'in_production' : $order->status,
             'receive' => 'ready',
             default => $order->status,
@@ -533,6 +543,58 @@ class CustomOrderController extends Controller
         ]);
     }
 
+    /** A sample / model piece (e.g. a ring to copy) given to the karigar with this order. */
+    public function giveSample(int $order, Request $request)
+    {
+        $order = CustomOrder::findOrFail($order);
+        abort_unless($order->isOpen(), 422, 'This order is closed.');
+        if (!$order->karigar_id) {
+            return back()->withErrors(['sample_description' => 'Assign a karigar first.']);
+        }
+        $data = $request->validate([
+            'sample_description' => 'required|string|max:150',
+            'sample_weight' => 'nullable|numeric|gt:0',
+            'sample_notes' => 'nullable|string|max:200',
+        ], ['sample_description.required' => 'Say what the sample is (e.g. Sample ring).']);
+
+        $sample = $order->samples()->create([
+            'karigar_id' => $order->karigar_id,
+            'description' => trim($data['sample_description']),
+            'weight' => isset($data['sample_weight']) ? round((float) $data['sample_weight'], 3) : null,
+            'notes' => $data['sample_notes'] ?? null,
+            'given_at' => now(),
+            'user_id' => Auth::id(),
+        ]);
+        $sample->load('karigar');
+        AuditService::log('CustomOrder', 'sample_given', "Sample \"{$sample->description}\" given to {$sample->karigar?->name} for {$order->order_no}", $order);
+
+        return redirect($this->route('show', $order->id) . '#karigar')->with('success', "Sample \"{$sample->description}\" given to {$sample->karigar?->name}.");
+    }
+
+    /** Sample back from the karigar (or undo: mark it as still with the karigar). */
+    public function returnSample(int $order, int $sample, Request $request)
+    {
+        $order = CustomOrder::findOrFail($order);
+        $sample = $order->samples()->findOrFail($sample);
+        if ($request->boolean('undo')) {
+            $sample->update(['returned_at' => null]);
+        } else {
+            $sample->update(['returned_at' => now()]);
+        }
+        AuditService::log('CustomOrder', 'sample_returned', "Sample \"{$sample->description}\" " . ($sample->returned_at ? 'back' : 'marked as still out') . " on {$order->order_no}", $order);
+
+        return redirect($this->route('show', $order->id) . '#karigar')->with('success', $sample->returned_at ? "Sample \"{$sample->description}\" received back." : 'Marked as still with the karigar.');
+    }
+
+    public function destroySample(int $order, int $sample)
+    {
+        $order = CustomOrder::findOrFail($order);
+        $sample = $order->samples()->findOrFail($sample);
+        $sample->delete();
+
+        return redirect($this->route('show', $order->id) . '#karigar')->with('success', 'Sample entry removed.');
+    }
+
     /** Undo a wrong metal entry (open orders only). */
     public function destroyMove(int $order, int $move)
     {
@@ -550,12 +612,14 @@ class CustomOrderController extends Controller
     public function karigars()
     {
         $karigars = User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone', 'specialization']);
+        $samplesOut = \App\Models\CustomOrderSample::with('order')->whereNull('returned_at')->whereNotNull('karigar_id')
+            ->whereHas('order')->get()->groupBy('karigar_id');
         $orders = CustomOrder::with(['customer', 'metalMoves'])
             ->whereNotNull('karigar_id')
             ->where(fn ($q) => $q->whereNotIn('status', ['delivered', 'cancelled'])->orWhereHas('metalMoves'))
             ->latest('id')->get()->groupBy('karigar_id');
 
-        $rows = $karigars->map(function ($k) use ($orders) {
+        $rows = $karigars->map(function ($k) use ($orders, $samplesOut) {
             $list = $orders->get($k->id, collect());
             $bal = ['Gold' => 0.0, 'Silver' => 0.0];
             $labour = 0.0;
@@ -571,6 +635,9 @@ class CustomOrderController extends Controller
                 'silver' => $bal['Silver'],
                 'labour' => round($labour, 2),
                 'open' => $list->filter->isOpen()->values(),
+                // Delivered orders where metal is still to be settled with this karigar
+                'settle' => $list->reject->isOpen()->filter(fn ($o) => (int) $o->karigar_id === (int) $k->id && $o->karigarUnsettled())->values(),
+                'samples' => $samplesOut->get($k->id, collect()),
             ];
         });
 

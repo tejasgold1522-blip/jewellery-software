@@ -85,6 +85,28 @@ class CustomOrder extends Model
         return $this->hasMany(CustomOrderMetalMove::class)->orderBy('moved_at')->orderBy('id');
     }
 
+    public function samples()
+    {
+        return $this->hasMany(CustomOrderSample::class)->orderBy('id');
+    }
+
+    /** Karigar metal can still be settled after delivery while some fine is owed either way. */
+    public function karigarUnsettled(): bool
+    {
+        foreach ($this->karigarFineBalance() as $fine) {
+            if (abs($fine) > 0.0005) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Metal moves allowed: open orders, or delivered ones still settling the karigar's metal. */
+    public function canMoveMetal(): bool
+    {
+        return $this->isOpen() || ($this->status === 'delivered' && $this->karigarUnsettled());
+    }
+
     /** Fine metal still with the karigar for this order, per metal (Gold / Silver). */
     public function karigarFineBalance(): array
     {

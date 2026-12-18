@@ -322,4 +322,77 @@ class CustomOrderDeskTest extends TestCase
         $this->deliver($order, 'nongst', ['weight' => 1, 'mc_value' => 0])->assertSessionHasErrors('weight');
         $this->assertNull($order->fresh()->invoice_id);
     }
+
+    public function test_metal_can_be_given_after_the_piece_and_even_after_delivery(): void
+    {
+        $order = $this->book();
+        $rahim = User::where('role', 'artisan')->firstOrFail();
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $rahim->id])->assertSessionHasNoErrors();
+
+        // Karigar makes it from own metal: piece received first, nothing issued → shop owes metal
+        $this->metal($order, ['type' => 'receive', 'move_weight' => 10, 'move_purity' => 91.6])->assertRedirect();
+        $order = $order->fresh()->load('metalMoves');
+        $this->assertEquals(-9.16, $order->karigarFineBalance()['Gold']);
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Fine Gold to give karigar')->assertSee('used their own metal');
+        $this->get(route('orders.karigars'))->assertOk()->assertSee('Gold fine to give')->assertSee('9.160 g');
+
+        // Can't switch karigar while metal is owed
+        $other = User::create(['name' => 'Other K', 'email' => 'otherk@karigar.local', 'password' => 'x', 'role' => 'artisan', 'phone' => '9000000099']);
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $other->id])->assertSessionHasErrors('karigar_id');
+
+        // Delivered to the customer before paying the karigar
+        $this->deliver($order, 'gst', ['paid_amount' => 55000])->assertSessionHasNoErrors();
+        $order = $order->fresh()->load('metalMoves');
+        $this->assertSame('delivered', $order->status);
+        $this->assertTrue($order->canMoveMetal());
+        $this->get(route('orders.karigars'))->assertOk()->assertSee('metal to settle');
+
+        // A second piece can't be received after delivery, but metal can be given
+        $this->metal($order, ['type' => 'receive', 'move_weight' => 1, 'move_purity' => 91.6])->assertSessionHasErrors('move_weight');
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 9.206, 'move_purity' => 99.5])->assertRedirect();
+        $order = $order->fresh()->load('metalMoves');
+        $this->assertEquals(0, $order->karigarFineBalance()['Gold']);
+        $this->assertSame('delivered', $order->status);
+
+        // Settled → closed for metal again
+        $this->assertFalse($order->canMoveMetal());
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 1, 'move_purity' => 99.5])->assertStatus(422);
+    }
+
+    public function test_sample_ring_given_to_karigar_and_received_back(): void
+    {
+        $order = $this->book();
+
+        // Needs a karigar first
+        $this->post(route('orders.samples.store', $order->id), ['sample_description' => 'Sample ring'])->assertSessionHasErrors('sample_description');
+
+        $rahim = User::where('role', 'artisan')->firstOrFail();
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $rahim->id]);
+        $this->post(route('orders.samples.store', $order->id), ['sample_description' => 'Sample ring', 'sample_weight' => 3.25, 'sample_notes' => 'Copy the flower'])
+            ->assertSessionHasNoErrors();
+
+        $order = $order->fresh()->load('samples', 'metalMoves');
+        $sample = $order->samples->first();
+        $this->assertTrue($sample->isOut());
+        $this->assertEquals(3.25, (float) $sample->weight);
+        $this->assertSame([], $order->karigarFineBalance()); // samples don't touch the metal balance
+
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Sample ring')->assertSee('With karigar')->assertSee('Copy the flower');
+        $this->get(route('orders.karigars'))->assertOk()->assertSee('Sample with karigar');
+
+        // Can't change karigar while the sample is with the current one
+        $other = User::create(['name' => 'Other K', 'email' => 'otherk2@karigar.local', 'password' => 'x', 'role' => 'artisan', 'phone' => '9000000098']);
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $other->id])->assertSessionHasErrors('karigar_id');
+
+        $this->post(route('orders.samples.return', [$order->id, $sample->id]))->assertRedirect();
+        $this->assertFalse($sample->fresh()->isOut());
+        $this->get(route('orders.karigars'))->assertOk()->assertDontSee('Sample with karigar');
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $other->id])->assertSessionHasNoErrors();
+
+        // Undo and remove
+        $this->post(route('orders.samples.return', [$order->id, $sample->id]), ['undo' => 1]);
+        $this->assertTrue($sample->fresh()->isOut());
+        $this->delete(route('orders.samples.destroy', [$order->id, $sample->id]))->assertRedirect();
+        $this->assertSame(0, $order->samples()->count());
+    }
 }

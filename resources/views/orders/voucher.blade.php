@@ -86,7 +86,7 @@
         @endif
     </div>
     <div class="box">
-        <div class="row"><span>{{ $balance >= 0 ? 'Fine ' . $move->metal_type . ' with karigar' : 'Extra fine given by karigar' }}</span><b>{{ $g(abs($balance)) }}</b></div>
+        <div class="row"><span>{{ $balance >= 0 ? 'Fine ' . $move->metal_type . ' with karigar' : 'Fine to give karigar' }}</span><b>{{ $g(abs($balance)) }}</b></div>
         @if($sameMetal)
             <div class="row"><span>= {{ $touchLabel }}</span><b>{{ $g($order->inOrderPurity(abs($balance))) }}</b></div>
         @endif

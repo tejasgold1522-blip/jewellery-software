@@ -123,6 +123,9 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
     Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
     Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
+    Route::post('/orders/{order}/samples', [CustomOrderController::class, 'giveSample'])->whereNumber('order')->name('orders.samples.store');
+    Route::post('/orders/{order}/samples/{sample}/return', [CustomOrderController::class, 'returnSample'])->whereNumber(['order', 'sample'])->name('orders.samples.return');
+    Route::delete('/orders/{order}/samples/{sample}', [CustomOrderController::class, 'destroySample'])->whereNumber(['order', 'sample'])->name('orders.samples.destroy');
     Route::get('/orders/{order}/metal/{move}', [CustomOrderController::class, 'voucher'])->whereNumber(['order', 'move'])->name('orders.voucher');
     Route::delete('/orders/{order}/metal/{move}', [CustomOrderController::class, 'destroyMove'])->whereNumber(['order', 'move'])->name('orders.metal.destroy');
 
@@ -237,6 +240,9 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
         Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
         Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
+        Route::post('/orders/{order}/samples', [CustomOrderController::class, 'giveSample'])->whereNumber('order')->name('orders.samples.store');
+        Route::post('/orders/{order}/samples/{sample}/return', [CustomOrderController::class, 'returnSample'])->whereNumber(['order', 'sample'])->name('orders.samples.return');
+        Route::delete('/orders/{order}/samples/{sample}', [CustomOrderController::class, 'destroySample'])->whereNumber(['order', 'sample'])->name('orders.samples.destroy');
         Route::get('/orders/{order}/metal/{move}', [CustomOrderController::class, 'voucher'])->whereNumber(['order', 'move'])->name('orders.voucher');
         Route::delete('/orders/{order}/metal/{move}', [CustomOrderController::class, 'destroyMove'])->whereNumber(['order', 'move'])->name('orders.metal.destroy');
 

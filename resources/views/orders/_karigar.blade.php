@@ -25,7 +25,7 @@
             @foreach(['Gold', 'Silver'] as $mt)
                 @if(abs($balance[$mt] ?? 0) > 0.0005 || ($mt === $order->metal_type))
                     <div class="text-right">
-                        <div class="text-[11px] uppercase font-semibold {{ ($balance[$mt] ?? 0) >= 0 ? 'text-rose-700' : 'text-emerald-700' }}">{{ ($balance[$mt] ?? 0) >= 0 ? 'Fine ' . $mt . ' with karigar' : 'Extra ' . $mt . ' given by karigar' }}</div>
+                        <div class="text-[11px] uppercase font-semibold {{ ($balance[$mt] ?? 0) >= 0 ? 'text-rose-700' : 'text-amber-700' }}">{{ ($balance[$mt] ?? 0) >= 0 ? 'Fine ' . $mt . ' with karigar' : 'Fine ' . $mt . ' to give karigar' }}</div>
                         <div class="text-xl font-extrabold">{{ $fine3(abs($balance[$mt] ?? 0)) }} g <span class="text-xs font-semibold">fine</span></div>
                         @if($mt === $order->metal_type)
                             <div class="text-sm font-bold text-slate-700">= {{ $fine3($order->inOrderPurity(abs($balance[$mt] ?? 0))) }} g of {{ $touchLabel }}</div>
@@ -33,6 +33,12 @@
                     </div>
                 @endif
             @endforeach
+        </div>
+    @endif
+
+    @if($order->karigar && collect($balance)->contains(fn ($v) => $v < -0.0005))
+        <div class="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-sm text-amber-900">
+            The karigar used their own metal. Give the metal below (<b>⬆ Give metal</b>) whenever you are ready{{ $order->isOpen() ? '' : ' — this stays open after delivery until settled' }}.
         </div>
     @endif
 
@@ -50,14 +56,16 @@
                 <datalist id="karigar-works-assign">@foreach(\App\Http\Controllers\CustomOrderController::KARIGAR_WORKS as $w)<option value="{{ $w }}">@endforeach</datalist>
                 <button type="button" @click="isNew = !isNew" class="text-xs text-indigo-600 hover:underline" x-text="isNew ? 'Pick existing karigar' : '+ New karigar'"></button>
                 <button class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-2 rounded-lg">Assign</button>
+                <div class="sm:col-span-4 text-[11px] text-slate-500">Metal is not needed now — give it now, later, or after the piece comes back.</div>
             </form>
         </details>
+    @endif
 
-        @if($order->karigar)
+    @if($order->karigar && $order->canMoveMetal())
             <form action="{{ route($rp . 'metal', $order->id) }}" method="POST" x-data="metalForm()" class="rounded-lg border border-slate-200 p-3 space-y-3 text-sm">
                 @csrf
                 <div class="inline-flex rounded-xl bg-slate-100 p-1 w-full text-xs sm:text-sm">
-                    <template x-for="t in [['issue','⬆ Give metal'],['return','⬇ Take back metal'],['receive','💍 Receive piece']]" :key="t[0]">
+                    <template x-for="t in {{ $order->isOpen() ? "[['issue','⬆ Give metal'],['return','⬇ Take back metal'],['receive','💍 Receive piece']]" : "[['issue','⬆ Give metal'],['return','⬇ Take back metal']]" }}" :key="t[0]">
                         <label class="flex-1 text-center py-2 rounded-lg cursor-pointer" :class="type === t[0] ? 'bg-white shadow font-extrabold text-slate-900' : 'text-slate-600'">
                             <input type="radio" name="type" :value="t[0]" x-model="type" class="hidden"><span x-text="t[1]"></span>
                         </label>
@@ -101,14 +109,15 @@
                     <div class="flex justify-between"><span>Fine <span x-text="metal"></span> (<span x-text="net().toFixed(3)"></span> g × <span x-text="purity || 0"></span>%)</span><b x-text="fine().toFixed(3) + ' g'"></b></div>
                     <div class="flex justify-between" x-show="type === 'receive' && wastageFine() > 0"><span>Wastage allowed</span><b x-text="wastageFine().toFixed(3) + ' g'"></b></div>
                     <div class="flex justify-between" x-show="metal === orderMetal"><span>= in order purity {{ $touchLabel }}</span><b class="text-indigo-800" x-text="inOrder(fine()).toFixed(3) + ' g'"></b></div>
-                    <div class="flex justify-between border-t border-indigo-200 pt-0.5"><span>Fine with karigar after this</span><b x-text="after().toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-emerald-700' : 'text-rose-700'"></b></div>
-                    <div class="flex justify-between" x-show="metal === orderMetal"><span>= {{ $order->purity }} with karigar after this</span><b x-text="inOrder(after()).toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-emerald-700' : 'text-rose-700'"></b></div>
+                    <div class="flex justify-between border-t border-indigo-200 pt-0.5"><span x-text="after() < -0.0005 ? 'Fine to give karigar after this' : 'Fine with karigar after this'"></span><b x-text="Math.abs(after()).toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-amber-700' : 'text-rose-700'"></b></div>
+                    <div class="flex justify-between" x-show="metal === orderMetal"><span x-text="after() < -0.0005 ? '= {{ $order->purity }} to give karigar after this' : '= {{ $order->purity }} with karigar after this'"></span><b x-text="inOrder(Math.abs(after())).toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-amber-700' : 'text-rose-700'"></b></div>
                 </div>
                 <button class="w-full font-extrabold py-2.5 rounded-lg text-white" :class="type === 'issue' ? 'bg-amber-600 hover:bg-amber-700' : (type === 'return' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700')"
                         x-text="type === 'issue' ? 'Give metal & print voucher' : (type === 'return' ? 'Take back & print voucher' : 'Receive piece & print voucher')"></button>
             </form>
-        @endif
     @endif
+
+    @include('orders._samples')
 
     @if($order->metalMoves->isNotEmpty())
         <table class="w-full text-xs">

@@ -7,7 +7,7 @@
 <div class="space-y-4">
     <div class="flex items-center gap-3 text-sm">
         <a href="{{ route($rp . 'index') }}" class="text-slate-600 hover:underline">← Custom orders</a>
-        <span class="text-xs text-slate-500">Fine metal = weight × purity %. Positive = karigar holds your metal.</span>
+        <span class="text-xs text-slate-500">Fine metal = weight × purity %. "With karigar" = karigar holds your metal; "to give" = karigar used their own metal and you owe it.</span>
     </div>
 
     @include('orders._add_karigar', ['karigarRoute' => $rp . 'karigars.store'])
@@ -22,8 +22,12 @@
                         @if($r['karigar']->specialization)<div class="mt-0.5 inline-block rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">{{ $r['karigar']->specialization }}</div>@endif
                     </div>
                     <div class="text-right text-sm">
-                        <div class="{{ $r['gold'] > 0.0005 ? 'text-rose-700' : 'text-slate-500' }}"><span class="text-[11px] uppercase font-semibold">Gold fine</span> <b class="text-base">{{ number_format($r['gold'], 3) }} g</b></div>
-                        <div class="{{ $r['silver'] > 0.0005 ? 'text-rose-700' : 'text-slate-500' }}"><span class="text-[11px] uppercase font-semibold">Silver fine</span> <b class="text-base">{{ number_format($r['silver'], 3) }} g</b></div>
+                        @foreach(['Gold' => $r['gold'], 'Silver' => $r['silver']] as $mt => $fine)
+                            <div class="{{ $fine > 0.0005 ? 'text-rose-700' : ($fine < -0.0005 ? 'text-amber-700' : 'text-slate-500') }}">
+                                <span class="text-[11px] uppercase font-semibold">{{ $fine < -0.0005 ? $mt . ' fine to give' : $mt . ' fine with karigar' }}</span>
+                                <b class="text-base">{{ number_format(abs($fine), 3) }} g</b>
+                            </div>
+                        @endforeach
                         @if($r['labour'] > 0)<div class="text-xs text-slate-500">Labour booked ₹{{ \App\Support\Inr::format($r['labour'], 0) }}</div>@endif
                     </div>
                 </div>
@@ -36,6 +40,18 @@
                     @empty
                         <div class="text-slate-400">No open orders.</div>
                     @endforelse
+                    @foreach($r['settle'] as $o)
+                        <a href="{{ route($rp . 'show', $o->id) }}#karigar" class="flex justify-between rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-1.5">
+                            <span><b class="font-mono">{{ $o->order_no }}</b> · {{ $o->title }}</span>
+                            <span class="font-semibold text-amber-800">Delivered · metal to settle</span>
+                        </a>
+                    @endforeach
+                    @foreach($r['samples'] as $sm)
+                        <a href="{{ route($rp . 'show', $sm->custom_order_id) }}#samples" class="flex justify-between rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 px-2 py-1.5">
+                            <span>💍 {{ $sm->description }}{{ $sm->weight ? ' · ' . number_format((float) $sm->weight, 3) . ' g' : '' }}</span>
+                            <span class="font-semibold text-violet-800">Sample with karigar · {{ $sm->order->order_no ?? '' }}</span>
+                        </a>
+                    @endforeach
                 </div>
                 @php($bag = $errors->getBag('karigar' . $r['karigar']->id))
                 <details class="mt-2 text-xs" @if($bag->any()) open @endif>
