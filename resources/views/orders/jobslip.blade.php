@@ -6,25 +6,31 @@
     <title>Karigar job slip {{ $order->order_no }}</title>
     @vite(['resources/css/app.css'])
     <style>
-        @page { size: A5 portrait; margin: 8mm; }
-        .sheet { width: 132mm; min-height: 190mm; }
-        .barcode svg { height: 36px; width: 55mm; }
+        @page { size: 80mm auto; margin: 2mm; }
+        /* Thermal heads can't print grey: everything solid black and heavy */
+        .sheet { width: 72mm; font-family: Arial, Helvetica, sans-serif; font-size: 12px; line-height: 1.3; font-weight: 600; color: #000; }
+        .sheet * { color: #000 !important; }
+        .sheet b, .sheet .big { font-weight: 800; }
+        .sheet .big { font-size: 15px; }
+        .dash { border-top: 1.5px dashed #000; margin: 4px 0; }
+        .row { display: flex; justify-content: space-between; gap: 6px; }
+        .row > :last-child { text-align: right; }
+        .box { border: 2px solid #000; padding: 4px 5px; margin-top: 4px; }
+        .photo { width: 100%; max-height: 70mm; object-fit: contain; margin-top: 4px; filter: grayscale(1) contrast(1.3); }
         @media print {
             body { background: #fff !important; }
             .no-print { display: none !important; }
-            .sheet { box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important; }
+            .sheet { box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
         }
     </style>
 </head>
-<body class="bg-slate-200 text-slate-900 antialiased">
+<body class="bg-slate-200 antialiased">
 {{-- For the karigar only: design and making details. No prices, no customer name or number. --}}
 @php
     $g = fn ($v) => number_format((float) $v, 3) . ' g';
     $pct = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.') . '%';
-    $branch = $order->branch ?? \App\Models\Branch::main();
     $photos = (array) $order->photos;
-    $touch = $order->orderPurityPct();
-    $touchLabel = $order->purity . ' (' . $pct($touch) . ')';
+    $touchLabel = $order->purity . ' (' . $pct($order->orderPurityPct()) . ')';
     $moves = $order->metalMoves->where('karigar_id', $order->karigar_id);
     $issued = $moves->where('type', 'issue');
     $balance = [];
@@ -35,106 +41,67 @@
 @endphp
 
 <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-    <span class="font-semibold">Karigar job slip {{ $order->order_no }} · A5 @if(session('success'))<span class="ml-2 text-emerald-300">✓ {{ session('success') }}</span>@endif</span>
+    <span class="font-semibold">Karigar job slip {{ $order->order_no }} · Thermal 80mm @if(session('success'))<span class="ml-2 text-emerald-300">✓ {{ session('success') }}</span>@endif</span>
     <div class="flex gap-2">
-        <button onclick="window.print()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-1.5 rounded-lg">🖨️ Print A5 (Ctrl+P)</button>
+        <button onclick="window.print()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-1.5 rounded-lg">🖨️ Print (Ctrl+P)</button>
         <a href="{{ $backUrl }}#karigar" id="back" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">← Order (F2)</a>
     </div>
 </div>
 
-<div class="sheet mx-auto my-6 bg-white shadow-lg p-6 text-[11px] leading-snug">
-    <div class="flex items-center justify-between border-b-2 border-slate-800 pb-2">
-        <div>
-            <div class="text-base font-extrabold tracking-wide">{{ strtoupper($businessName) }}</div>
-            @if($branch?->phone)<div>Ph: {{ $branch->phone }}</div>@endif
-        </div>
-        <div class="text-right">
-            <div class="inline-block border-2 border-slate-800 px-3 py-0.5 text-[13px] font-extrabold tracking-widest">KARIGAR JOB SLIP</div>
-            <div class="mt-1">Order No: <strong class="text-[13px]">{{ $order->order_no }}</strong></div>
-        </div>
-    </div>
+<div class="sheet mx-auto my-6 bg-white shadow-lg p-3">
+    <div style="text-align: center"><b class="big">KARIGAR JOB SLIP</b></div>
+    <div style="text-align: center" class="big">{{ $order->order_no }}</div>
+    <div class="dash"></div>
 
-    <div class="grid grid-cols-2 gap-2 py-2 border-b border-slate-300">
-        <div>
-            <div class="text-slate-500">Karigar</div>
-            <div class="font-bold text-[13px]">{{ $order->karigar->name }}</div>
-            @if($order->karigar->phone)<div>Mob: {{ $order->karigar->phone }}</div>@endif
-            @if($order->karigar->specialization)<div>Work: {{ $order->karigar->specialization }}</div>@endif
-        </div>
-        <div class="text-right">
-            <div>Given on: <strong>{{ ($order->assigned_at ?? now())->format('d-m-Y') }}</strong></div>
-            @if($order->expected_delivery)
-                <div class="mt-0.5 text-[13px]">Needed by: <strong>{{ $order->expected_delivery->format('d-m-Y') }}</strong></div>
-            @endif
-        </div>
-    </div>
+    <div class="row"><span>Karigar</span><b>{{ $order->karigar->name }}</b></div>
+    @if($order->karigar->phone)<div class="row"><span>Mobile</span><span>{{ $order->karigar->phone }}</span></div>@endif
+    @if($order->karigar->specialization)<div class="row"><span>Work</span><span>{{ $order->karigar->specialization }}</span></div>@endif
+    <div class="row"><span>Given on</span><span>{{ ($order->assigned_at ?? now())->format('d-m-Y') }}</span></div>
+    @if($order->expected_delivery)<div class="row"><span>Needed by</span><b>{{ $order->expected_delivery->format('d-m-Y') }}</b></div>@endif
+    <div class="dash"></div>
 
-    {{-- Design --}}
-    <div class="py-2 border-b border-slate-300">
-        <div class="text-[15px] font-extrabold">{{ $order->title }}</div>
-        @if($order->design_notes)
-            <div class="mt-1 text-[12px] whitespace-pre-line">{{ $order->design_notes }}</div>
+    <div class="big">{{ $order->title }}</div>
+    @if($order->design_notes)
+        <div style="white-space: pre-line">{{ $order->design_notes }}</div>
+    @endif
+    @foreach($photos as $i => $p)
+        <img src="{{ route($rp . 'photo', [$order->id, $i]) }}" alt="Design {{ $i + 1 }}" class="photo">
+    @endforeach
+
+    <div class="box">
+        <div class="row"><span>Metal</span><b>{{ $order->metal_type }} {{ $touchLabel }}</b></div>
+        @if((float) $order->estimated_weight > 0)
+            <div class="row"><span>Approx. weight</span><b>{{ $g($order->estimated_weight) }}</b></div>
         @endif
-        @if($photos)
-            <div class="mt-2 grid {{ count($photos) === 1 ? 'grid-cols-1' : 'grid-cols-2' }} gap-2">
-                @foreach($photos as $i => $p)
-                    <img src="{{ route($rp . 'photo', [$order->id, $i]) }}" alt="Design {{ $i + 1 }}"
-                         class="w-full {{ count($photos) === 1 ? 'max-h-[80mm]' : 'h-[48mm]' }} object-contain border border-slate-400 rounded bg-white">
-                @endforeach
-            </div>
-        @else
-            <div class="mt-2 border border-dashed border-slate-400 rounded p-3 text-center text-slate-500">No design photo — see the notes / sample</div>
+        @if($order->stone_details)
+            <div class="row"><span>Stones</span><span style="white-space: pre-line">{{ $order->stone_details }}</span></div>
         @endif
     </div>
-
-    {{-- Making details --}}
-    <table class="w-full mt-2 border-collapse text-[12px]">
-        <tbody>
-            <tr class="border-b border-slate-200"><td class="py-1">Metal &amp; purity</td><td class="py-1 text-right font-bold">{{ $order->metal_type }} {{ $touchLabel }}</td></tr>
-            <tr class="border-b border-slate-200"><td class="py-1">Approx. finished weight</td><td class="py-1 text-right font-bold">{{ (float) $order->estimated_weight > 0 ? $g($order->estimated_weight) : '—' }}</td></tr>
-            @if($order->stone_details)
-                <tr class="border-b border-slate-200"><td class="py-1 align-top">Stones</td><td class="py-1 text-right font-semibold whitespace-pre-line">{{ $order->stone_details }}</td></tr>
-            @endif
-        </tbody>
-    </table>
 
     @if($samples->isNotEmpty())
-        <div class="mt-2 border border-slate-400 rounded p-2">
-            <div class="font-bold mb-0.5">Sample given to karigar (return with the piece)</div>
+        <div class="box">
+            <div><b>Sample given (return with piece)</b></div>
             @foreach($samples as $sm)
-                <div class="flex justify-between"><span>• {{ $sm->description }}{{ $sm->notes ? ' — ' . $sm->notes : '' }}</span><span class="font-semibold">{{ $sm->weight ? $g($sm->weight) : '' }}{{ $sm->returned_at ? ' (returned)' : '' }}</span></div>
+                <div class="row"><span>{{ $sm->description }}{{ $sm->notes ? ' — ' . $sm->notes : '' }}</span><span style="white-space: nowrap">{{ $sm->weight ? $g($sm->weight) : '' }}{{ $sm->returned_at ? ' (back)' : '' }}</span></div>
             @endforeach
         </div>
     @endif
 
-    <div class="mt-2 border-2 border-slate-800 rounded p-2">
-        <div class="font-bold mb-0.5">Metal</div>
+    <div class="box">
+        <div><b>Metal given</b></div>
         @forelse($issued as $m)
-            <div class="flex justify-between"><span>{{ $m->moved_at->format('d-m-Y') }} · {{ $m->voucher_no }} · {{ $m->metal_type }}{{ $m->form ? ' · ' . $m->form : '' }} · {{ $g($m->weight) }} @ {{ $pct($m->purity_pct) }}</span><span class="font-semibold">fine {{ $g($m->fine_weight) }}</span></div>
+            <div class="row"><span>{{ $m->moved_at->format('d-m') }} {{ $m->voucher_no }} · {{ $g($m->weight) }} @ {{ $pct($m->purity_pct) }}</span><span>fine {{ $g($m->fine_weight) }}</span></div>
         @empty
-            <div>Metal not given yet — it will be given later / after the piece is received.</div>
+            <div>Metal not given yet — will be given later.</div>
         @endforelse
         @foreach($balance as $mt => $fine)
             @if(abs($fine) > 0.0005)
-                <div class="flex justify-between border-t border-slate-300 mt-1 pt-1 font-bold text-[12px]">
+                <div class="row" style="border-top: 1px solid #000; margin-top: 2px; padding-top: 2px">
                     <span>{{ $fine > 0 ? 'Fine ' . $mt . ' with karigar' : 'Fine ' . $mt . ' to give karigar' }}</span>
-                    <span>{{ $g(abs($fine)) }}{{ $mt === $order->metal_type ? ' = ' . $g($order->inOrderPurity(abs($fine))) . ' of ' . $order->purity : '' }}</span>
+                    <b>{{ $g(abs($fine)) }}{{ $mt === $order->metal_type ? ' = ' . $g($order->inOrderPurity(abs($fine))) . ' ' . $order->purity : '' }}</b>
                 </div>
             @endif
         @endforeach
-    </div>
-
-    <div class="mt-2 border border-slate-400 rounded p-2 min-h-[16mm]">
-        <div class="font-bold">Instructions / size</div>
-    </div>
-
-    <div class="mt-5 flex items-end justify-between">
-        <div>
-            <div class="barcode">{!! \App\Support\Barcode128::svg($order->order_no, 2, 36) !!}</div>
-            <div class="font-bold text-center">{{ $order->order_no }}</div>
-        </div>
-        <div class="text-center"><div class="border-t border-slate-800 pt-1 px-4">Karigar sign</div></div>
-        <div class="text-center"><div class="border-t border-slate-800 pt-1 px-4">Shop sign</div></div>
     </div>
 </div>
 

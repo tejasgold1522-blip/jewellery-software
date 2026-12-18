@@ -408,7 +408,7 @@ class CustomOrderDeskTest extends TestCase
         $this->post(route('orders.samples.store', $order->id), ['sample_description' => 'Sample ring', 'sample_weight' => 3.2]);
 
         $this->get(route('orders.jobslip', $order->id))->assertOk()
-            ->assertSee('KARIGAR JOB SLIP')->assertSee($order->order_no)
+            ->assertSee('KARIGAR JOB SLIP')->assertSee('size: 80mm', false)->assertDontSee('Karigar sign')->assertDontSee('<svg', false)->assertSee($order->order_no)
             ->assertSee($rahim->name)->assertSee('Stone setting')
             ->assertSee('Bridal necklace')->assertSee('Ruby centre stone, antique finish')
             ->assertSee(route('orders.photo', [$order->id, 0]))
