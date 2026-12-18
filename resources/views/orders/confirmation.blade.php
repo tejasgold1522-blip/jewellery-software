@@ -85,7 +85,7 @@
     <table class="w-full mt-2 border-collapse">
         <tbody>
             <tr class="border-b border-slate-200"><td class="py-1">Approx. weight</td><td class="py-1 text-right font-semibold">{{ (float) $order->estimated_weight > 0 ? number_format($order->estimated_weight, 3) . ' g' : '—' }}</td></tr>
-            <tr class="border-b border-slate-200"><td class="py-1">Rate / g (fixed at ordering)</td><td class="py-1 text-right font-semibold">{{ (float) $order->locked_rate > 0 ? $inr($order->locked_rate) : '—' }}</td></tr>
+            <tr class="border-b border-slate-200"><td class="py-1">{{ $order->rateOnDelivery() ? 'Rate / g (today — final at delivery-day rate)' : 'Rate / g (fixed at ordering)' }}</td><td class="py-1 text-right font-semibold">{{ (float) $order->locked_rate > 0 ? $inr($order->locked_rate) : '—' }}</td></tr>
             <tr class="border-b border-slate-200"><td class="py-1">Wastage</td><td class="py-1 text-right font-semibold">{{ (float) $order->wastage_pct > 0 ? $pct($order->wastage_pct) . '%' : '—' }}</td></tr>
             <tr class="border-b border-slate-200"><td class="py-1">Making charge</td><td class="py-1 text-right font-semibold">{{ (float) $order->making_charge > 0 ? $inr($order->making_charge) . ($order->making_charge_type === 'fixed' ? ' (fixed)' : ' / g') : '—' }}</td></tr>
         </tbody>
@@ -98,7 +98,11 @@
     <div class="mt-3 border border-slate-400 rounded p-2 text-[10px] leading-snug">
         <div class="font-bold text-[11px] mb-0.5">TERMS &amp; CONDITIONS</div>
         <div>1. The order will be given for work only after <b>70% of the estimated amount</b> is paid as advance.</div>
-        <div>2. The gold / silver rate is <b>fixed at the time of ordering</b>{{ (float) $order->locked_rate > 0 ? ' (' . $inr($order->locked_rate) . '/g)' : '' }} and will not change later, even if the market price goes up or down.</div>
+        @if($order->rateOnDelivery())
+            <div>2. The gold / silver rate <b>on the day of delivery</b> will be charged. The rate and amount shown here are today's estimate only.</div>
+        @else
+            <div>2. The gold / silver rate is <b>fixed at the time of ordering</b>{{ (float) $order->locked_rate > 0 ? ' (' . $inr($order->locked_rate) . '/g)' : '' }} and will not change later, even if the market price goes up or down.</div>
+        @endif
         <div>3. Final amount is on the actual weight at delivery. The advance is adjusted in the final bill.</div>
         <div>4. Please bring this confirmation at delivery.</div>
     </div>

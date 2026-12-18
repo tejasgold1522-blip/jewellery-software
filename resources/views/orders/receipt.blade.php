@@ -55,7 +55,7 @@
         <div class="row"><span>Approx. weight</span><span>{{ \App\Support\Inr::format((float) $order->estimated_weight, 3) }} g</span></div>
     @endif
     @if((float) $order->locked_rate > 0)
-        <div class="row"><span>Rate / g</span><span>{{ $inr($order->locked_rate) }}</span></div>
+        <div class="row"><span>{{ $order->rateOnDelivery() ? 'Today\'s rate / g (est.)' : 'Rate / g (fixed)' }}</span><span>{{ $inr($order->locked_rate) }}</span></div>
     @endif
     @if((float) $order->wastage_pct > 0)
         <div class="row"><span>Wastage</span><span>{{ rtrim(rtrim(number_format($order->wastage_pct, 2), '0'), '.') }}%</span></div>
@@ -98,7 +98,11 @@
     <div style="font-size: 11px">
         <div style="text-align: center"><b>TERMS &amp; CONDITIONS</b></div>
         <div>1. The order will be given for work only after <b>70% of the estimated amount</b> is paid as advance.</div>
-        <div>2. The gold / silver rate is <b>fixed at the time of ordering</b>{{ (float) $order->locked_rate > 0 ? ' (' . $inr($order->locked_rate) . '/g)' : '' }} and will not change later, even if the market price goes up or down.</div>
+        @if($order->rateOnDelivery())
+            <div>2. The gold / silver rate <b>on the day of delivery</b> will be charged. The rate and amount shown here are today's estimate only.</div>
+        @else
+            <div>2. The gold / silver rate is <b>fixed at the time of ordering</b>{{ (float) $order->locked_rate > 0 ? ' (' . $inr($order->locked_rate) . '/g)' : '' }} and will not change later, even if the market price goes up or down.</div>
+        @endif
         <div>3. Final amount is on the actual weight at delivery. The advance is adjusted in the final bill.</div>
         <div>4. Please bring this slip at delivery.</div>
         <div style="text-align: center; margin-top: 4px"><b>Thank you!</b></div>

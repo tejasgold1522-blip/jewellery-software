@@ -146,6 +146,7 @@ class CustomOrderController extends Controller
             'stone_details' => 'nullable|string|max:255',
             'estimated_weight' => 'nullable|numeric|min:0',
             'locked_rate' => 'nullable|numeric|min:0',
+            'rate_type' => 'nullable|in:fixed,delivery',
             'wastage_pct' => 'nullable|numeric|min:0|max:100',
             'making_charge_type' => 'nullable|in:per_gram,fixed',
             'making_charge' => 'nullable|numeric|min:0',
@@ -175,6 +176,7 @@ class CustomOrderController extends Controller
                 'purity' => $data['purity'],
                 'estimated_weight' => $data['estimated_weight'] ?? 0,
                 'locked_rate' => $data['locked_rate'] ?? null,
+                'rate_type' => $data['rate_type'] ?? 'fixed',
                 'wastage_pct' => $data['wastage_pct'] ?? 0,
                 'making_charge_type' => $data['making_charge_type'] ?? 'per_gram',
                 'making_charge' => $data['making_charge'] ?? 0,
@@ -211,15 +213,16 @@ class CustomOrderController extends Controller
             'Gold' => round((float) MetalRate::latestRate('Gold', '24K', $branchId)),
             'Silver' => round((float) MetalRate::latestRate('Silver', '999', $branchId)),
         ];
-        // Rate per gram of the order's purity: the rate fixed at ordering, else today's rate for that purity
-        $orderRate = (float) $order->locked_rate > 0
-            ? round((float) $order->locked_rate, 2)
-            : (round((float) MetalRate::latestRate($order->metal_type, $order->purity, $branchId)) ?: round($pureRates[$order->metal_type] * $order->orderPurityPct() / 100));
+        // Rate per gram of the order's purity: the rate fixed at ordering; delivery-day-rate orders
+        // (or no rate given) use today's rate for that purity
+        $todayRate = round((float) MetalRate::latestRate($order->metal_type, $order->purity, $branchId)) ?: round($pureRates[$order->metal_type] * $order->orderPurityPct() / 100);
+        $orderRate = (float) $order->locked_rate > 0 && !$order->rateOnDelivery() ? round((float) $order->locked_rate, 2) : $todayRate;
 
         return view('orders.show', [
             'order' => $order,
             'pureRates' => $pureRates,
             'orderRate' => $orderRate,
+            'todayRate' => $todayRate,
             'methods' => self::METHODS,
             'statuses' => CustomOrder::STATUSES,
             'karigars' => User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone', 'specialization']),
@@ -418,6 +421,18 @@ class CustomOrderController extends Controller
         AuditService::log('CustomOrder', 'delete', "Deleted custom order {$no}");
 
         return redirect($this->route('index'))->with('success', "Order {$no} deleted.");
+    }
+
+    /** Customer on a delivery-day-rate order decides to fix the rate now. */
+    public function fixRate(int $order, Request $request)
+    {
+        $order = CustomOrder::findOrFail($order);
+        abort_unless($order->isOpen(), 422, 'This order is closed.');
+        $data = $request->validate(['fix_rate' => 'required|numeric|gt:0'], ['fix_rate.required' => 'Enter the rate per gram to fix.']);
+        $order->update(['rate_type' => 'fixed', 'locked_rate' => round((float) $data['fix_rate'], 2)]);
+        AuditService::log('CustomOrder', 'fix_rate', "{$order->order_no}: rate fixed at ₹{$order->locked_rate}/g", $order);
+
+        return redirect($this->route('show', $order->id))->with('success', "{$order->order_no}: rate fixed at ₹" . \App\Support\Inr::format((float) $order->locked_rate, 2) . '/g.');
     }
 
     /** Common purities offered as one-tap chips; any other % can be typed. */

@@ -24,6 +24,14 @@ class CustomOrder extends Model
         '999' => 99.9, '925' => 92.5, '950' => 95.0,
     ];
 
+    public const RATE_TYPES = ['fixed' => 'Rate fixed today', 'delivery' => 'Rate on delivery day'];
+
+    /** Customer pays the rate of the delivery day (the booking rate was only for the estimate). */
+    public function rateOnDelivery(): bool
+    {
+        return $this->rate_type === 'delivery';
+    }
+
     public function orderPurityPct(): float
     {
         $p = strtoupper(trim((string) $this->purity));

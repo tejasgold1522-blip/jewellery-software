@@ -89,10 +89,20 @@
         <!-- Estimate -->
         <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <h2 class="font-bold text-slate-800">Estimate</h2>
+            <div>
+                <span class="text-xs font-semibold text-slate-600">Gold / silver rate</span>
+                <input type="hidden" name="rate_type" :value="rateType">
+                <div class="mt-1 inline-flex w-full rounded-xl bg-slate-100 p-1 text-sm">
+                    <button type="button" @click="rateType = 'fixed'" :class="rateType === 'fixed' ? 'bg-white shadow font-extrabold text-slate-900' : 'text-slate-600'" class="flex-1 py-2 rounded-lg">🔒 Fix today's rate</button>
+                    <button type="button" @click="rateType = 'delivery'" :class="rateType === 'delivery' ? 'bg-white shadow font-extrabold text-slate-900' : 'text-slate-600'" class="flex-1 py-2 rounded-lg">📅 Rate on delivery day</button>
+                </div>
+                <p class="mt-1 text-[11px]" :class="rateType === 'fixed' ? 'text-emerald-700' : 'text-amber-700'"
+                   x-text="rateType === 'fixed' ? 'Customer pays this rate even if the market goes up or down.' : 'Customer pays the rate on the day of delivery. Today\'s rate below is only for the estimate.'"></p>
+            </div>
             <div class="grid grid-cols-2 gap-3">
                 <label class="block"><span class="text-xs font-semibold text-slate-600">Approx. weight (g)</span>
                     <input type="number" step="0.001" min="0" name="estimated_weight" x-model.number="weight" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
-                <label class="block"><span class="text-xs font-semibold text-slate-600">Rate / g (today)</span>
+                <label class="block"><span class="text-xs font-semibold text-slate-600" x-text="rateType === 'fixed' ? 'Rate / g (fixed)' : 'Rate / g (today, estimate)'">Rate / g (today)</span>
                     <input type="number" step="0.01" min="0" name="locked_rate" x-model.number="rate" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
                 <label class="block"><span class="text-xs font-semibold text-slate-600">Wastage %</span>
                     <input type="number" step="0.01" min="0" max="100" name="wastage_pct" x-model.number="wastage" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
@@ -150,6 +160,7 @@
             purity: @json(old('purity', '22K')),
             weight: @json(old('estimated_weight') !== null ? (float) old('estimated_weight') : null),
             rate: @json(old('locked_rate') !== null ? (float) old('locked_rate') : null),
+            rateType: @json(old('rate_type', 'fixed')),
             mc: @json(old('making_charge') !== null ? (float) old('making_charge') : null),
             wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : null),
             mcType: @json(old('making_charge_type', 'per_gram')),

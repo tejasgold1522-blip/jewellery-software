@@ -45,7 +45,9 @@
             <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div class="rounded-lg bg-slate-50 border border-slate-200 p-3"><div class="text-[11px] uppercase text-slate-500 font-semibold">Approx. weight</div><div class="text-lg font-extrabold">{{ (float) $order->estimated_weight > 0 ? number_format($order->estimated_weight, 3) . ' g' : '—' }}</div>
                     <div class="text-[11px] text-slate-500 mt-0.5">
-                        @if((float) $order->locked_rate > 0)Rate ₹{{ $inr($order->locked_rate) }}/g @endif
+                        @if($order->rateOnDelivery())
+                            <span class="font-semibold text-amber-700">📅 Rate on delivery day</span>{{ (float) $order->locked_rate > 0 ? ' (est. at ₹' . $inr($order->locked_rate) . '/g)' : '' }}
+                        @elseif((float) $order->locked_rate > 0)<span class="font-semibold text-emerald-700">🔒 Rate fixed</span> ₹{{ $inr($order->locked_rate) }}/g @endif
                         @if((float) $order->wastage_pct > 0)· Wastage {{ rtrim(rtrim(number_format($order->wastage_pct, 2), '0'), '.') }}% @endif
                         @if((float) $order->making_charge > 0)· MC {{ $order->making_charge_type === 'fixed' ? '₹' . $inr($order->making_charge) . ' fixed' : '₹' . $inr($order->making_charge) . '/g' }}@endif
                     </div>
@@ -55,6 +57,19 @@
                 <div class="rounded-lg bg-rose-50 border border-rose-200 p-3"><div class="text-[11px] uppercase text-rose-700 font-semibold">Pending</div><div class="text-lg font-extrabold">{{ $order->isOpen() ? '₹' . $inr($order->pendingAmount()) : '—' }}</div></div>
             </div>
         </div>
+
+        @if($order->rateOnDelivery() && $order->isOpen())
+            <form action="{{ route($rp . 'fixrate', $order->id) }}" method="POST" class="bg-amber-50 rounded-xl border border-amber-300 p-4 flex flex-wrap items-center gap-3 text-sm">
+                @csrf
+                <div class="flex-1 min-w-[14rem]">
+                    <div class="font-bold text-amber-900">📅 Customer pays the rate on delivery day</div>
+                    <div class="text-xs text-amber-800">Today's {{ $order->metal_type }} {{ $order->purity }} rate is ₹{{ $inr($todayRate) }}/g. If the customer wants to fix the rate now:</div>
+                </div>
+                <input type="number" step="0.01" min="0.01" name="fix_rate" value="{{ old('fix_rate', $todayRate ?: '') }}" required class="w-32 bg-white border border-amber-300 rounded-lg px-3 py-2 font-bold">
+                <button onclick="return confirm('Fix the rate for {{ $order->order_no }}? It will not change after this.')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg">🔒 Fix rate now</button>
+                @error('fix_rate')<div class="w-full text-rose-700 text-xs font-semibold">{{ $message }}</div>@enderror
+            </form>
+        @endif
 
         @include('orders._karigar')
         @include('orders._hallmark')
@@ -210,7 +225,8 @@
             weight: @json(old('weight') !== null ? (float) old('weight') : ($order->pieceReceived() ? (float) $order->pieceReceived()->weight : ((float) $order->estimated_weight ?: null))),
             stone: @json(old('stone_weight') !== null ? (float) old('stone_weight') : ($order->pieceReceived() && (float) $order->pieceReceived()->stone_weight > 0 ? (float) $order->pieceReceived()->stone_weight : null)),
             wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : ((float) $order->wastage_pct ?: null)),
-            rate: @json(old('rate') !== null ? (float) old('rate') : ((float) $order->locked_rate ?: null)),
+            // Delivery-day-rate orders are billed at today's rate
+            rate: @json(old('rate') !== null ? (float) old('rate') : ($order->rateOnDelivery() ? ($todayRate ?: null) : ((float) $order->locked_rate ?: ($todayRate ?: null)))),
             mcType: @json(old('mc_type', $order->making_charge_type ?: 'per_gram')),
             mc: @json(old('mc_value') !== null ? (float) old('mc_value') : ((float) $order->making_charge ?: null)),
             paid: @json(old('paid_amount') !== null ? (float) old('paid_amount') : null),

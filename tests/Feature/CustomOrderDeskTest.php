@@ -466,4 +466,33 @@ class CustomOrderDeskTest extends TestCase
         $this->assertSame('AB12CD', $order->huid);
         $this->get(route('orders.show', $order->id))->assertSee('Hallmarked')->assertSee('HUID AB12CD');
     }
+
+    public function test_customer_can_fix_rate_today_or_pay_delivery_day_rate(): void
+    {
+        // Fixed: the default, as before
+        $fixed = $this->book();
+        $this->assertSame('fixed', $fixed->rate_type);
+        $this->get(route('orders.receipt', $fixed->id))->assertSee('fixed at the time of ordering')->assertSee('Rate / g (fixed at ordering)');
+
+        // Delivery-day rate: booking rate is only for the estimate
+        \App\Models\MetalRate::create(['metal_type' => 'Gold', 'purity' => '22K', 'rate_per_gram' => 7400, 'effective_at' => now(), 'branch_id' => null]);
+        $order = $this->book(['customer_phone' => '9888800002', 'rate_type' => 'delivery']);
+        $this->assertSame('delivery', $order->rate_type);
+        $this->assertTrue($order->rateOnDelivery());
+
+        $this->get(route('orders.receipt', $order->id))->assertOk()
+            ->assertSee('on the day of delivery')->assertDontSee('fixed at the time of ordering')->assertSee('final at delivery-day rate');
+        $this->get(route('orders.receipt', [$order->id, 'payment' => $order->payments()->first()->id]))->assertOk()
+            ->assertSee('on the day of delivery')->assertSee('rate / g (est.)');
+
+        // Order page: delivery form uses today's rate, not the booking rate; customer can fix the rate later
+        $page = $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Rate on delivery day')->assertSee('Fix rate now');
+        $this->assertStringContainsString('rate: 7400', $page->getContent());
+
+        $this->post(route('orders.fixrate', $order->id), ['fix_rate' => 7350])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('fixed', $order->rate_type);
+        $this->assertEquals(7350, $order->locked_rate);
+        $this->get(route('orders.show', $order->id))->assertDontSee('Fix rate now')->assertSee('Rate fixed');
+    }
 }
