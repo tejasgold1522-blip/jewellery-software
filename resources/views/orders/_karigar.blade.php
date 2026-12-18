@@ -11,7 +11,8 @@
         <h2 class="font-bold text-slate-800">🔨 Karigar &amp; metal</h2>
         <div class="flex items-center gap-3">
             @if($order->karigar)
-                <a href="{{ route($rp . 'jobslip', $order->id) }}" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">🖨️ Job slip for karigar</a>
+                <a href="{{ route($rp . 'jobslip', $order->id) }}" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">🖨️ Job slip (thermal)</a>
+                <a href="{{ route($rp . 'jobslip', [$order->id, 'size' => 'a5']) }}" class="bg-violet-100 hover:bg-violet-200 text-violet-800 text-xs font-bold px-3 py-1.5 rounded-lg">📄 A5 job sheet</a>
             @endif
             <a href="{{ route($rp . 'karigars') }}" class="text-xs text-indigo-600 hover:underline">All karigar balances →</a>
         </div>

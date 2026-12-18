@@ -302,13 +302,14 @@ class CustomOrderController extends Controller
         ]);
     }
 
-    /** A5 job slip for the karigar: design photos and everything needed to make the piece; no prices, no customer details. */
+    /** Job slip for the karigar (thermal, or A5): design photos and everything needed to make the piece; no prices, no customer details. */
     public function jobSlip(int $order, Request $request)
     {
         $order = CustomOrder::with(['karigar', 'branch', 'metalMoves', 'samples'])->findOrFail($order);
         abort_unless($order->karigar_id, 404);
 
-        return view('orders.jobslip', [
+        // Thermal 80mm by default; ?size=a5 for the A5 sheet with large photos
+        return view($request->query('size') === 'a5' ? 'orders.jobslip_a5' : 'orders.jobslip', [
             'order' => $order,
             'autoprint' => $request->boolean('autoprint'),
             'backUrl' => $this->route('show', $order->id),

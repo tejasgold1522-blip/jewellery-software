@@ -417,6 +417,13 @@ class CustomOrderDeskTest extends TestCase
             ->assertSee('Metal not given yet')
             ->assertDontSee('Order Customer')->assertDontSee('9888800001')->assertDontSee('75,000')->assertDontSee('7,000');
 
+        // A5 sheet on request: same details, large photos, no barcode / signatures, no prices
+        $this->get(route('orders.jobslip', [$order->id, 'size' => 'a5']))->assertOk()
+            ->assertSee('size: A5', false)->assertSee('KARIGAR JOB SLIP')->assertSee($order->order_no)
+            ->assertSee('Ruby centre stone, antique finish')->assertSee(route('orders.photo', [$order->id, 0]))->assertSee('1 ruby 4mm, 12 CZ')
+            ->assertDontSee('<svg', false)->assertDontSee('Karigar sign')->assertDontSee('Order Customer')->assertDontSee('75,000');
+        $this->get(route('orders.show', $order->id))->assertSee('A5 job sheet')->assertSee('Job slip (thermal)');
+
         // After metal is given, the slip lists it; the thermal voucher carries the design too
         $this->metal($order, ['type' => 'issue', 'move_weight' => 5, 'move_purity' => 99.5])->assertRedirect();
         $move = $order->fresh()->metalMoves->first();
