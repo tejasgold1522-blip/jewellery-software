@@ -45,6 +45,7 @@
     <span class="font-semibold">Karigar voucher {{ $move->voucher_no }} · Thermal 80mm</span>
     <div class="flex gap-2">
         <button onclick="window.print()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-1.5 rounded-lg">🖨️ Print (Ctrl+P)</button>
+        <a href="{{ route($rp . 'jobslip', $order->id) }}" class="bg-violet-600 hover:bg-violet-700 px-4 py-1.5 rounded-lg font-semibold">📄 Job slip with design (A5)</a>
         <a href="{{ $backUrl }}#karigar" id="back" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">← Order (F2)</a>
     </div>
 </div>
@@ -58,12 +59,28 @@
     @if($move->karigar?->phone)<div class="row"><span>Mobile</span><span>{{ $move->karigar->phone }}</span></div>@endif
     <div class="row"><span>Order</span><span>{{ $order->order_no }}</span></div>
     <div class="dash"></div>
-    <div><b>{{ $order->title }}</b> ({{ $order->metal_type }} {{ $order->purity }})</div>
-    @if($order->design_notes && $move->type === 'issue')
-        <div style="white-space: pre-line; font-size: 11px">{{ \Illuminate\Support\Str::limit($order->design_notes, 240) }}</div>
-    @endif
-    @if($order->expected_delivery && $move->type === 'issue')
-        <div class="row"><span>Customer delivery</span><b>{{ $order->expected_delivery->format('d-m-Y') }}</b></div>
+    <div><b>{{ $order->title }}</b> ({{ $order->metal_type }} {{ $touchLabel }})</div>
+    @if($move->type === 'issue')
+        @if($order->photos)
+            <img src="{{ route($rp . 'photo', [$order->id, array_key_first((array) $order->photos)]) }}" alt="Design" style="width: 100%; max-height: 60mm; object-fit: contain; margin: 3px 0; filter: grayscale(1) contrast(1.3)">
+            @if(count((array) $order->photos) > 1)<div style="font-size: 10px">+ {{ count((array) $order->photos) - 1 }} more photo(s) on the job slip</div>@endif
+        @endif
+        @if($order->design_notes)
+            <div style="white-space: pre-line; font-size: 11px">{{ $order->design_notes }}</div>
+        @endif
+        @if((float) $order->estimated_weight > 0)
+            <div class="row"><span>Approx. weight</span><b>{{ $g($order->estimated_weight) }}</b></div>
+        @endif
+        @if($order->stone_details)
+            <div class="row"><span>Stones</span><span style="white-space: pre-line">{{ $order->stone_details }}</span></div>
+        @endif
+        @php($samplesOut = $order->samples->where('karigar_id', $move->karigar_id)->whereNull('returned_at'))
+        @if($samplesOut->isNotEmpty())
+            <div class="row"><span>Sample given</span><span>{{ $samplesOut->map(fn ($s) => $s->description . ($s->weight ? ' ' . $g($s->weight) : ''))->implode(', ') }}</span></div>
+        @endif
+        @if($order->expected_delivery)
+            <div class="row"><span>Needed by</span><b>{{ $order->expected_delivery->format('d-m-Y') }}</b></div>
+        @endif
     @endif
 
     <div class="box">

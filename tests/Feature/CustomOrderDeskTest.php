@@ -395,4 +395,35 @@ class CustomOrderDeskTest extends TestCase
         $this->delete(route('orders.samples.destroy', [$order->id, $sample->id]))->assertRedirect();
         $this->assertSame(0, $order->samples()->count());
     }
+
+    public function test_karigar_job_slip_shows_design_and_work_details_but_no_prices_or_customer(): void
+    {
+        $order = $this->book(['stone_details' => '1 ruby 4mm, 12 CZ']);
+        $rahim = User::where('role', 'artisan')->firstOrFail();
+        $rahim->update(['specialization' => 'Stone setting']);
+
+        // Assigning opens the job slip to print
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $rahim->id])
+            ->assertRedirect(route('orders.jobslip', $order->id));
+        $this->post(route('orders.samples.store', $order->id), ['sample_description' => 'Sample ring', 'sample_weight' => 3.2]);
+
+        $this->get(route('orders.jobslip', $order->id))->assertOk()
+            ->assertSee('KARIGAR JOB SLIP')->assertSee($order->order_no)
+            ->assertSee($rahim->name)->assertSee('Stone setting')
+            ->assertSee('Bridal necklace')->assertSee('Ruby centre stone, antique finish')
+            ->assertSee(route('orders.photo', [$order->id, 0]))
+            ->assertSee('Gold 22K (91.6%)')->assertSee('10.000 g')->assertSee('1 ruby 4mm, 12 CZ')
+            ->assertSee('Sample ring')->assertSee('25-12-2026')
+            ->assertSee('Metal not given yet')
+            ->assertDontSee('Order Customer')->assertDontSee('9888800001')->assertDontSee('75,000')->assertDontSee('7,000');
+
+        // After metal is given, the slip lists it; the thermal voucher carries the design too
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 5, 'move_purity' => 99.5])->assertRedirect();
+        $move = $order->fresh()->metalMoves->first();
+        $this->get(route('orders.jobslip', $order->id))->assertOk()->assertSee($move->voucher_no)->assertSee('Fine Gold with karigar')->assertDontSee('Metal not given yet');
+        $this->get(route('orders.voucher', [$order->id, $move->id]))->assertOk()
+            ->assertSee('Ruby centre stone, antique finish')->assertSee(route('orders.photo', [$order->id, 0]))
+            ->assertSee('1 ruby 4mm, 12 CZ')->assertSee('Sample ring')->assertSee('Job slip with design')
+            ->assertDontSee('Order Customer');
+    }
 }

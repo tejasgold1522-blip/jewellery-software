@@ -9,7 +9,12 @@
 <div class="bg-white rounded-xl border-2 border-amber-200 p-5 space-y-4" id="karigar">
     <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-bold text-slate-800">🔨 Karigar &amp; metal</h2>
-        <a href="{{ route($rp . 'karigars') }}" class="text-xs text-indigo-600 hover:underline">All karigar balances →</a>
+        <div class="flex items-center gap-3">
+            @if($order->karigar)
+                <a href="{{ route($rp . 'jobslip', $order->id) }}" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">🖨️ Job slip for karigar</a>
+            @endif
+            <a href="{{ route($rp . 'karigars') }}" class="text-xs text-indigo-600 hover:underline">All karigar balances →</a>
+        </div>
     </div>
 
     @error('karigar_id')<div class="text-rose-700 text-xs font-semibold">{{ $message }}</div>@enderror

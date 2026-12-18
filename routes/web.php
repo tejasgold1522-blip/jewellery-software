@@ -122,6 +122,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/orders/karigars', [CustomOrderController::class, 'storeKarigar'])->name('orders.karigars.store');
     Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
     Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
+    Route::get('/orders/{order}/karigar-slip', [CustomOrderController::class, 'jobSlip'])->whereNumber('order')->name('orders.jobslip');
     Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
     Route::post('/orders/{order}/samples', [CustomOrderController::class, 'giveSample'])->whereNumber('order')->name('orders.samples.store');
     Route::post('/orders/{order}/samples/{sample}/return', [CustomOrderController::class, 'returnSample'])->whereNumber(['order', 'sample'])->name('orders.samples.return');
@@ -239,6 +240,7 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::post('/orders/karigars', [CustomOrderController::class, 'storeKarigar'])->name('orders.karigars.store');
         Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
         Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
+        Route::get('/orders/{order}/karigar-slip', [CustomOrderController::class, 'jobSlip'])->whereNumber('order')->name('orders.jobslip');
         Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
         Route::post('/orders/{order}/samples', [CustomOrderController::class, 'giveSample'])->whereNumber('order')->name('orders.samples.store');
         Route::post('/orders/{order}/samples/{sample}/return', [CustomOrderController::class, 'returnSample'])->whereNumber(['order', 'sample'])->name('orders.samples.return');

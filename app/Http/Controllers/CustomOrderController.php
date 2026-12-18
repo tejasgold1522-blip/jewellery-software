@@ -143,6 +143,7 @@ class CustomOrderController extends Controller
             'purity' => 'required|string|max:10',
             'title' => 'required|string|max:120',
             'design_notes' => 'nullable|string|max:3000',
+            'stone_details' => 'nullable|string|max:255',
             'estimated_weight' => 'nullable|numeric|min:0',
             'locked_rate' => 'nullable|numeric|min:0',
             'wastage_pct' => 'nullable|numeric|min:0|max:100',
@@ -169,6 +170,7 @@ class CustomOrderController extends Controller
                 'customer_id' => $customer->id,
                 'title' => $data['title'],
                 'design_notes' => $data['design_notes'] ?? null,
+                'stone_details' => $data['stone_details'] ?? null,
                 'metal_type' => $data['metal_type'],
                 'purity' => $data['purity'],
                 'estimated_weight' => $data['estimated_weight'] ?? 0,
@@ -295,6 +297,19 @@ class CustomOrderController extends Controller
             'order' => $order,
             'payment' => $payment,
             'methods' => self::METHODS,
+            'autoprint' => $request->boolean('autoprint'),
+            'backUrl' => $this->route('show', $order->id),
+        ]);
+    }
+
+    /** A5 job slip for the karigar: design photos and everything needed to make the piece; no prices, no customer details. */
+    public function jobSlip(int $order, Request $request)
+    {
+        $order = CustomOrder::with(['karigar', 'branch', 'metalMoves', 'samples'])->findOrFail($order);
+        abort_unless($order->karigar_id, 404);
+
+        return view('orders.jobslip', [
+            'order' => $order,
             'autoprint' => $request->boolean('autoprint'),
             'backUrl' => $this->route('show', $order->id),
         ]);
@@ -451,7 +466,7 @@ class CustomOrderController extends Controller
         ]);
         $order->load('karigar');
 
-        return redirect($this->route('show', $order->id))->with('success', "{$order->order_no} assigned to {$order->karigar->name}.");
+        return redirect($this->route('jobslip', $order->id))->with('success', "{$order->order_no} assigned to {$order->karigar->name}.");
     }
 
     /** Metal issued to / returned by the karigar, or the finished piece received. Any purity. */
@@ -531,7 +546,7 @@ class CustomOrderController extends Controller
 
     public function voucher(int $order, int $move, Request $request)
     {
-        $order = CustomOrder::with(['customer', 'karigar', 'metalMoves'])->findOrFail($order);
+        $order = CustomOrder::with(['customer', 'karigar', 'metalMoves', 'samples'])->findOrFail($order);
         $move = $order->metalMoves->firstWhere('id', $move) ?? abort(404);
         $move->load('karigar');
 

@@ -64,6 +64,11 @@
                 <textarea name="design_notes" rows="4" placeholder="Size 14, ruby centre stone, antique finish, name engraving…"
                           class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2">{{ old('design_notes') }}</textarea>
             </label>
+            <label class="block">
+                <span class="text-xs font-semibold text-slate-600">Stone details <span class="font-normal text-slate-400">(optional — printed for the karigar)</span></span>
+                <input type="text" name="stone_details" value="{{ old('stone_details') }}" maxlength="255" placeholder="e.g. 1 ruby 4mm centre, 12 CZ 2mm"
+                       class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
+            </label>
 
             <div>
                 <span class="text-xs font-semibold text-slate-600">Photos (design reference / sketch) — up to 8</span>

@@ -38,6 +38,9 @@
             @if($order->design_notes)
                 <div class="mt-4 whitespace-pre-line bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-800">{{ $order->design_notes }}</div>
             @endif
+            @if($order->stone_details)
+                <div class="mt-2 text-sm"><span class="text-slate-500">Stones:</span> <b>{{ $order->stone_details }}</b></div>
+            @endif
 
             <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div class="rounded-lg bg-slate-50 border border-slate-200 p-3"><div class="text-[11px] uppercase text-slate-500 font-semibold">Approx. weight</div><div class="text-lg font-extrabold">{{ (float) $order->estimated_weight > 0 ? number_format($order->estimated_weight, 3) . ' g' : '—' }}</div>
