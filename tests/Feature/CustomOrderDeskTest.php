@@ -495,4 +495,71 @@ class CustomOrderDeskTest extends TestCase
         $this->assertEquals(7350, $order->locked_rate);
         $this->get(route('orders.show', $order->id))->assertDontSee('Fix rate now')->assertSee('Rate fixed');
     }
+
+    private function editData(CustomOrder $order, array $over = []): array
+    {
+        return $over + [
+            'customer_phone' => $order->customer->phone, 'customer_name' => $order->customer->name,
+            'metal_type' => $order->metal_type, 'purity' => $order->purity, 'title' => $order->title,
+            'design_notes' => $order->design_notes, 'estimated_weight' => $order->estimated_weight,
+            'locked_rate' => $order->locked_rate, 'rate_type' => $order->rate_type, 'wastage_pct' => $order->wastage_pct,
+            'making_charge_type' => $order->making_charge_type, 'making_charge' => $order->making_charge,
+            'estimated_amount' => $order->estimated_amount, 'expected_delivery' => $order->expected_delivery?->toDateString(),
+        ];
+    }
+
+    public function test_open_order_can_be_edited(): void
+    {
+        $order = $this->book();
+        $advance = $order->advanceTotal();
+        $firstPhoto = $order->photos[0];
+
+        $this->get(route('orders.show', $order->id))->assertSee('Edit order');
+        $this->get(route('orders.edit', $order->id))->assertOk()
+            ->assertSee('Edit Order ' . $order->order_no)->assertSee('Bridal necklace')->assertSee('Save changes')
+            ->assertSee('Remove')->assertDontSee('Book order');
+
+        $this->put(route('orders.update', $order->id), $this->editData($order, [
+            'customer_name' => 'Order Customer Renamed', 'title' => 'Bridal necklace set', 'design_notes' => 'Emerald now',
+            'stone_details' => '3 emeralds', 'purity' => '18K', 'estimated_weight' => 12, 'rate_type' => 'delivery',
+            'estimated_amount' => 90000, 'expected_delivery' => '2026-12-30', 'remove_photos' => [0],
+            'photos' => [$this->png('second.png')],
+        ]))->assertRedirect(route('orders.show', $order->id))->assertSessionHasNoErrors();
+
+        $order = $order->fresh(['customer', 'payments']);
+        $this->assertSame('Bridal necklace set', $order->title);
+        $this->assertSame('18K', $order->purity);
+        $this->assertSame('delivery', $order->rate_type);
+        $this->assertEquals(90000, $order->estimated_amount);
+        $this->assertSame('2026-12-30', $order->expected_delivery->toDateString());
+        $this->assertSame('Order Customer Renamed', $order->customer->name);
+        $this->assertCount(1, $order->photos);
+        $this->assertNotSame($firstPhoto, $order->photos[0]);
+        Storage::disk('local')->assertMissing($firstPhoto);
+        Storage::disk('local')->assertExists($order->photos[0]);
+        $this->assertEquals($advance, $order->advanceTotal()); // advances untouched
+
+        // New mobile number → order moves to that (new) customer
+        $this->put(route('orders.update', $order->id), $this->editData($order, ['customer_phone' => '9888800077', 'customer_name' => 'Other Person']))->assertSessionHasNoErrors();
+        $this->assertSame('9888800077', $order->fresh()->customer->phone);
+    }
+
+    public function test_edit_guards(): void
+    {
+        $order = $this->book();
+        $rahim = User::where('role', 'artisan')->firstOrFail();
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $rahim->id]);
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 5, 'move_purity' => 99.5]);
+
+        // Metal can't change once karigar metal is recorded
+        $this->put(route('orders.update', $order->id), $this->editData($order->fresh('customer'), ['metal_type' => 'Silver', 'purity' => '925']))
+            ->assertSessionHasErrors('metal_type');
+        $this->assertSame('Gold', $order->fresh()->metal_type);
+
+        // Delivered orders can't be edited
+        $this->metal($order, ['type' => 'return', 'move_weight' => 5, 'move_purity' => 99.5]);
+        $this->deliver($order, 'gst', ['paid_amount' => 55000])->assertSessionHasNoErrors();
+        $this->get(route('orders.edit', $order->id))->assertStatus(422);
+        $this->get(route('orders.show', $order->id))->assertDontSee('Edit order');
+    }
 }

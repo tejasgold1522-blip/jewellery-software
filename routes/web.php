@@ -111,6 +111,8 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/orders/new', [CustomOrderController::class, 'create'])->name('orders.create');
     Route::post('/orders', [CustomOrderController::class, 'store'])->name('orders.store');
     Route::get('/orders/{order}', [CustomOrderController::class, 'show'])->whereNumber('order')->name('orders.show');
+    Route::get('/orders/{order}/edit', [CustomOrderController::class, 'edit'])->whereNumber('order')->name('orders.edit');
+    Route::put('/orders/{order}', [CustomOrderController::class, 'update'])->whereNumber('order')->name('orders.update');
     Route::post('/orders/{order}/pay', [CustomOrderController::class, 'pay'])->whereNumber('order')->name('orders.pay');
     Route::post('/orders/{order}/status', [CustomOrderController::class, 'status'])->whereNumber('order')->name('orders.status');
     Route::post('/orders/{order}/fix-rate', [CustomOrderController::class, 'fixRate'])->whereNumber('order')->name('orders.fixrate');
@@ -233,6 +235,8 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::get('/orders/new', [CustomOrderController::class, 'create'])->name('orders.create');
         Route::post('/orders', [CustomOrderController::class, 'store'])->name('orders.store');
         Route::get('/orders/{order}', [CustomOrderController::class, 'show'])->whereNumber('order')->name('orders.show');
+        Route::get('/orders/{order}/edit', [CustomOrderController::class, 'edit'])->whereNumber('order')->name('orders.edit');
+        Route::put('/orders/{order}', [CustomOrderController::class, 'update'])->whereNumber('order')->name('orders.update');
         Route::post('/orders/{order}/pay', [CustomOrderController::class, 'pay'])->whereNumber('order')->name('orders.pay');
         Route::post('/orders/{order}/status', [CustomOrderController::class, 'status'])->whereNumber('order')->name('orders.status');
         Route::post('/orders/{order}/fix-rate', [CustomOrderController::class, 'fixRate'])->whereNumber('order')->name('orders.fixrate');

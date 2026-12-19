@@ -1,12 +1,21 @@
 @extends($ordersLayout ?? 'layouts.app')
 
-@section('header', 'New Custom Design Order')
-@section('title', 'New Order')
+@php($edit = $edit ?? null)
+@php($val = fn ($field, $default = null) => old($field, $edit ? $edit->{$field} : $default))
+@section('header', $edit ? 'Edit Order ' . $edit->order_no : 'New Custom Design Order')
+@section('title', $edit ? 'Edit ' . $edit->order_no : 'New Order')
 
 @section('content')
-<form action="{{ route($rp . 'store') }}" method="POST" enctype="multipart/form-data"
+<form action="{{ $edit ? route($rp . 'update', $edit->id) : route($rp . 'store') }}" method="POST" enctype="multipart/form-data"
       x-data="orderForm()" class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-sm">
     @csrf
+    @if($edit)
+        @method('PUT')
+        <div class="lg:col-span-3 flex items-center gap-3">
+            <a href="{{ route($rp . 'show', $edit->id) }}" class="text-slate-600 hover:underline">← Back to order {{ $edit->order_no }}</a>
+            <span class="text-xs text-slate-500">Advance receipts are not changed here.</span>
+        </div>
+    @endif
 
     @if($errors->any())
         <div class="lg:col-span-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg px-4 py-2 text-sm">
@@ -29,8 +38,8 @@
                 </label>
                 <label class="block">
                     <span class="text-xs font-semibold text-slate-600">Name <span x-show="known" class="text-emerald-600">· existing customer</span><span x-show="!known && phone.length > 5" class="text-amber-600">· new customer</span></span>
-                    <input type="text" name="customer_name" x-model="name" :readonly="known"
-                           class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-base" :class="known ? 'bg-slate-50' : ''">
+                    <input type="text" name="customer_name" x-model="name" :readonly="known && !editing"
+                           class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-base" :class="known && !editing ? 'bg-slate-50' : ''">
                 </label>
             </div>
         </div>
@@ -55,24 +64,32 @@
                 </label>
                 <label class="block flex-1 min-w-[200px]">
                     <span class="text-xs font-semibold text-slate-600">Item *</span>
-                    <input type="text" name="title" value="{{ old('title') }}" required placeholder="e.g. Bridal necklace, Ring, Anklet pair"
+                    <input type="text" name="title" value="{{ $val('title') }}" required placeholder="e.g. Bridal necklace, Ring, Anklet pair"
                            class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
                 </label>
             </div>
             <label class="block">
                 <span class="text-xs font-semibold text-slate-600">Description (design, size, stones, finish…)</span>
                 <textarea name="design_notes" rows="4" placeholder="Size 14, ruby centre stone, antique finish, name engraving…"
-                          class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2">{{ old('design_notes') }}</textarea>
+                          class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2">{{ $val('design_notes') }}</textarea>
             </label>
             <label class="block">
                 <span class="text-xs font-semibold text-slate-600">Stone details <span class="font-normal text-slate-400">(optional — printed for the karigar)</span></span>
-                <input type="text" name="stone_details" value="{{ old('stone_details') }}" maxlength="255" placeholder="e.g. 1 ruby 4mm centre, 12 CZ 2mm"
+                <input type="text" name="stone_details" value="{{ $val('stone_details') }}" maxlength="255" placeholder="e.g. 1 ruby 4mm centre, 12 CZ 2mm"
                        class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
             </label>
 
             <div>
                 <span class="text-xs font-semibold text-slate-600">Photos (design reference / sketch) — up to 8</span>
                 <div class="mt-1 flex flex-wrap gap-3 items-start">
+                    @if($edit)
+                        @foreach((array) $edit->photos as $i => $ph)
+                            <label class="relative w-24 cursor-pointer text-center text-[11px]">
+                                <img src="{{ route($rp . 'photo', [$edit->id, $i]) }}" class="w-24 h-24 object-cover rounded-lg border border-slate-200">
+                                <span class="mt-0.5 flex items-center justify-center gap-1 text-rose-700"><input type="checkbox" name="remove_photos[]" value="{{ $i }}" class="rounded" @checked(in_array((string) $i, (array) old('remove_photos', []), true))> Remove</span>
+                            </label>
+                        @endforeach
+                    @endif
                     <template x-for="(src, i) in previews" :key="i">
                         <img :src="src" class="w-24 h-24 object-cover rounded-lg border border-slate-200">
                     </template>
@@ -117,7 +134,7 @@
                     </div>
                 </div>
                 <label class="block"><span class="text-xs font-semibold text-slate-600">Delivery date</span>
-                    <input type="date" name="expected_delivery" value="{{ old('expected_delivery', now()->addDays(15)->toDateString()) }}" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+                    <input type="date" name="expected_delivery" value="{{ old('expected_delivery', $edit ? $edit->expected_delivery?->toDateString() : now()->addDays(15)->toDateString()) }}" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
             </div>
             <label class="block"><span class="text-xs font-semibold text-slate-600">Estimated amount ₹ *</span>
                 <input type="number" step="1" min="1" name="estimated_amount" x-model.number="amount" @input="amountTyped = true" required
@@ -125,6 +142,9 @@
             <p class="text-[11px] text-slate-500">Final bill is made at delivery on the actual weight. GST or non-GST is chosen then.</p>
         </div>
 
+        @if($edit)
+            <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-base">✔ Save changes</button>
+        @else
         <!-- Advance -->
         <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <h2 class="font-bold text-slate-800">Advance received</h2>
@@ -143,6 +163,7 @@
             </div>
             <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-base">✔ Book order &amp; print confirmation</button>
         </div>
+        @endif
     </div>
 </form>
 
@@ -153,18 +174,19 @@
         return {
             customers, rates,
             purities: @json($purities),
-            phone: @json(old('customer_phone', '')),
-            name: @json(old('customer_name', '')),
+            editing: @json((bool) $edit),
+            phone: @json(old('customer_phone', $edit?->customer?->phone ?? '')),
+            name: @json(old('customer_name', $edit?->customer?->name ?? '')),
             known: false,
-            metal: @json(old('metal_type', 'Gold')),
-            purity: @json(old('purity', '22K')),
-            weight: @json(old('estimated_weight') !== null ? (float) old('estimated_weight') : null),
-            rate: @json(old('locked_rate') !== null ? (float) old('locked_rate') : null),
-            rateType: @json(old('rate_type', 'fixed')),
-            mc: @json(old('making_charge') !== null ? (float) old('making_charge') : null),
-            wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : null),
-            mcType: @json(old('making_charge_type', 'per_gram')),
-            amount: @json(old('estimated_amount') !== null ? (float) old('estimated_amount') : null),
+            metal: @json($val('metal_type', 'Gold')),
+            purity: @json($val('purity', '22K')),
+            weight: @json($val('estimated_weight') !== null && (float) $val('estimated_weight') > 0 ? (float) $val('estimated_weight') : null),
+            rate: @json($val('locked_rate') !== null && (float) $val('locked_rate') > 0 ? (float) $val('locked_rate') : null),
+            rateType: @json($val('rate_type', 'fixed')),
+            mc: @json($val('making_charge') !== null && (float) $val('making_charge') > 0 ? (float) $val('making_charge') : null),
+            wastage: @json($val('wastage_pct') !== null && (float) $val('wastage_pct') > 0 ? (float) $val('wastage_pct') : null),
+            mcType: @json($val('making_charge_type', 'per_gram')),
+            amount: @json($val('estimated_amount') !== null ? (float) $val('estimated_amount') : null),
             advance: @json(old('advance') !== null ? (float) old('advance') : null),
             method: @json(old('method', 'cash')),
             touch: @json(\App\Models\CustomOrder::ORDER_TOUCH),

@@ -113,6 +113,100 @@ class CustomOrderController extends Controller
 
     public function create()
     {
+        return view('orders.create', $this->formData());
+    }
+
+    /** Change an open order: customer, design, photos, rate choice and estimate. Advances are untouched. */
+    public function edit(int $order)
+    {
+        $order = CustomOrder::with(['customer', 'metalMoves'])->findOrFail($order);
+        abort_unless($order->isOpen(), 422, 'This order is closed.');
+
+        return view('orders.create', $this->formData() + ['edit' => $order]);
+    }
+
+    public function update(int $order, Request $request)
+    {
+        $order = CustomOrder::with(['customer', 'metalMoves', 'payments'])->findOrFail($order);
+        abort_unless($order->isOpen(), 422, 'This order is closed.');
+
+        $data = $request->validate([
+            'customer_phone' => 'required|string|max:30',
+            'customer_name' => 'nullable|string|max:120',
+            'metal_type' => ['required', Rule::in(array_keys(QuickBillingController::PURITIES))],
+            'purity' => 'required|string|max:10',
+            'title' => 'required|string|max:120',
+            'design_notes' => 'nullable|string|max:3000',
+            'stone_details' => 'nullable|string|max:255',
+            'estimated_weight' => 'nullable|numeric|min:0',
+            'locked_rate' => 'nullable|numeric|min:0',
+            'rate_type' => 'nullable|in:fixed,delivery',
+            'wastage_pct' => 'nullable|numeric|min:0|max:100',
+            'making_charge_type' => 'nullable|in:per_gram,fixed',
+            'making_charge' => 'nullable|numeric|min:0',
+            'estimated_amount' => 'required|numeric|gt:0',
+            'expected_delivery' => 'nullable|date',
+            'remove_photos' => 'nullable|array',
+            'remove_photos.*' => 'integer|min:0',
+            'photos' => 'nullable|array|max:8',
+            'photos.*' => 'image|mimes:jpg,jpeg,png,webp|max:8192',
+        ], [
+            'customer_phone.required' => 'Enter the customer mobile number.',
+            'estimated_amount.gt' => 'Enter the estimated amount of the order.',
+        ]);
+
+        // The karigar's metal is counted in the order's metal: don't switch metal once metal has moved
+        if ($data['metal_type'] !== $order->metal_type && $order->metalMoves->isNotEmpty()) {
+            return back()->withInput()->withErrors(['metal_type' => "Metal can't be changed: karigar metal entries are already recorded in {$order->metal_type}."]);
+        }
+
+        $keep = array_values(array_diff_key((array) $order->photos, array_flip(array_map('intval', $data['remove_photos'] ?? []))));
+        if (count($keep) + count($request->file('photos', [])) > 8) {
+            return back()->withInput()->withErrors(['photos' => 'An order can have up to 8 photos. Remove some first.']);
+        }
+
+        $customer = QuickBillingController::resolveCustomer($data['customer_phone'], $data['customer_name'] ?? null);
+        // Name typed for an existing customer number updates that customer's name
+        if ($customer && !empty($data['customer_name']) && trim($data['customer_name']) !== $customer->name) {
+            $customer->update(['name' => trim($data['customer_name'])]);
+        }
+
+        $before = $order->only(['title', 'metal_type', 'purity', 'estimated_amount', 'locked_rate', 'rate_type', 'expected_delivery']);
+        $removed = array_diff((array) $order->photos, $keep);
+
+        DB::transaction(function () use ($order, $data, $customer, $keep, $request) {
+            $order->update([
+                'customer_id' => $customer->id,
+                'title' => $data['title'],
+                'design_notes' => $data['design_notes'] ?? null,
+                'stone_details' => $data['stone_details'] ?? null,
+                'metal_type' => $data['metal_type'],
+                'purity' => $data['purity'],
+                'estimated_weight' => $data['estimated_weight'] ?? 0,
+                'locked_rate' => $data['locked_rate'] ?? null,
+                'rate_type' => $data['rate_type'] ?? 'fixed',
+                'wastage_pct' => $data['wastage_pct'] ?? 0,
+                'making_charge_type' => $data['making_charge_type'] ?? 'per_gram',
+                'making_charge' => $data['making_charge'] ?? 0,
+                'estimated_amount' => $data['estimated_amount'],
+                'expected_delivery' => $data['expected_delivery'] ?? null,
+                'photos' => $keep,
+            ]);
+            $this->savePhotos($order, $request->file('photos', []));
+        });
+        foreach ($removed as $path) {
+            Storage::disk('local')->delete($path);
+        }
+
+        $changes = collect($before)->filter(fn ($v, $k) => (string) $v !== (string) $order->fresh()->{$k})->keys()->implode(', ');
+        AuditService::log('CustomOrder', 'edit', "Edited {$order->order_no}" . ($changes ? " ({$changes})" : ''), $order);
+
+        return redirect($this->route('show', $order->id))->with('success', "Order {$order->order_no} updated.");
+    }
+
+    /** Rates, customers and lists for the booking / edit form. */
+    private function formData(): array
+    {
         $branchId = Auth::user()?->branch_id ?? Branch::main()?->id;
         $rates = [];
         foreach (QuickBillingController::PURITIES as $metal => $purities) {
@@ -125,13 +219,13 @@ class CustomOrderController extends Controller
 
         $customers = \App\Models\Customer::orderBy('name')->get(['id', 'name', 'phone']);
 
-        return view('orders.create', [
+        return [
             'rates' => $rates,
             'customers' => $customers,
             'customerMap' => $customers->whereNotNull('phone')->pluck('name', 'phone'),
             'purities' => QuickBillingController::PURITIES,
             'methods' => self::METHODS,
-        ]);
+        ];
     }
 
     public function store(Request $request)
