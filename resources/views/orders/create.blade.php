@@ -98,7 +98,7 @@
             </label>
 
             <div>
-                <span class="text-xs font-semibold text-slate-600">Photos (design reference / sketch) — up to 8</span>
+                <span class="text-xs font-semibold text-slate-600">Photos (design reference / sketch) — up to 8 <span class="font-normal text-slate-400">· add one by one or several at once</span></span>
                 <div class="mt-1 flex flex-wrap gap-3 items-start">
                     @if($edit)
                         @foreach((array) $edit->photos as $i => $ph)
@@ -108,13 +108,18 @@
                             </label>
                         @endforeach
                     @endif
-                    <template x-for="(src, i) in previews" :key="i">
-                        <img :src="src" class="w-24 h-24 object-cover rounded-lg border border-slate-200">
+                    <template x-for="(src, i) in previews" :key="src">
+                        <div class="relative">
+                            <img :src="src" class="w-24 h-24 object-cover rounded-lg border border-slate-200">
+                            <button type="button" @click="removePhoto(i)" title="Remove photo" class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-rose-600 text-white text-xs font-bold shadow">✕</button>
+                        </div>
                     </template>
-                    <label class="w-24 h-24 rounded-lg border-2 border-dashed border-slate-300 hover:border-amber-400 flex flex-col items-center justify-center cursor-pointer text-slate-500 text-xs text-center">
-                        <span class="text-2xl">📷</span>Add photos
-                        <input type="file" name="photos[]" accept="image/*" multiple class="hidden" x-ref="photos" @change="preview($event)">
+                    <label x-show="previews.length < maxNew" class="w-24 h-24 rounded-lg border-2 border-dashed border-slate-300 hover:border-amber-400 flex flex-col items-center justify-center cursor-pointer text-slate-500 text-xs text-center">
+                        <span class="text-2xl">📷</span><span x-text="previews.length ? 'Add more' : 'Add photos'">Add photos</span>
+                        <input type="file" accept="image/*" multiple class="hidden" @change="addPhotos($event)">
                     </label>
+                    {{-- The files actually sent: kept in step with the picks above --}}
+                    <input type="file" name="photos[]" multiple class="hidden" x-ref="photos">
                 </div>
             </div>
         </div>
@@ -249,6 +254,8 @@
             },
             amountTyped: @json(old('estimated_amount') !== null),
             previews: [],
+            files: [],
+            maxNew: {{ 8 - ($edit ? count((array) $edit->photos) : 0) }},
             init() {
                 this.$watch(() => this.method === 'old_metal' ? this.omValue() : null, v => { if (v !== null) this.advance = v; });
                 if (!this.purities[this.metal].includes(this.purity)) this.purity = this.purities[this.metal][0];
@@ -274,9 +281,26 @@
                 const making = this.mcType === 'fixed' ? (+this.mc || 0) : w * (+this.mc || 0);
                 if (w > 0) this.amount = Math.round(w * rate + wastageWt * rate + making);
             },
-            preview(e) {
-                this.previews = [];
-                [...e.target.files].slice(0, 8).forEach(f => this.previews.push(URL.createObjectURL(f)));
+            // Each pick adds to the photos already chosen (up to 8 per order)
+            addPhotos(e) {
+                for (const f of [...e.target.files]) {
+                    if (this.files.length >= this.maxNew) { alert('Up to 8 photos per order.'); break; }
+                    this.files.push(f);
+                    this.previews.push(URL.createObjectURL(f));
+                }
+                e.target.value = '';
+                this.syncPhotos();
+            },
+            removePhoto(i) {
+                URL.revokeObjectURL(this.previews[i]);
+                this.files.splice(i, 1);
+                this.previews.splice(i, 1);
+                this.syncPhotos();
+            },
+            syncPhotos() {
+                const dt = new DataTransfer();
+                this.files.forEach(f => dt.items.add(f));
+                this.$refs.photos.files = dt.files;
             },
         };
     }
