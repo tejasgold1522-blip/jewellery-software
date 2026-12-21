@@ -570,17 +570,17 @@ class CustomOrderDeskTest extends TestCase
         $this->post(route('orders.assign', $order->id), ['karigar_id' => $rahim->id]);
         $this->metal($order, ['type' => 'issue', 'move_weight' => 10, 'move_purity' => 99.5])->assertRedirect(); // 9.950 fine
 
-        // Piece 10 g at 91.6 → 9.160 fine, fixed wastage 0.350 g fine (the % box is ignored)
+        // Piece 10 g at 91.6 → 9.160 fine, fixed wastage 0.350 g of 22K = 0.321 fine (the % box is ignored)
         $this->metal($order, ['type' => 'receive', 'move_weight' => 10, 'move_purity' => 91.6,
             'move_wastage_type' => 'fixed', 'move_wastage_g' => 0.35, 'move_wastage' => 5])->assertRedirect();
         $order = $order->fresh()->load('metalMoves');
         $piece = $order->pieceReceived();
-        $this->assertEquals(0.35, (float) $piece->wastage_fine);
+        $this->assertEquals(0.321, (float) $piece->wastage_fine);
         $this->assertEquals(0, (float) $piece->wastage_pct);
-        $this->assertEquals(round(9.95 - 9.16 - 0.35, 3), $order->karigarFineBalance()['Gold']);
+        $this->assertEquals(round(9.95 - 9.16 - 0.321, 3), $order->karigarFineBalance()['Gold']);
 
-        $this->get(route('orders.show', $order->id))->assertSee('Wastage fixed 0.350 g');
-        $this->get(route('orders.voucher', [$order->id, $piece->id]))->assertSee('Wastage (fixed)')->assertSee('0.350 g');
+        $this->get(route('orders.show', $order->id))->assertSee('Wastage fixed 0.350 g (91.6%) = 0.321 g fine');
+        $this->get(route('orders.voucher', [$order->id, $piece->id]))->assertSee('Wastage (fixed 0.350 g @ 91.6%)')->assertSee('0.321 g');
 
         // Percent still works as before
         $this->delete(route('orders.metal.destroy', [$order->id, $piece->id]));

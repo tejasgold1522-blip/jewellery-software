@@ -96,7 +96,7 @@
             <div class="row big"><span>= {{ $touchLabel }}</span><span>{{ $g($order->inOrderPurity((float) $move->fine_weight)) }}</span></div>
         @endif
         @if((float) $move->wastage_fine > 0)
-            <div class="row"><span>{{ (float) $move->wastage_pct > 0 ? 'Wastage ' . $pct($move->wastage_pct) : 'Wastage (fixed)' }}</span><span>{{ $g($move->wastage_fine) }}</span></div>
+            <div class="row"><span>{{ (float) $move->wastage_pct > 0 ? 'Wastage ' . $pct($move->wastage_pct) : 'Wastage (fixed ' . $g((float) $move->purity_pct > 0 ? $move->wastage_fine * 100 / $move->purity_pct : $move->wastage_fine) . ' @ ' . (float) $move->purity_pct . '%)' }}</span><span>{{ $g($move->wastage_fine) }}</span></div>
         @endif
         @if((float) $move->labour_charge > 0)
             <div class="row"><span>Labour</span><span>₹{{ \App\Support\Inr::format((float) $move->labour_charge, 2) }}</span></div>

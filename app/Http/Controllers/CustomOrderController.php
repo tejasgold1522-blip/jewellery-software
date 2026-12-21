@@ -600,7 +600,7 @@ class CustomOrderController extends Controller
             'move_stone' => 'nullable|numeric|min:0',
             'move_purity' => 'required|numeric|gt:0|max:100',
             'move_wastage' => 'nullable|numeric|min:0|max:50',
-            // Karigar wastage as % of the net weight, or a fixed number of fine grams
+            // Karigar wastage as % of the net weight, or fixed grams of the piece's own purity (e.g. 0.260 g of 22K)
             'move_wastage_type' => 'nullable|in:pct,fixed',
             'move_wastage_g' => 'nullable|numeric|min:0',
             'move_labour' => 'nullable|numeric|min:0',
@@ -619,7 +619,7 @@ class CustomOrderController extends Controller
         $fine = round($net * (float) $data['move_purity'] / 100, 3);
         $fixedWastage = $isReceive && ($data['move_wastage_type'] ?? 'pct') === 'fixed';
         $wastageFine = !$isReceive ? 0.0 : ($fixedWastage
-            ? round((float) ($data['move_wastage_g'] ?? 0), 3)
+            ? round((float) ($data['move_wastage_g'] ?? 0) * (float) $data['move_purity'] / 100, 3)
             : round($net * (float) ($data['move_wastage'] ?? 0) / 100, 3));
 
         if ($data['type'] === 'return') {

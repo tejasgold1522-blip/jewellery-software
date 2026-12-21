@@ -104,15 +104,15 @@
                         <input type="number" step="0.001" min="0" name="move_weight" x-model.number="weight" required class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-bold"></label>
                     <label class="block" x-show="type === 'receive'"><span class="text-[11px] font-semibold text-slate-600">Stone wt (g)</span>
                         <input type="number" step="0.001" min="0" name="move_stone" x-model.number="stone" :disabled="type !== 'receive'" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
-                    <div class="block col-span-2" x-show="type === 'receive'"><span class="text-[11px] font-semibold text-slate-600">Karigar wastage <span class="font-normal text-slate-400">— % of net wt, or fixed grams (fine)</span></span>
+                    <div class="block col-span-2" x-show="type === 'receive'"><span class="text-[11px] font-semibold text-slate-600">Karigar wastage <span class="font-normal text-slate-400">— % of net wt, or fixed grams of this purity</span></span>
                         <input type="hidden" name="move_wastage_type" :value="wastageType" :disabled="type !== 'receive'">
                         <div class="mt-0.5 flex">
-                            <select x-model="wastageType" :disabled="type !== 'receive'" title="% of net weight, or fixed grams (fine)" class="shrink-0 w-24 bg-slate-100 border border-r-0 border-slate-300 rounded-l-lg px-1 py-1.5 text-xs font-bold">
+                            <select x-model="wastageType" :disabled="type !== 'receive'" title="% of net weight, or fixed grams at the piece purity" class="shrink-0 w-24 bg-slate-100 border border-r-0 border-slate-300 rounded-l-lg px-1 py-1.5 text-xs font-bold">
                                 <option value="pct">%</option>
                                 <option value="fixed">Fixed g</option>
                             </select>
                             <input x-show="wastageType === 'pct'" type="number" step="0.01" min="0" name="move_wastage" x-model.number="wastage" :disabled="type !== 'receive' || wastageType !== 'pct'" placeholder="%" class="w-full min-w-0 bg-white border border-slate-300 rounded-r-lg px-2 py-1.5">
-                            <input x-show="wastageType === 'fixed'" type="number" step="0.001" min="0" name="move_wastage_g" x-model.number="wastageG" :disabled="type !== 'receive' || wastageType !== 'fixed'" placeholder="fixed g" class="w-full min-w-0 bg-white border border-slate-300 rounded-r-lg px-2 py-1.5">
+                            <input x-show="wastageType === 'fixed'" type="number" step="0.001" min="0" name="move_wastage_g" x-model.number="wastageG" :disabled="type !== 'receive' || wastageType !== 'fixed'" placeholder="g at this purity" class="w-full min-w-0 bg-white border border-slate-300 rounded-r-lg px-2 py-1.5">
                         </div></div>
                     <label class="block" x-show="type === 'receive'"><span class="text-[11px] font-semibold text-slate-600">Labour ₹</span>
                         <input type="number" step="1" min="0" name="move_labour" :disabled="type !== 'receive'" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
@@ -121,7 +121,7 @@
 
                 <div class="rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-2 space-y-0.5">
                     <div class="flex justify-between"><span>Fine <span x-text="metal"></span> (<span x-text="net().toFixed(3)"></span> g × <span x-text="purity || 0"></span>%)</span><b x-text="fine().toFixed(3) + ' g'"></b></div>
-                    <div class="flex justify-between" x-show="type === 'receive' && wastageFine() > 0"><span x-text="wastageType === 'fixed' ? 'Wastage allowed (fixed)' : 'Wastage allowed (' + (wastage || 0) + '%)'">Wastage allowed</span><b x-text="wastageFine().toFixed(3) + ' g'"></b></div>
+                    <div class="flex justify-between" x-show="type === 'receive' && wastageFine() > 0"><span x-text="wastageType === 'fixed' ? 'Wastage allowed (' + (+wastageG || 0).toFixed(3) + ' g × ' + purity + '%)' : 'Wastage allowed (' + (wastage || 0) + '%)'">Wastage allowed</span><b x-text="wastageFine().toFixed(3) + ' g'"></b></div>
                     <div class="flex justify-between" x-show="metal === orderMetal"><span>= in order purity {{ $touchLabel }}</span><b class="text-indigo-800" x-text="inOrder(fine()).toFixed(3) + ' g'"></b></div>
                     <div class="flex justify-between border-t border-indigo-200 pt-0.5"><span x-text="after() < -0.0005 ? 'Fine to give karigar after this' : 'Fine with karigar after this'"></span><b x-text="Math.abs(after()).toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-amber-700' : 'text-rose-700'"></b></div>
                     <div class="flex justify-between" x-show="metal === orderMetal"><span x-text="after() < -0.0005 ? '= {{ $order->purity }} to give karigar after this' : '= {{ $order->purity }} with karigar after this'"></span><b x-text="inOrder(Math.abs(after())).toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-amber-700' : 'text-rose-700'"></b></div>
@@ -145,7 +145,7 @@
                             <span class="font-semibold {{ $m->type === 'issue' ? 'text-amber-700' : ($m->type === 'return' ? 'text-sky-700' : 'text-emerald-700') }}">{{ \App\Models\CustomOrderMetalMove::TYPES[$m->type] }}</span>
                             · {{ $m->metal_type }}{{ $m->form ? ' · ' . $m->form : '' }} · {{ $m->karigar->name ?? '' }}
                             @if($m->type === 'receive' && ((float) $m->wastage_fine > 0 || (float) $m->labour_charge > 0))
-                                <div class="text-slate-500">{{ (float) $m->wastage_pct > 0 ? 'Wastage ' . (float) $m->wastage_pct . '% = ' . $fine3($m->wastage_fine) . ' g' : ((float) $m->wastage_fine > 0 ? 'Wastage fixed ' . $fine3($m->wastage_fine) . ' g' : '') }}{{ (float) $m->labour_charge > 0 ? ((float) $m->wastage_fine > 0 ? ' · ' : '') . 'Labour ₹' . number_format($m->labour_charge, 0) : '' }}</div>
+                                <div class="text-slate-500">{{ (float) $m->wastage_pct > 0 ? 'Wastage ' . (float) $m->wastage_pct . '% = ' . $fine3($m->wastage_fine) . ' g' : ((float) $m->wastage_fine > 0 ? 'Wastage fixed ' . $fine3((float) $m->purity_pct > 0 ? $m->wastage_fine * 100 / $m->purity_pct : $m->wastage_fine) . ' g (' . (float) $m->purity_pct . '%) = ' . $fine3($m->wastage_fine) . ' g fine' : '') }}{{ (float) $m->labour_charge > 0 ? ((float) $m->wastage_fine > 0 ? ' · ' : '') . 'Labour ₹' . number_format($m->labour_charge, 0) : '' }}</div>
                             @endif
                         </td>
                         <td class="text-right">{{ $fine3($m->weight) }}{{ (float) $m->stone_weight > 0 ? ' (−' . $fine3($m->stone_weight) . ' st)' : '' }}</td>
@@ -188,7 +188,7 @@
             wastageFine() {
                 if (this.type !== 'receive') return 0;
                 return this.wastageType === 'fixed'
-                    ? Math.round((+this.wastageG || 0) * 1000) / 1000
+                    ? Math.round((+this.wastageG || 0) * (+this.purity || 0) / 100 * 1000) / 1000
                     : Math.round(this.net() * (+this.wastage || 0) / 100 * 1000) / 1000;
             },
             after() {
