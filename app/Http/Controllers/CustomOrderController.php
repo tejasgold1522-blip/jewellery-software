@@ -883,6 +883,24 @@ class CustomOrderController extends Controller
         return redirect($this->route('show', $order->id) . '#karigar')->with('success', 'Sample entry removed.');
     }
 
+    /** Opens WhatsApp with the "order ready" message for the customer and notes when it was sent. */
+    public function whatsappReady(int $order)
+    {
+        $order = CustomOrder::with(['customer', 'payments', 'branch'])->findOrFail($order);
+        $number = $order->whatsappNumber();
+        if (!$number) {
+            return redirect($this->route('show', $order->id))->withErrors(['whatsapp' => 'The customer has no valid mobile number. Edit the order to add it.']);
+        }
+        $branch = $order->branch ?? \App\Models\Branch::main();
+        $shop = \App\Models\Setting::get('business_name') ?: ($branch->name ?? config('app.name'));
+        $text = $order->readyMessage($shop, $branch?->phone);
+
+        $order->forceFill(['ready_notified_at' => now()])->save();
+        AuditService::log('CustomOrder', 'whatsapp_ready', "Ready message sent on WhatsApp for {$order->order_no}", $order);
+
+        return redirect()->away('https://wa.me/' . $number . '?text=' . rawurlencode($text));
+    }
+
     /** Piece handed over by the karigar goes to the hallmarking centre; prints the thermal hallmark slip. */
     public function sendToHallmark(int $order)
     {

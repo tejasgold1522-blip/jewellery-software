@@ -86,6 +86,25 @@
             </div>
         </div>
 
+        @error('whatsapp')<div class="bg-rose-50 border border-rose-200 text-rose-800 rounded-lg px-4 py-2 text-sm">{{ $message }}</div>@enderror
+        @if($order->status === 'ready')
+            {{-- Tell the customer: opens WhatsApp with the message ready to send --}}
+            <div class="bg-emerald-50 rounded-xl border-2 border-emerald-300 p-4 flex flex-wrap items-center gap-3 text-sm" id="whatsapp">
+                <div class="flex-1 min-w-[14rem]">
+                    <div class="font-bold text-emerald-900">✅ Order is ready — tell the customer</div>
+                    <div class="text-xs text-emerald-800">
+                        @if($order->ready_notified_at)
+                            WhatsApp message sent {{ $order->ready_notified_at->format('d-m-Y h:i A') }}.
+                        @else
+                            Opens WhatsApp with the message to {{ $order->customer->name ?? 'the customer' }} ({{ $order->customer->phone ?? 'no number' }}). Check it and tap send.
+                        @endif
+                    </div>
+                </div>
+                <a href="{{ route($rp . 'whatsapp.ready', $order->id) }}" target="_blank" rel="noopener" onclick="setTimeout(() => location.reload(), 1500)"
+                   class="bg-[#25D366] hover:bg-[#1ebe5b] text-white font-extrabold px-4 py-2 rounded-lg">💬 {{ $order->ready_notified_at ? 'Send again' : 'Send on WhatsApp' }}</a>
+            </div>
+        @endif
+
         @if($order->rateOnDelivery() && $order->isOpen())
             <form action="{{ route($rp . 'fixrate', $order->id) }}" method="POST" class="bg-amber-50 rounded-xl border border-amber-300 p-4 flex flex-wrap items-center gap-3 text-sm">
                 @csrf

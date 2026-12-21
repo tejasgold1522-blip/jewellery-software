@@ -56,6 +56,7 @@ class CustomOrder extends Model
             'assigned_at' => 'datetime',
             'hallmark_sent_at' => 'datetime',
             'hallmark_back_at' => 'datetime',
+            'ready_notified_at' => 'datetime',
             'is_gst' => 'boolean',
             'photos' => 'array',
             'items' => 'array',
@@ -234,6 +235,42 @@ class CustomOrder extends Model
     }
 
     /** Estimated balance still to pay (estimate − advances), never below zero. */
+    /** Customer mobile for WhatsApp: 10-digit Indian numbers get the 91 country code. */
+    public function whatsappNumber(): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) ($this->customer->phone ?? ''));
+        $digits = ltrim($digits, '0');
+        if (strlen($digits) === 10) {
+            $digits = '91' . $digits;
+        }
+
+        return strlen($digits) >= 11 ? $digits : null;
+    }
+
+    /** "Your order is ready" message for the customer. */
+    public function readyMessage(string $shopName, ?string $shopPhone = null): string
+    {
+        $items = array_column($this->itemList(), 'name');
+        $advance = $this->advanceTotal();
+        $lines = [
+            'Dear ' . ($this->customer->name ?? 'Customer') . ',',
+            '',
+            "Your order *{$this->order_no}* is ready for delivery.",
+            (count($items) > 1 ? 'Items: ' : 'Item: ') . implode(', ', $items),
+        ];
+        if ($advance > 0) {
+            $lines[] = 'Advance paid: Rs. ' . \App\Support\Inr::format($advance, 0);
+        }
+        $lines[] = '';
+        $lines[] = 'Please visit us to collect it. The final bill is made on the actual weight'
+            . ($this->rateOnDelivery() ? ' at the gold rate of the day of delivery.' : '.');
+        $lines[] = '';
+        $lines[] = 'Thank you,';
+        $lines[] = $shopName . ($shopPhone ? "\nPh: {$shopPhone}" : '');
+
+        return implode("\n", $lines);
+    }
+
     public function pendingAmount(): float
     {
         return max(0, round((float) $this->estimated_amount - $this->advanceTotal(), 2));

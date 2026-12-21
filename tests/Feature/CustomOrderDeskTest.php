@@ -725,4 +725,28 @@ class CustomOrderDeskTest extends TestCase
         $this->assertSame([$k->id, $k->id], [$order->itemKarigarId(0), $order->itemKarigarId(1)]);
         $this->get(route('orders.jobslip', ['order' => $order->id, 'karigar' => $k->id]))->assertOk()->assertSee('1. Chain')->assertSee('2. Ring');
     }
+
+    public function test_whatsapp_message_when_order_is_ready(): void
+    {
+        $order = $this->book(['items' => [['name' => 'Chain'], ['name' => 'Ring']]]);
+        $this->get(route('orders.show', $order->id))->assertDontSee('Send on WhatsApp');
+
+        $this->post(route('orders.status', $order->id), ['status' => 'ready']);
+        $this->get(route('orders.show', $order->id))->assertSee('Order is ready')->assertSee('Send on WhatsApp');
+
+        $res = $this->get(route('orders.whatsapp.ready', $order->id));
+        $url = $res->headers->get('Location');
+        $this->assertStringStartsWith('https://wa.me/919888800001?text=', $url);
+        $text = rawurldecode(substr($url, strpos($url, '=') + 1));
+        $this->assertStringContainsString('Dear Order Customer', $text);
+        $this->assertStringContainsString($order->order_no, $text);
+        $this->assertStringContainsString('Items: Chain, Ring', $text);
+        $this->assertStringContainsString("Advance paid: Rs. 20,000\n", $text);
+        $this->assertNotNull($order->fresh()->ready_notified_at);
+        $this->get(route('orders.show', $order->id))->assertSee('WhatsApp message sent')->assertSee('Send again');
+
+        // No usable number → back with a message
+        $order->customer->update(['phone' => '0']);
+        $this->get(route('orders.whatsapp.ready', $order->id))->assertRedirect(route('orders.show', $order->id))->assertSessionHasErrors('whatsapp');
+    }
 }
