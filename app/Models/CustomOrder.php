@@ -58,7 +58,31 @@ class CustomOrder extends Model
             'hallmark_back_at' => 'datetime',
             'is_gst' => 'boolean',
             'photos' => 'array',
+            'items' => 'array',
         ];
+    }
+
+    /** Pieces on this order: [{name, weight, notes}]. Older single-item orders fall back to the title. */
+    public function itemList(): array
+    {
+        $items = array_values(array_filter((array) $this->items, fn ($i) => trim($i['name'] ?? '') !== ''));
+
+        return $items ?: [['name' => (string) $this->title, 'weight' => (float) $this->estimated_weight, 'notes' => null]];
+    }
+
+    public function wastageFixed(): bool
+    {
+        return $this->wastage_type === 'fixed';
+    }
+
+    /** "Wastage 8%" or "Wastage 1.500 g", or '' when none. */
+    public function wastageLabel(): string
+    {
+        if ($this->wastageFixed()) {
+            return (float) $this->wastage_g > 0 ? 'Wastage ' . number_format((float) $this->wastage_g, 3) . ' g' : '';
+        }
+
+        return (float) $this->wastage_pct > 0 ? 'Wastage ' . rtrim(rtrim(number_format((float) $this->wastage_pct, 2), '0'), '.') . '%' : '';
     }
 
     /** The private (non-GST) panel sees every order; the main app hides orders billed without GST. */

@@ -112,7 +112,7 @@ class CustomOrderDeskTest extends TestCase
         $this->assertEquals(8, (float) $order->wastage_pct);
         $this->assertSame('fixed', $order->making_charge_type);
 
-        $this->get(route('orders.create'))->assertOk()->assertSee('Wastage %')->assertSee('Fixed ₹', false);
+        $this->get(route('orders.create'))->assertOk()->assertSee('Fixed g')->assertSee('Fixed ₹', false)->assertSee('Add another item');
         // Delivery form starts from the order's wastage and making type
         $this->get(route('orders.show', $order->id))->assertOk()
             ->assertSee('Wastage 8%')->assertSee('₹3,500 fixed', false)
@@ -601,5 +601,61 @@ class CustomOrderDeskTest extends TestCase
         $piece = $order->fresh()->load('metalMoves')->pieceReceived();
         $this->assertEquals(0.2, (float) $piece->wastage_fine);
         $this->assertEquals(2, (float) $piece->wastage_pct);
+    }
+
+    public function test_order_with_several_items_and_fixed_wastage(): void
+    {
+        $order = $this->book([
+            'items' => [
+                ['name' => 'Ring', 'weight' => 4, 'notes' => 'size 12'],
+                ['name' => 'Chain', 'weight' => 10, 'notes' => ''],
+                ['name' => '', 'weight' => 2], // empty row ignored
+                ['name' => 'Earrings', 'weight' => 3],
+            ],
+            'wastage_type' => 'fixed', 'wastage_g' => 1.5, 'wastage_pct' => 8,
+        ]);
+        $this->assertCount(3, $order->items);
+        $this->assertSame('Ring, Chain, Earrings', $order->title);
+        $this->assertEquals(17, (float) $order->estimated_weight);
+        $this->assertSame('fixed', $order->wastage_type);
+        $this->assertEquals(1.5, (float) $order->wastage_g);
+        $this->assertEquals(0, (float) $order->wastage_pct);
+        $this->assertSame('Wastage 1.500 g', $order->wastageLabel());
+
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Wastage 1.500 g')
+            ->assertSeeInOrder(['Ring', 'size 12', 'Chain', 'Earrings']);
+        $this->get(route('orders.receipt', $order->id))->assertOk()->assertSee('3 items')->assertSee('1.500 g (fixed)');
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => User::where('role', 'artisan')->firstOrFail()->id]);
+        $this->get(route('orders.jobslip', $order->id))->assertOk()->assertSeeInOrder(['1. Ring', 'size 12', '2. Chain', '3. Earrings']);
+        $this->get(route('orders.edit', $order->id))->assertOk()->assertSee('"name":"Earrings"', false);
+
+        // No item at all is refused
+        $this->post(route('orders.store'), ['customer_phone' => '9888800001', 'metal_type' => 'Gold', 'purity' => '22K',
+            'items' => [['name' => '']], 'estimated_amount' => 1000])->assertSessionHasErrors('items');
+
+        // Bill: one line per item; fixed 1.700 g wastage and fixed ₹3,000 making shared by net weight
+        $this->deliver($order, 'gst', [
+            'lines' => [['weight' => 4], ['weight' => 10.5, 'stone' => 0.5], ['weight' => 3]],
+            'wastage_type' => 'fixed', 'wastage_g' => 1.7, 'mc_type' => 'fixed', 'mc_value' => 3000, 'paid_amount' => 200000,
+        ])->assertSessionHasNoErrors();
+        $invoice = Invoice::allBooks()->with('items')->findOrFail($order->fresh()->invoice_id);
+        $this->assertSame(['Ring', 'Chain', 'Earrings'], $invoice->items->pluck('product_name')->all());
+        $this->assertEquals(17, round($invoice->items->sum('net_weight'), 3));
+        $this->assertEquals(1.7, round($invoice->items->sum('wastage_weight'), 3));
+        $this->assertEquals(3000, round($invoice->items->sum('making_charge_amount'), 2));
+        $this->assertEquals((17 + 1.7) * 7000 + 3000, round($invoice->items->sum('taxable_value'), 2));
+    }
+
+    public function test_delivery_with_percent_wastage_on_each_item(): void
+    {
+        $order = $this->book(['items' => [['name' => 'Ring', 'weight' => 4], ['name' => 'Chain', 'weight' => 6]], 'wastage_pct' => 10]);
+        $this->deliver($order, 'gst', ['lines' => [['weight' => 4], ['weight' => 6]], 'wastage_pct' => 10, 'paid_amount' => 100000])->assertSessionHasNoErrors();
+        $invoice = Invoice::allBooks()->with('items')->findOrFail($order->fresh()->invoice_id);
+        $this->assertCount(2, $invoice->items);
+        $this->assertEquals(1.0, round($invoice->items->sum('wastage_weight'), 3));
+
+        // A missing weight on any item is refused
+        $other = $this->book(['items' => [['name' => 'Ring'], ['name' => 'Chain']]]);
+        $this->deliver($other, 'gst', ['lines' => [['weight' => 4], ['weight' => '']]])->assertSessionHasErrors('lines.1.weight');
     }
 }

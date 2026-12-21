@@ -40,7 +40,9 @@
     <div style="text-align: center" class="huge">{{ $order->customer->name ?? '' }}</div>
     <div style="text-align: center" class="huge">{{ $order->customer->phone ?? '' }}</div>
     <div class="dash"></div>
-    <div style="text-align: center" class="big">{{ $order->title }}</div>
+    @foreach($order->itemList() as $it)
+        <div style="text-align: center" class="big">{{ $it['name'] }}</div>
+    @endforeach
 </div>
 
 <script>

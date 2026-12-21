@@ -67,7 +67,15 @@
 
     <div class="py-2 border-b border-slate-300 flex gap-3">
         <div class="flex-1">
-            <div class="text-[13px] font-extrabold">{{ $order->title }}</div>
+            @if(count($order->itemList()) > 1)
+                <div class="text-[13px] font-extrabold">{{ count($order->itemList()) }} items</div>
+                @foreach($order->itemList() as $i => $it)
+                    <div class="flex justify-between gap-2"><span><b>{{ $i + 1 }}. {{ $it['name'] }}</b>{{ $it['notes'] ? ' — ' . $it['notes'] : '' }}</span><span>{{ (float) ($it['weight'] ?? 0) > 0 ? number_format($it['weight'], 3) . ' g' : '' }}</span></div>
+                @endforeach
+            @else
+                <div class="text-[13px] font-extrabold">{{ $order->title }}</div>
+                @if($order->itemList()[0]['notes'])<div>{{ $order->itemList()[0]['notes'] }}</div>@endif
+            @endif
             <div class="font-semibold">{{ $order->metal_type }} {{ $order->purity }}</div>
             @if($order->design_notes)
                 <div class="mt-1 whitespace-pre-line">{{ \Illuminate\Support\Str::limit($order->design_notes, 300) }}</div>
@@ -84,9 +92,9 @@
 
     <table class="w-full mt-2 border-collapse">
         <tbody>
-            <tr class="border-b border-slate-200"><td class="py-1">Approx. weight</td><td class="py-1 text-right font-semibold">{{ (float) $order->estimated_weight > 0 ? number_format($order->estimated_weight, 3) . ' g' : '—' }}</td></tr>
+            <tr class="border-b border-slate-200"><td class="py-1">{{ count($order->itemList()) > 1 ? 'Total approx. weight' : 'Approx. weight' }}</td><td class="py-1 text-right font-semibold">{{ (float) $order->estimated_weight > 0 ? number_format($order->estimated_weight, 3) . ' g' : '—' }}</td></tr>
             <tr class="border-b border-slate-200"><td class="py-1">{{ $order->rateOnDelivery() ? 'Rate / g (today — final at delivery-day rate)' : 'Rate / g (fixed at ordering)' }}</td><td class="py-1 text-right font-semibold">{{ (float) $order->locked_rate > 0 ? $inr($order->locked_rate) : '—' }}</td></tr>
-            <tr class="border-b border-slate-200"><td class="py-1">Wastage</td><td class="py-1 text-right font-semibold">{{ (float) $order->wastage_pct > 0 ? $pct($order->wastage_pct) . '%' : '—' }}</td></tr>
+            <tr class="border-b border-slate-200"><td class="py-1">Wastage</td><td class="py-1 text-right font-semibold">{{ $order->wastageFixed() ? ((float) $order->wastage_g > 0 ? number_format($order->wastage_g, 3) . ' g (fixed)' : '—') : ((float) $order->wastage_pct > 0 ? $pct($order->wastage_pct) . '%' : '—') }}</td></tr>
             <tr class="border-b border-slate-200"><td class="py-1">Making charge</td><td class="py-1 text-right font-semibold">{{ (float) $order->making_charge > 0 ? $inr($order->making_charge) . ($order->making_charge_type === 'fixed' ? ' (fixed)' : ' / g') : '—' }}</td></tr>
         </tbody>
     </table>

@@ -71,7 +71,9 @@
 
     {{-- Design --}}
     <div class="py-2 border-b border-slate-300">
-        <div class="text-[15px] font-extrabold">{{ $order->title }}</div>
+        @foreach($order->itemList() as $i => $it)
+            <div class="flex justify-between gap-2"><span class="text-[15px] font-extrabold">{{ count($order->itemList()) > 1 ? ($i + 1) . '. ' : '' }}{{ $it['name'] }}{!! $it['notes'] ? ' <span class="text-[12px] font-semibold">— ' . e($it['notes']) . '</span>' : '' !!}</span><span class="font-bold">{{ (float) ($it['weight'] ?? 0) > 0 && count($order->itemList()) > 1 ? $g($it['weight']) : '' }}</span></div>
+        @endforeach
         @if($order->design_notes)
             <div class="mt-1 text-[12px] whitespace-pre-line">{{ $order->design_notes }}</div>
         @endif

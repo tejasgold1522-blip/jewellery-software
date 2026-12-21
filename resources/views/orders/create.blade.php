@@ -1,7 +1,12 @@
 @extends($ordersLayout ?? 'layouts.app')
 
-@php($edit = $edit ?? null)
-@php($val = fn ($field, $default = null) => old($field, $edit ? $edit->{$field} : $default))
+@php
+    $edit = $edit ?? null;
+    $val = fn ($field, $default = null) => old($field, $edit ? $edit->{$field} : $default);
+    $itemRows = collect(old('items', $edit ? $edit->itemList() : [['name' => old('title', ''), 'weight' => null, 'notes' => '']]))
+        ->map(fn ($i) => ['name' => (string) ($i['name'] ?? ''), 'weight' => isset($i['weight']) && (float) $i['weight'] > 0 ? (float) $i['weight'] : null, 'notes' => (string) ($i['notes'] ?? '')])
+        ->values()->all() ?: [['name' => '', 'weight' => null, 'notes' => '']];
+@endphp
 @section('header', $edit ? 'Edit Order ' . $edit->order_no : 'New Custom Design Order')
 @section('title', $edit ? 'Edit ' . $edit->order_no : 'New Order')
 
@@ -62,11 +67,24 @@
                         <template x-for="p in purities[metal]" :key="p"><option :value="p" x-text="p" :selected="p === purity"></option></template>
                     </select>
                 </label>
-                <label class="block flex-1 min-w-[200px]">
-                    <span class="text-xs font-semibold text-slate-600">Item *</span>
-                    <input type="text" name="title" value="{{ $val('title') }}" required placeholder="e.g. Bridal necklace, Ring, Anklet pair"
-                           class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
-                </label>
+            </div>
+            <div>
+                <span class="text-xs font-semibold text-slate-600">Items * <span class="font-normal text-slate-400">— one row per piece</span></span>
+                <div class="mt-1 space-y-2">
+                    <template x-for="(it, i) in items" :key="i">
+                        <div class="flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                            <span class="w-6 text-center text-xs font-bold text-slate-400" x-text="i + 1"></span>
+                            <input type="text" :name="'items[' + i + '][name]'" x-model="it.name" :required="i === 0" placeholder="Item, e.g. Ring, Chain, Bangle pair" maxlength="80"
+                                   class="flex-1 min-w-[10rem] bg-white border border-slate-300 rounded-lg px-3 py-2">
+                            <input type="number" step="0.001" min="0" :name="'items[' + i + '][weight]'" x-model.number="it.weight" @input="sumWeight()" placeholder="Approx g"
+                                   class="w-28 bg-white border border-slate-300 rounded-lg px-3 py-2">
+                            <input type="text" :name="'items[' + i + '][notes]'" x-model="it.notes" placeholder="Size / note" maxlength="200"
+                                   class="w-36 bg-white border border-slate-300 rounded-lg px-3 py-2">
+                            <button type="button" x-show="items.length > 1" @click="items.splice(i, 1); sumWeight()" class="text-rose-600 hover:bg-rose-50 rounded-lg px-2 py-2" title="Remove item">✕</button>
+                        </div>
+                    </template>
+                </div>
+                <button type="button" @click="items.push({ name: '', weight: null, notes: '' })" class="mt-2 text-sm font-semibold text-amber-700 hover:underline">+ Add another item</button>
             </div>
             <label class="block">
                 <span class="text-xs font-semibold text-slate-600">Description (design, size, stones, finish…)</span>
@@ -117,12 +135,21 @@
                    x-text="rateType === 'fixed' ? 'Customer pays this rate even if the market goes up or down.' : 'Customer pays the rate on the day of delivery. Today\'s rate below is only for the estimate.'"></p>
             </div>
             <div class="grid grid-cols-2 gap-3">
-                <label class="block"><span class="text-xs font-semibold text-slate-600">Approx. weight (g)</span>
-                    <input type="number" step="0.001" min="0" name="estimated_weight" x-model.number="weight" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+                <label class="block"><span class="text-xs font-semibold text-slate-600" x-text="items.length > 1 ? 'Total approx. weight (g)' : 'Approx. weight (g)'">Approx. weight (g)</span>
+                    <input type="number" step="0.001" min="0" name="estimated_weight" x-model.number="weight" @input="autoAmount()" :readonly="itemsWeighed()" :class="itemsWeighed() ? 'bg-slate-50' : 'bg-white'" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"></label>
                 <label class="block"><span class="text-xs font-semibold text-slate-600" x-text="rateType === 'fixed' ? 'Rate / g (fixed)' : 'Rate / g (today, estimate)'">Rate / g (today)</span>
                     <input type="number" step="0.01" min="0" name="locked_rate" x-model.number="rate" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
-                <label class="block"><span class="text-xs font-semibold text-slate-600">Wastage %</span>
-                    <input type="number" step="0.01" min="0" max="100" name="wastage_pct" x-model.number="wastage" @input="autoAmount()" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+                <div class="block col-span-2">
+                    <span class="text-xs font-semibold text-slate-600">Wastage <span class="font-normal text-slate-400">— on the whole order</span></span>
+                    <div class="mt-1 flex">
+                        <select name="wastage_type" x-model="wType" @change="autoAmount()" class="shrink-0 bg-slate-50 border border-r-0 border-slate-300 rounded-l-lg px-2 py-2 text-xs font-semibold">
+                            <option value="pct">%</option>
+                            <option value="fixed">Fixed g</option>
+                        </select>
+                        <input x-show="wType === 'pct'" type="number" step="0.01" min="0" max="100" name="wastage_pct" x-model.number="wastage" @input="autoAmount()" :disabled="wType !== 'pct'" placeholder="% of weight" class="w-full min-w-0 bg-white border border-slate-300 rounded-r-lg px-3 py-2">
+                        <input x-show="wType === 'fixed'" type="number" step="0.001" min="0" name="wastage_g" x-model.number="wastageG" @input="autoAmount()" :disabled="wType !== 'fixed'" placeholder="grams" class="w-full min-w-0 bg-white border border-slate-300 rounded-r-lg px-3 py-2">
+                    </div>
+                </div>
                 <div class="block col-span-2">
                     <span class="text-xs font-semibold text-slate-600">Making charge</span>
                     <div class="mt-1 flex">
@@ -185,6 +212,15 @@
             rateType: @json($val('rate_type', 'fixed')),
             mc: @json($val('making_charge') !== null && (float) $val('making_charge') > 0 ? (float) $val('making_charge') : null),
             wastage: @json($val('wastage_pct') !== null && (float) $val('wastage_pct') > 0 ? (float) $val('wastage_pct') : null),
+            wType: @json($val('wastage_type', 'pct')),
+            wastageG: @json($val('wastage_g') !== null && (float) $val('wastage_g') > 0 ? (float) $val('wastage_g') : null),
+            items: @json($itemRows),
+            itemsWeighed() { return this.items.some(i => (+i.weight || 0) > 0); },
+            sumWeight() {
+                if (!this.itemsWeighed()) return;
+                this.weight = Math.round(this.items.reduce((t, i) => t + (+i.weight || 0), 0) * 1000) / 1000;
+                this.autoAmount();
+            },
             mcType: @json($val('making_charge_type', 'per_gram')),
             amount: @json($val('estimated_amount') !== null ? (float) $val('estimated_amount') : null),
             advance: @json(old('advance') !== null ? (float) old('advance') : null),
@@ -234,7 +270,7 @@
                 if (this.amountTyped) return;
                 const w = +this.weight || 0;
                 const rate = +this.rate || 0;
-                const wastageWt = w * (+this.wastage || 0) / 100;
+                const wastageWt = this.wType === 'fixed' ? (+this.wastageG || 0) : w * (+this.wastage || 0) / 100;
                 const making = this.mcType === 'fixed' ? (+this.mc || 0) : w * (+this.mc || 0);
                 if (w > 0) this.amount = Math.round(w * rate + wastageWt * rate + making);
             },

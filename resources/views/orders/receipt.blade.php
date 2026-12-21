@@ -49,16 +49,18 @@
     <div class="row"><span>Mobile</span><span>{{ $order->customer->phone ?? '' }}</span></div>
     <div class="dash"></div>
 
-    <div><b>{{ $order->title }}</b></div>
+    @foreach($order->itemList() as $i => $it)
+        <div class="row"><b>{{ count($order->itemList()) > 1 ? ($i + 1) . '. ' : '' }}{{ $it['name'] }}</b><span>{{ count($order->itemList()) > 1 && (float) ($it['weight'] ?? 0) > 0 ? number_format($it['weight'], 3) . ' g' : '' }}</span></div>
+    @endforeach
     <div class="row"><span>Metal</span><span>{{ $order->metal_type }} {{ $order->purity }}</span></div>
     @if((float) $order->estimated_weight > 0)
-        <div class="row"><span>Approx. weight</span><span>{{ \App\Support\Inr::format((float) $order->estimated_weight, 3) }} g</span></div>
+        <div class="row"><span>{{ count($order->itemList()) > 1 ? 'Total approx. wt' : 'Approx. weight' }}</span><span>{{ \App\Support\Inr::format((float) $order->estimated_weight, 3) }} g</span></div>
     @endif
     @if((float) $order->locked_rate > 0)
         <div class="row"><span>{{ $order->rateOnDelivery() ? 'Today\'s rate / g (est.)' : 'Rate / g (fixed)' }}</span><span>{{ $inr($order->locked_rate) }}</span></div>
     @endif
-    @if((float) $order->wastage_pct > 0)
-        <div class="row"><span>Wastage</span><span>{{ rtrim(rtrim(number_format($order->wastage_pct, 2), '0'), '.') }}%</span></div>
+    @if($order->wastageLabel())
+        <div class="row"><span>Wastage</span><span>{{ \Illuminate\Support\Str::after($order->wastageLabel(), 'Wastage ') }}</span></div>
     @endif
     @if((float) $order->making_charge > 0)
         <div class="row"><span>Making charge</span><span>{{ $inr($order->making_charge) }}{{ $order->making_charge_type === 'fixed' ? ' (fixed)' : ' / g' }}</span></div>

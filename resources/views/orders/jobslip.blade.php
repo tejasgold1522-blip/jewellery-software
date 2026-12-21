@@ -61,7 +61,10 @@
     @if($order->expected_delivery)<div class="row"><span>Needed by</span><b>{{ $order->expected_delivery->format('d-m-Y') }}</b></div>@endif
     <div class="dash"></div>
 
-    <div class="big">{{ $order->title }}</div>
+    @foreach($order->itemList() as $i => $it)
+        <div class="row"><b class="big">{{ count($order->itemList()) > 1 ? ($i + 1) . '. ' : '' }}{{ $it['name'] }}</b><b>{{ (float) ($it['weight'] ?? 0) > 0 && count($order->itemList()) > 1 ? $g($it['weight']) : '' }}</b></div>
+        @if($it['notes'])<div>{{ $it['notes'] }}</div>@endif
+    @endforeach
     @if($order->design_notes)
         <div style="white-space: pre-line">{{ $order->design_notes }}</div>
     @endif

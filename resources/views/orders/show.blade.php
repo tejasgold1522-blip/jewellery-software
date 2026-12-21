@@ -3,8 +3,21 @@
 @section('header', 'Order ' . $order->order_no)
 @section('title', 'Order ' . $order->order_no)
 
-@php($inr = fn ($v, $d = 0) => \App\Support\Inr::format((float) $v, $d))
-@php($advance = $order->advanceTotal())
+@php
+    $inr = fn ($v, $d = 0) => \App\Support\Inr::format((float) $v, $d);
+    $advance = $order->advanceTotal();
+    // Delivery rows: one per item. A single-item order starts from the piece received from the karigar.
+    $piece = $order->pieceReceived();
+    $orderItems = $order->itemList();
+    $deliverLines = [];
+    foreach ($orderItems as $i => $it) {
+        $deliverLines[] = [
+            'name' => $it['name'],
+            'weight' => old("lines.$i.weight") !== null ? (float) old("lines.$i.weight") : (count($orderItems) === 1 && $piece ? (float) $piece->weight : null),
+            'stone' => old("lines.$i.stone") !== null ? (float) old("lines.$i.stone") : (count($orderItems) === 1 && $piece && (float) $piece->stone_weight > 0 ? (float) $piece->stone_weight : null),
+        ];
+    }
+@endphp
 
 @section('content')
 <div class="mb-4 flex flex-wrap items-center gap-2 text-sm">
@@ -38,6 +51,16 @@
                 </div>
             </div>
 
+            @if(count($order->itemList()) > 1 || $order->itemList()[0]['notes'])
+                <table class="mt-4 w-full text-sm border border-slate-200 rounded-lg overflow-hidden">
+                    <thead class="bg-slate-50 text-[11px] uppercase text-slate-500"><tr><th class="text-left px-3 py-1.5">#</th><th class="text-left px-3 py-1.5">Item</th><th class="text-left px-3 py-1.5">Size / note</th><th class="text-right px-3 py-1.5">Approx. wt</th></tr></thead>
+                    <tbody>
+                        @foreach($order->itemList() as $i => $it)
+                            <tr class="border-t border-slate-100"><td class="px-3 py-1.5 text-slate-400">{{ $i + 1 }}</td><td class="px-3 py-1.5 font-semibold">{{ $it['name'] }}</td><td class="px-3 py-1.5 text-slate-600">{{ $it['notes'] ?? '' }}</td><td class="px-3 py-1.5 text-right">{{ (float) ($it['weight'] ?? 0) > 0 ? number_format($it['weight'], 3) . ' g' : '—' }}</td></tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
             @if($order->design_notes)
                 <div class="mt-4 whitespace-pre-line bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-800">{{ $order->design_notes }}</div>
             @endif
@@ -51,7 +74,7 @@
                         @if($order->rateOnDelivery())
                             <span class="font-semibold text-amber-700">📅 Rate on delivery day</span>{{ (float) $order->locked_rate > 0 ? ' (est. at ₹' . $inr($order->locked_rate) . '/g)' : '' }}
                         @elseif((float) $order->locked_rate > 0)<span class="font-semibold text-emerald-700">🔒 Rate fixed</span> ₹{{ $inr($order->locked_rate) }}/g @endif
-                        @if((float) $order->wastage_pct > 0)· Wastage {{ rtrim(rtrim(number_format($order->wastage_pct, 2), '0'), '.') }}% @endif
+                        @if($order->wastageLabel())· {{ $order->wastageLabel() }} @endif
                         @if((float) $order->making_charge > 0)· MC {{ $order->making_charge_type === 'fixed' ? '₹' . $inr($order->making_charge) . ' fixed' : '₹' . $inr($order->making_charge) . '/g' }}@endif
                     </div>
                 </div>
@@ -166,13 +189,26 @@
                 </div>
                 <p x-show="bill === 'nongst'" class="text-[11px] text-rose-700 font-semibold">Estimate (no GST).</p>
 
+                <div class="space-y-2">
+                    <template x-for="(ln, i) in lines" :key="i">
+                        <div>
+                            <div class="text-xs font-bold text-slate-800" x-text="(lines.length > 1 ? (i + 1) + '. ' : '') + ln.name"></div>
+                            <div class="mt-0.5 grid grid-cols-2 gap-2">
+                                <label class="block"><span class="text-[11px] font-semibold text-slate-600">Gross wt (g) *</span>
+                                    <input type="number" step="0.001" min="0" :name="'lines[' + i + '][weight]'" x-model.number="ln.weight" required class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                                <label class="block"><span class="text-[11px] font-semibold text-slate-600">Less stone (g)</span>
+                                    <input type="number" step="0.001" min="0" :name="'lines[' + i + '][stone]'" x-model.number="ln.stone" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                            </div>
+                        </div>
+                    </template>
+                </div>
                 <div class="grid grid-cols-2 gap-2">
-                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Gross wt (g) *</span>
-                        <input type="number" step="0.001" min="0" name="weight" x-model.number="weight" required class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
-                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Less stone (g)</span>
-                        <input type="number" step="0.001" min="0" name="stone_weight" x-model.number="stone" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
-                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Wastage %</span>
-                        <input type="number" step="0.01" min="0" name="wastage_pct" x-model.number="wastage" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                    <div class="block col-span-2"><span class="text-[11px] font-semibold text-slate-600">Wastage <span class="font-normal text-slate-400">— whole order</span></span>
+                        <div class="mt-0.5 flex">
+                            <select name="wastage_type" x-model="wType" class="shrink-0 bg-slate-50 border border-r-0 border-slate-300 rounded-l-lg px-1 py-1.5 text-xs font-semibold"><option value="pct">%</option><option value="fixed">Fixed g</option></select>
+                            <input x-show="wType === 'pct'" type="number" step="0.01" min="0" name="wastage_pct" x-model.number="wastage" :disabled="wType !== 'pct'" placeholder="%" class="w-full min-w-0 bg-white border border-slate-300 rounded-r-lg px-2 py-1.5">
+                            <input x-show="wType === 'fixed'" type="number" step="0.001" min="0" name="wastage_g" x-model.number="wastageG" :disabled="wType !== 'fixed'" placeholder="grams" class="w-full min-w-0 bg-white border border-slate-300 rounded-r-lg px-2 py-1.5">
+                        </div></div>
                     <label class="block"><span class="text-[11px] font-semibold text-slate-600">Rate / g *</span>
                         <input type="number" step="0.01" min="0" name="rate" x-model.number="rate" required class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
                     <label class="block"><span class="text-[11px] font-semibold text-slate-600">Making</span>
@@ -183,6 +219,7 @@
 
                 <div class="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-0.5">
                     <div class="flex justify-between"><span>Net wt</span><span x-text="net().toFixed(3) + ' g'"></span></div>
+                    <div class="flex justify-between" x-show="wastageWt() > 0"><span x-text="wType === 'fixed' ? 'Wastage (fixed)' : 'Wastage ' + (wastage || 0) + '%'"></span><span x-text="wastageWt().toFixed(3) + ' g'"></span></div>
                     <div class="flex justify-between"><span>Metal + wastage + making</span><span x-text="'₹' + fmt(taxable())"></span></div>
                     <div class="flex justify-between" x-show="bill === 'gst'"><span>GST 3%</span><span x-text="'₹' + fmt(gst())"></span></div>
                     <div class="flex justify-between font-bold"><span>Bill total</span><span x-text="'₹' + fmt(total())"></span></div>
@@ -225,9 +262,10 @@
         const advance = {{ $advance }};
         return {
             bill: @json(old('bill_type', 'gst')),
-            weight: @json(old('weight') !== null ? (float) old('weight') : ($order->pieceReceived() ? (float) $order->pieceReceived()->weight : ((float) $order->estimated_weight ?: null))),
-            stone: @json(old('stone_weight') !== null ? (float) old('stone_weight') : ($order->pieceReceived() && (float) $order->pieceReceived()->stone_weight > 0 ? (float) $order->pieceReceived()->stone_weight : null)),
+            lines: @json($deliverLines),
+            wType: @json(old('wastage_type', $order->wastage_type ?: 'pct')),
             wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : ((float) $order->wastage_pct ?: null)),
+            wastageG: @json(old('wastage_g') !== null ? (float) old('wastage_g') : ((float) $order->wastage_g ?: null)),
             // Delivery-day-rate orders are billed at today's rate
             rate: @json(old('rate') !== null ? (float) old('rate') : ($order->rateOnDelivery() ? ($todayRate ?: null) : ((float) $order->locked_rate ?: ($todayRate ?: null)))),
             mcType: @json(old('mc_type', $order->making_charge_type ?: 'per_gram')),
@@ -235,10 +273,15 @@
             paid: @json(old('paid_amount') !== null ? (float) old('paid_amount') : null),
             paidTyped: @json(old('paid_amount') !== null),
             init() { this.$watch(() => this.balance(), v => { if (!this.paidTyped) this.paid = v; }); if (!this.paidTyped) this.paid = this.balance(); },
-            net() { return Math.max(0, (+this.weight || 0) - (+this.stone || 0)); },
+            net() { return this.lines.reduce((t, l) => t + Math.max(0, (+l.weight || 0) - (+l.stone || 0)), 0); },
+            wastageWt() {
+                return this.wType === 'fixed'
+                    ? Math.round((+this.wastageG || 0) * 1000) / 1000
+                    : this.lines.reduce((t, l) => t + Math.round(Math.max(0, (+l.weight || 0) - (+l.stone || 0)) * (+this.wastage || 0) / 100 * 1000) / 1000, 0);
+            },
             taxable() {
                 const net = this.net(), rate = +this.rate || 0;
-                const wastageWt = Math.round(net * (+this.wastage || 0) / 100 * 1000) / 1000;
+                const wastageWt = this.wastageWt();
                 const making = this.mcType === 'fixed' ? (+this.mc || 0) : net * (+this.mc || 0);
                 return Math.round((net * rate + wastageWt * rate + making) * 100) / 100;
             },

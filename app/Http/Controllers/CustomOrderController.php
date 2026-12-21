@@ -135,13 +135,19 @@ class CustomOrderController extends Controller
             'customer_name' => 'nullable|string|max:120',
             'metal_type' => ['required', Rule::in(array_keys(QuickBillingController::PURITIES))],
             'purity' => 'required|string|max:10',
-            'title' => 'required|string|max:120',
+            'title' => 'nullable|string|max:120',
+            'items' => 'nullable|array|max:20',
+            'items.*.name' => 'nullable|string|max:80',
+            'items.*.weight' => 'nullable|numeric|min:0',
+            'items.*.notes' => 'nullable|string|max:200',
             'design_notes' => 'nullable|string|max:3000',
             'stone_details' => 'nullable|string|max:255',
             'estimated_weight' => 'nullable|numeric|min:0',
             'locked_rate' => 'nullable|numeric|min:0',
             'rate_type' => 'nullable|in:fixed,delivery',
             'wastage_pct' => 'nullable|numeric|min:0|max:100',
+            'wastage_type' => 'nullable|in:pct,fixed',
+            'wastage_g' => 'nullable|numeric|min:0',
             'making_charge_type' => 'nullable|in:per_gram,fixed',
             'making_charge' => 'nullable|numeric|min:0',
             'estimated_amount' => 'required|numeric|gt:0',
@@ -154,6 +160,10 @@ class CustomOrderController extends Controller
             'customer_phone.required' => 'Enter the customer mobile number.',
             'estimated_amount.gt' => 'Enter the estimated amount of the order.',
         ]);
+
+        if (!$data = self::withItems($data)) {
+            return back()->withInput()->withErrors(['items' => 'Add at least one item.']);
+        }
 
         // The karigar's metal is counted in the order's metal: don't switch metal once metal has moved
         if ($data['metal_type'] !== $order->metal_type && $order->metalMoves->isNotEmpty()) {
@@ -178,6 +188,7 @@ class CustomOrderController extends Controller
             $order->update([
                 'customer_id' => $customer->id,
                 'title' => $data['title'],
+                'items' => $data['items'],
                 'design_notes' => $data['design_notes'] ?? null,
                 'stone_details' => $data['stone_details'] ?? null,
                 'metal_type' => $data['metal_type'],
@@ -185,7 +196,9 @@ class CustomOrderController extends Controller
                 'estimated_weight' => $data['estimated_weight'] ?? 0,
                 'locked_rate' => $data['locked_rate'] ?? null,
                 'rate_type' => $data['rate_type'] ?? 'fixed',
-                'wastage_pct' => $data['wastage_pct'] ?? 0,
+                'wastage_type' => $data['wastage_type'],
+                'wastage_pct' => $data['wastage_type'] === 'fixed' ? 0 : ($data['wastage_pct'] ?? 0),
+                'wastage_g' => $data['wastage_type'] === 'fixed' ? round((float) ($data['wastage_g'] ?? 0), 3) : 0,
                 'making_charge_type' => $data['making_charge_type'] ?? 'per_gram',
                 'making_charge' => $data['making_charge'] ?? 0,
                 'estimated_amount' => $data['estimated_amount'],
@@ -202,6 +215,32 @@ class CustomOrderController extends Controller
         AuditService::log('CustomOrder', 'edit', "Edited {$order->order_no}" . ($changes ? " ({$changes})" : ''), $order);
 
         return redirect($this->route('show', $order->id))->with('success', "Order {$order->order_no} updated.");
+    }
+
+    /**
+     * Item rows → items, title ("Ring, Chain") and total approx. weight. A single "title" (older form) is one item.
+     * Returns null when there is no item.
+     */
+    private static function withItems(array $data): ?array
+    {
+        $items = collect($data['items'] ?? [])
+            ->map(fn ($i) => ['name' => trim((string) ($i['name'] ?? '')), 'weight' => round((float) ($i['weight'] ?? 0), 3), 'notes' => trim((string) ($i['notes'] ?? '')) ?: null])
+            ->filter(fn ($i) => $i['name'] !== '')->values()->all();
+        if (!$items && trim((string) ($data['title'] ?? '')) !== '') {
+            $items = [['name' => trim($data['title']), 'weight' => round((float) ($data['estimated_weight'] ?? 0), 3), 'notes' => null]];
+        }
+        if (!$items) {
+            return null;
+        }
+        $data['items'] = $items;
+        $data['title'] = mb_strimwidth(implode(', ', array_column($items, 'name')), 0, 120, '…');
+        $sum = array_sum(array_column($items, 'weight'));
+        if ($sum > 0) {
+            $data['estimated_weight'] = round($sum, 3);
+        }
+        $data['wastage_type'] = ($data['wastage_type'] ?? 'pct') === 'fixed' ? 'fixed' : 'pct';
+
+        return $data;
     }
 
     /** Rates, customers and lists for the booking / edit form. */
@@ -235,13 +274,19 @@ class CustomOrderController extends Controller
             'customer_name' => 'nullable|string|max:120',
             'metal_type' => ['required', Rule::in(array_keys(QuickBillingController::PURITIES))],
             'purity' => 'required|string|max:10',
-            'title' => 'required|string|max:120',
+            'title' => 'nullable|string|max:120',
+            'items' => 'nullable|array|max:20',
+            'items.*.name' => 'nullable|string|max:80',
+            'items.*.weight' => 'nullable|numeric|min:0',
+            'items.*.notes' => 'nullable|string|max:200',
             'design_notes' => 'nullable|string|max:3000',
             'stone_details' => 'nullable|string|max:255',
             'estimated_weight' => 'nullable|numeric|min:0',
             'locked_rate' => 'nullable|numeric|min:0',
             'rate_type' => 'nullable|in:fixed,delivery',
             'wastage_pct' => 'nullable|numeric|min:0|max:100',
+            'wastage_type' => 'nullable|in:pct,fixed',
+            'wastage_g' => 'nullable|numeric|min:0',
             'making_charge_type' => 'nullable|in:per_gram,fixed',
             'making_charge' => 'nullable|numeric|min:0',
             'estimated_amount' => 'required|numeric|gt:0',
@@ -256,6 +301,9 @@ class CustomOrderController extends Controller
             'estimated_amount.gt' => 'Enter the estimated amount of the order.',
         ]);
 
+        if (!$data = self::withItems($data)) {
+            return back()->withInput()->withErrors(['items' => 'Add at least one item.']);
+        }
         $customer = QuickBillingController::resolveCustomer($data['customer_phone'], $data['customer_name'] ?? null);
 
         $order = DB::transaction(function () use ($data, $customer, $request) {
@@ -264,6 +312,7 @@ class CustomOrderController extends Controller
                 'branch_id' => Auth::user()?->branch_id ?? Branch::main()?->id,
                 'customer_id' => $customer->id,
                 'title' => $data['title'],
+                'items' => $data['items'],
                 'design_notes' => $data['design_notes'] ?? null,
                 'stone_details' => $data['stone_details'] ?? null,
                 'metal_type' => $data['metal_type'],
@@ -271,7 +320,9 @@ class CustomOrderController extends Controller
                 'estimated_weight' => $data['estimated_weight'] ?? 0,
                 'locked_rate' => $data['locked_rate'] ?? null,
                 'rate_type' => $data['rate_type'] ?? 'fixed',
-                'wastage_pct' => $data['wastage_pct'] ?? 0,
+                'wastage_type' => $data['wastage_type'],
+                'wastage_pct' => $data['wastage_type'] === 'fixed' ? 0 : ($data['wastage_pct'] ?? 0),
+                'wastage_g' => $data['wastage_type'] === 'fixed' ? round((float) ($data['wastage_g'] ?? 0), 3) : 0,
                 'making_charge_type' => $data['making_charge_type'] ?? 'per_gram',
                 'making_charge' => $data['making_charge'] ?? 0,
                 'estimated_amount' => $data['estimated_amount'],
@@ -431,9 +482,15 @@ class CustomOrderController extends Controller
         $data = $request->validate([
             'bill_type' => 'required|in:gst,nongst',
             'gst_type' => 'nullable|in:intra,inter',
-            'weight' => 'required|numeric|gt:0',
+            // One row per item of the order (older form: a single weight / stone_weight)
+            'lines' => 'nullable|array',
+            'lines.*.weight' => 'nullable|numeric|min:0',
+            'lines.*.stone' => 'nullable|numeric|min:0',
+            'weight' => 'nullable|numeric|gt:0',
             'stone_weight' => 'nullable|numeric|min:0',
+            'wastage_type' => 'nullable|in:pct,fixed',
             'wastage_pct' => 'nullable|numeric|min:0|max:100',
+            'wastage_g' => 'nullable|numeric|min:0',
             'rate' => 'required|numeric|gt:0',
             'mc_type' => 'required|in:per_gram,fixed',
             'mc_value' => 'nullable|numeric|min:0',
@@ -445,25 +502,65 @@ class CustomOrderController extends Controller
             'rate.gt' => 'Enter the rate per gram.',
         ]);
 
-        if ((float) ($data['stone_weight'] ?? 0) >= (float) $data['weight']) {
-            return back()->withInput()->withErrors(['stone_weight' => 'Stone weight must be less than the gross weight.']);
+        $names = array_column($order->itemList(), 'name');
+        $rows = [];
+        if (!empty($data['lines'])) {
+            foreach ($names as $i => $name) {
+                $w = (float) ($data['lines'][$i]['weight'] ?? 0);
+                $st = (float) ($data['lines'][$i]['stone'] ?? 0);
+                if ($w <= 0) {
+                    return back()->withInput()->withErrors(["lines.{$i}.weight" => "Enter the final weight of {$name}."]);
+                }
+                $rows[] = ['name' => $name, 'weight' => $w, 'stone' => $st];
+            }
+        } elseif ((float) ($data['weight'] ?? 0) > 0) {
+            $rows[] = ['name' => $order->title, 'weight' => (float) $data['weight'], 'stone' => (float) ($data['stone_weight'] ?? 0)];
+        } else {
+            return back()->withInput()->withErrors(['weight' => 'Enter the final weight of the piece.']);
+        }
+        foreach ($rows as $i => $r) {
+            if ($r['stone'] >= $r['weight']) {
+                return back()->withInput()->withErrors([empty($data['lines']) ? 'stone_weight' : "lines.{$i}.stone" => "Stone weight of {$r['name']} must be less than its gross weight."]);
+            }
         }
 
+        // Overall wastage (% or fixed grams) and a fixed making charge are shared out by net weight
         $isGst = $data['bill_type'] === 'gst';
-        $item = QuickBillingController::itemInput([
-            'product_name' => $order->title,
-            'metal_type' => $order->metal_type,
-            'purity' => $order->purity,
-            'weight' => $data['weight'],
-            'stone_weight' => $data['stone_weight'] ?? 0,
-            'wastage_pct' => $data['wastage_pct'] ?? 0,
-            'rate' => $data['rate'],
-            'mc_type' => $data['mc_type'],
-            'mc_value' => $data['mc_value'] ?? 0,
-        ], $isGst);
+        $fixedWastage = ($data['wastage_type'] ?? 'pct') === 'fixed';
+        $totalNet = array_sum(array_map(fn ($r) => $r['weight'] - $r['stone'], $rows));
+        $wastageG = round((float) ($data['wastage_g'] ?? 0), 3);
+        $mcFixed = $data['mc_type'] === 'fixed';
+        $mcTotal = round((float) ($data['mc_value'] ?? 0), 2);
+        $items = [];
+        $wLeft = $wastageG;
+        $mcLeft = $mcTotal;
+        $last = count($rows) - 1;
+        foreach ($rows as $i => $r) {
+            $share = $totalNet > 0 ? ($r['weight'] - $r['stone']) / $totalNet : 0;
+            $wShare = $i === $last ? $wLeft : round($wastageG * $share, 3);
+            $mcShare = $i === $last ? $mcLeft : round($mcTotal * $share, 2);
+            $wLeft = round($wLeft - $wShare, 3);
+            $mcLeft = round($mcLeft - $mcShare, 2);
+
+            $item = QuickBillingController::itemInput([
+                'product_name' => $r['name'],
+                'metal_type' => $order->metal_type,
+                'purity' => $order->purity,
+                'weight' => $r['weight'],
+                'stone_weight' => $r['stone'],
+                'wastage_pct' => $fixedWastage ? 0 : ($data['wastage_pct'] ?? 0),
+                'rate' => $data['rate'],
+                'mc_type' => $data['mc_type'],
+                'mc_value' => $mcFixed ? $mcShare : ($data['mc_value'] ?? 0),
+            ], $isGst);
+            if ($fixedWastage && $wShare > 0) {
+                $item['wastage_weight'] = $wShare;
+            }
+            $items[] = $item;
+        }
 
         $advance = $order->advanceTotal();
-        $calc = app(JewelleryPriceCalculator::class)->calculateInvoice([$item], ['gst_type' => $data['gst_type'] ?? 'intra']);
+        $calc = app(JewelleryPriceCalculator::class)->calculateInvoice($items, ['gst_type' => $data['gst_type'] ?? 'intra']);
         if ($advance > (float) $calc['grand_total'] + 0.5) {
             return back()->withInput()->withErrors(['weight' => 'The advance (₹' . number_format($advance, 2) . ') is more than the final bill. Check the weight and rate.']);
         }
@@ -474,7 +571,7 @@ class CustomOrderController extends Controller
             'salesperson_id' => Auth::id(),
             'invoice_type' => 'sale',
             'gst_type' => $data['gst_type'] ?? 'intra',
-            'items' => [$item],
+            'items' => $items,
             'advance_adjusted' => $advance,
             'paid_amount' => (float) ($data['paid_amount'] ?? 0),
             'payment_method' => $data['method'],
