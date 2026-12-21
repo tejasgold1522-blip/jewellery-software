@@ -31,20 +31,22 @@
     $pct = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.') . '%';
     $photos = (array) $order->photos;
     $touchLabel = $order->purity . ' (' . $pct($order->orderPurityPct()) . ')';
-    $moves = $order->metalMoves->where('karigar_id', $order->karigar_id);
+    $moves = $order->metalMoves->where('karigar_id', $slipKarigar->id);
     $issued = $moves->where('type', 'issue');
     $balance = [];
     foreach ($moves as $m) {
         $balance[$m->metal_type] = round(($balance[$m->metal_type] ?? 0) + $m->signedFine(), 3);
     }
-    $samples = $order->samples->where('karigar_id', $order->karigar_id);
+    $samples = $order->samples->where('karigar_id', $slipKarigar->id);
+    // This karigar's share of the approx. weight (several karigars on one order)
+    $slipWeight = count($slipItems) < count($order->itemList()) ? array_sum(array_map(fn ($it) => (float) ($it['weight'] ?? 0), $slipItems)) : (float) $order->estimated_weight;
 @endphp
 
 <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
     <span class="font-semibold">Karigar job slip {{ $order->order_no }} · Thermal 80mm @if(session('success'))<span class="ml-2 text-emerald-300">✓ {{ session('success') }}</span>@endif</span>
     <div class="flex gap-2">
         <button onclick="window.print()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-1.5 rounded-lg">🖨️ Print (Ctrl+P)</button>
-        <a href="{{ route($rp . 'jobslip', [$order->id, 'size' => 'a5']) }}" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">📄 A5 sheet</a>
+        <a href="{{ route($rp . 'jobslip', [$order->id, 'size' => 'a5', 'karigar' => $slipKarigar->id]) }}" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">📄 A5 sheet</a>
         <a href="{{ $backUrl }}#karigar" id="back" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">← Order (F2)</a>
     </div>
 </div>
@@ -54,14 +56,14 @@
     <div style="text-align: center" class="big">{{ $order->order_no }}</div>
     <div class="dash"></div>
 
-    <div class="row"><span>Karigar</span><b>{{ $order->karigar->name }}</b></div>
-    @if($order->karigar->phone)<div class="row"><span>Mobile</span><span>{{ $order->karigar->phone }}</span></div>@endif
-    @if($order->karigar->specialization)<div class="row"><span>Work</span><span>{{ $order->karigar->specialization }}</span></div>@endif
+    <div class="row"><span>Karigar</span><b>{{ $slipKarigar->name }}</b></div>
+    @if($slipKarigar->phone)<div class="row"><span>Mobile</span><span>{{ $slipKarigar->phone }}</span></div>@endif
+    @if($slipKarigar->specialization)<div class="row"><span>Work</span><span>{{ $slipKarigar->specialization }}</span></div>@endif
     <div class="row"><span>Given on</span><span>{{ ($order->assigned_at ?? now())->format('d-m-Y') }}</span></div>
     @if($order->expected_delivery)<div class="row"><span>Needed by</span><b>{{ $order->expected_delivery->format('d-m-Y') }}</b></div>@endif
     <div class="dash"></div>
 
-    @foreach($order->itemList() as $i => $it)
+    @foreach($slipItems as $i => $it)
         <div class="row"><b class="big">{{ count($order->itemList()) > 1 ? ($i + 1) . '. ' : '' }}{{ $it['name'] }}</b><b>{{ (float) ($it['weight'] ?? 0) > 0 && count($order->itemList()) > 1 ? $g($it['weight']) : '' }}</b></div>
         @if($it['notes'])<div>{{ $it['notes'] }}</div>@endif
     @endforeach
@@ -74,8 +76,8 @@
 
     <div class="box">
         <div class="row"><span>Metal</span><b>{{ $order->metal_type }} {{ $touchLabel }}</b></div>
-        @if((float) $order->estimated_weight > 0)
-            <div class="row"><span>Approx. weight</span><b>{{ $g($order->estimated_weight) }}</b></div>
+        @if($slipWeight > 0)
+            <div class="row"><span>Approx. weight</span><b>{{ $g($slipWeight) }}</b></div>
         @endif
         @if($order->stone_details)
             <div class="row"><span>Stones</span><span style="white-space: pre-line">{{ $order->stone_details }}</span></div>

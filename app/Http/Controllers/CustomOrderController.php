@@ -460,11 +460,18 @@ class CustomOrderController extends Controller
     public function jobSlip(int $order, Request $request)
     {
         $order = CustomOrder::with(['karigar', 'branch', 'metalMoves', 'samples'])->findOrFail($order);
-        abort_unless($order->karigar_id, 404);
+        $ids = $order->karigarIds();
+        abort_unless($ids, 404);
+        // Several karigars on one order: each gets a slip with only their items
+        $karigarId = (int) $request->query('karigar', $order->karigar_id ?: $ids[0]);
+        abort_unless(in_array($karigarId, $ids, true), 404);
+        $slipItems = $order->karigarItems($karigarId) ?: $order->itemList();
 
         // Thermal 80mm by default; ?size=a5 for the A5 sheet with large photos
         return view($request->query('size') === 'a5' ? 'orders.jobslip_a5' : 'orders.jobslip', [
             'order' => $order,
+            'slipKarigar' => User::findOrFail($karigarId),
+            'slipItems' => $slipItems,
             'autoprint' => $request->boolean('autoprint'),
             'backUrl' => $this->route('show', $order->id),
         ]);
@@ -643,10 +650,12 @@ class CustomOrderController extends Controller
     /** Give the design to a karigar (existing, or added on the spot). */
     public function assign(int $order, Request $request)
     {
-        $order = CustomOrder::findOrFail($order);
+        $order = CustomOrder::with(['metalMoves', 'samples'])->findOrFail($order);
         abort_unless($order->isOpen(), 422, 'This order is closed.');
 
         $data = $request->validate([
+            // Several-item orders: 'all' or the index of one item
+            'item' => 'nullable|string|max:5',
             'karigar_id' => ['nullable', Rule::exists('users', 'id')->where('role', 'artisan')],
             'new_karigar_name' => 'nullable|required_without:karigar_id|string|max:120',
             'new_karigar_phone' => 'nullable|string|max:30',
@@ -658,28 +667,61 @@ class CustomOrderController extends Controller
             $karigarId = self::createKarigar($data['new_karigar_name'], $data['new_karigar_phone'] ?? null, $data['new_karigar_work'] ?? null, $order->branch_id)->id;
         }
 
-        // Changing karigar is allowed only once the current one has given back all metal
-        if ($order->karigar_id && (int) $order->karigar_id !== (int) $karigarId) {
-            $held = $order->metalMoves()->where('karigar_id', $order->karigar_id)->get()->sum(fn ($m) => $m->signedFine());
+        $karigarId = (int) $karigarId;
+
+        $itemList = $order->itemList();
+        $which = $data['item'] ?? 'all';
+        $targets = $which === 'all' || $which === '' ? array_keys($itemList) : [(int) $which];
+        if (array_diff($targets, array_keys($itemList))) {
+            return back()->withErrors(['karigar_id' => 'Pick an item of this order.']);
+        }
+
+        // A karigar who loses all their items must first settle metal and give back samples
+        $before = [];
+        foreach (array_keys($itemList) as $i) {
+            $before[$i] = $order->itemKarigarId($i);
+        }
+        $after = $before;
+        foreach ($targets as $i) {
+            $after[$i] = $karigarId;
+        }
+        foreach (array_diff(array_filter(array_unique($before)), array_filter($after)) as $oldId) {
+            $old = User::find($oldId);
+            $held = array_sum($order->karigarBalanceFor($oldId));
             if (abs($held) > 0.0005) {
                 return back()->withErrors(['karigar_id' => $held > 0
-                    ? 'The current karigar still holds ' . round($held, 3) . ' g fine metal for this order. Take it back first.'
-                    : 'You still owe the current karigar ' . round(-$held, 3) . ' g fine metal for this order. Give it first.']);
+                    ? "{$old?->name} still holds " . round($held, 3) . ' g fine metal for this order. Take it back first.'
+                    : "You still owe {$old?->name} " . round(-$held, 3) . ' g fine metal for this order. Give it first.']);
             }
-            $out = $order->samples()->whereNull('returned_at')->where('karigar_id', $order->karigar_id)->pluck('description');
+            $out = $order->samples->whereNull('returned_at')->where('karigar_id', $oldId)->pluck('description');
             if ($out->isNotEmpty()) {
-                return back()->withErrors(['karigar_id' => 'The current karigar still has the sample: ' . $out->implode(', ') . '. Take it back first.']);
+                return back()->withErrors(['karigar_id' => "{$old?->name} still has the sample: " . $out->implode(', ') . '. Take it back first.']);
             }
         }
 
-        $order->update([
-            'karigar_id' => $karigarId,
-            'assigned_at' => now(),
+        $update = [
+            'assigned_at' => $order->assigned_at ?? now(),
             'status' => $order->status === 'pending_approval' ? 'in_production' : $order->status,
-        ]);
-        $order->load('karigar');
+        ];
+        if ($order->items) {
+            $items = (array) $order->items;
+            foreach ($targets as $i) {
+                $items[$i]['karigar_id'] = $karigarId;
+                $items[$i]['assigned_at'] = now()->toDateString();
+            }
+            $update['items'] = $items;
+            // The order's karigar (lists, status) = karigar of the first assigned item
+            $update['karigar_id'] = collect($after)->filter()->first();
+        } else {
+            $update['karigar_id'] = $karigarId;
+            $update['assigned_at'] = now();
+        }
+        $order->update($update);
 
-        return redirect($this->route('jobslip', $order->id))->with('success', "{$order->order_no} assigned to {$order->karigar->name}.");
+        $name = User::find($karigarId)?->name;
+        $what = count($itemList) > 1 ? implode(', ', array_map(fn ($i) => $itemList[$i]['name'], $targets)) : $order->order_no;
+
+        return redirect($this->route('jobslip', ['order' => $order->id, 'karigar' => $karigarId]))->with('success', "{$what} assigned to {$name}.");
     }
 
     /** Metal issued to / returned by the karigar, or the finished piece received. Any purity. */
@@ -688,8 +730,13 @@ class CustomOrderController extends Controller
         $order = CustomOrder::with('metalMoves')->findOrFail($order);
         // Metal may be given later: after the piece is received, or even after delivery while still owed
         abort_unless($order->canMoveMetal(), 422, 'This order is closed.');
-        if (!$order->karigar_id) {
+        $karigarIds = $order->karigarIds();
+        if (!$karigarIds) {
             return back()->withErrors(['karigar_id' => 'Assign a karigar first.']);
+        }
+        $moveKarigar = (int) $request->input('move_karigar_id', $order->karigar_id ?: $karigarIds[0]);
+        if (!in_array($moveKarigar, $karigarIds, true)) {
+            return back()->withInput()->withErrors(['karigar_id' => 'Pick a karigar of this order.']);
         }
         if (!$order->isOpen() && $request->input('type') === 'receive') {
             return back()->withErrors(['move_weight' => 'The piece is already delivered.']);
@@ -708,6 +755,7 @@ class CustomOrderController extends Controller
             'move_wastage_g' => 'nullable|numeric|min:0',
             'move_labour' => 'nullable|numeric|min:0',
             'move_notes' => 'nullable|string|max:200',
+            'move_item' => 'nullable|integer|min:0',
         ], [
             'move_weight.gt' => 'Enter the weight.',
             'move_purity.required' => 'Enter the purity % (e.g. 91.6, 75, 99.5).',
@@ -726,14 +774,15 @@ class CustomOrderController extends Controller
             : round($net * (float) ($data['move_wastage'] ?? 0) / 100, 3));
 
         if ($data['type'] === 'return') {
-            $held = $order->karigarFineBalance()[$data['move_metal']] ?? 0;
+            $held = $order->karigarBalanceFor($moveKarigar)[$data['move_metal']] ?? 0;
             if ($fine > $held + 0.0005) {
                 return back()->withInput()->withErrors(['move_weight' => "Karigar holds only {$held} g fine {$data['move_metal']} for this order."]);
             }
         }
 
         $move = $order->metalMoves()->create([
-            'karigar_id' => $order->karigar_id,
+            'karigar_id' => $moveKarigar,
+            'item_index' => $isReceive && isset($data['move_item']) && array_key_exists((int) $data['move_item'], $order->itemList()) ? (int) $data['move_item'] : null,
             'voucher_no' => ReceivableAllocator::nextNumber(CustomOrderMetalMove::class, 'voucher_no', strtoupper(['issue' => 'MI', 'return' => 'MR', 'receive' => 'PR'][$data['type']]) . '-' . date('Y') . '-'),
             'type' => $data['type'],
             'metal_type' => $data['move_metal'],
@@ -780,10 +829,15 @@ class CustomOrderController extends Controller
     /** A sample / model piece (e.g. a ring to copy) given to the karigar with this order. */
     public function giveSample(int $order, Request $request)
     {
-        $order = CustomOrder::findOrFail($order);
+        $order = CustomOrder::with('metalMoves')->findOrFail($order);
         abort_unless($order->isOpen(), 422, 'This order is closed.');
-        if (!$order->karigar_id) {
+        $karigarIds = $order->karigarIds();
+        if (!$karigarIds) {
             return back()->withErrors(['sample_description' => 'Assign a karigar first.']);
+        }
+        $sampleKarigar = (int) $request->input('sample_karigar_id', $order->karigar_id ?: $karigarIds[0]);
+        if (!in_array($sampleKarigar, $karigarIds, true)) {
+            return back()->withErrors(['sample_description' => 'Pick a karigar of this order.']);
         }
         $data = $request->validate([
             'sample_description' => 'required|string|max:150',
@@ -792,7 +846,7 @@ class CustomOrderController extends Controller
         ], ['sample_description.required' => 'Say what the sample is (e.g. Sample ring).']);
 
         $sample = $order->samples()->create([
-            'karigar_id' => $order->karigar_id,
+            'karigar_id' => $sampleKarigar,
             'description' => trim($data['sample_description']),
             'weight' => isset($data['sample_weight']) ? round((float) $data['sample_weight'], 3) : null,
             'notes' => $data['sample_notes'] ?? null,
@@ -889,10 +943,17 @@ class CustomOrderController extends Controller
         $karigars = User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone', 'specialization']);
         $samplesOut = \App\Models\CustomOrderSample::with('order')->whereNull('returned_at')->whereNotNull('karigar_id')
             ->whereHas('order')->get()->groupBy('karigar_id');
-        $orders = CustomOrder::with(['customer', 'metalMoves'])
-            ->whereNotNull('karigar_id')
+        // An order with several karigars (one per item) is listed under each of them
+        $orders = collect();
+        CustomOrder::with(['customer', 'metalMoves'])
+            ->where(fn ($q) => $q->whereNotNull('karigar_id')->orWhereNotNull('items'))
             ->where(fn ($q) => $q->whereNotIn('status', ['delivered', 'cancelled'])->orWhereHas('metalMoves'))
-            ->latest('id')->get()->groupBy('karigar_id');
+            ->latest('id')->get()
+            ->each(function ($o) use ($orders) {
+                foreach ($o->karigarIds() as $kid) {
+                    $orders->put($kid, $orders->get($kid, collect())->push($o));
+                }
+            });
 
         $rows = $karigars->map(function ($k) use ($orders, $samplesOut) {
             $list = $orders->get($k->id, collect());
@@ -911,7 +972,7 @@ class CustomOrderController extends Controller
                 'labour' => round($labour, 2),
                 'open' => $list->filter->isOpen()->values(),
                 // Delivered orders where metal is still to be settled with this karigar
-                'settle' => $list->reject->isOpen()->filter(fn ($o) => (int) $o->karigar_id === (int) $k->id && $o->karigarUnsettled())->values(),
+                'settle' => $list->reject->isOpen()->filter(fn ($o) => abs(array_sum($o->karigarBalanceFor($k->id))) > 0.0005)->values(),
                 'samples' => $samplesOut->get($k->id, collect()),
             ];
         });

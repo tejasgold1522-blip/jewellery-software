@@ -24,20 +24,22 @@
     $photos = (array) $order->photos;
     $touch = $order->orderPurityPct();
     $touchLabel = $order->purity . ' (' . $pct($touch) . ')';
-    $moves = $order->metalMoves->where('karigar_id', $order->karigar_id);
+    $moves = $order->metalMoves->where('karigar_id', $slipKarigar->id);
     $issued = $moves->where('type', 'issue');
     $balance = [];
     foreach ($moves as $m) {
         $balance[$m->metal_type] = round(($balance[$m->metal_type] ?? 0) + $m->signedFine(), 3);
     }
-    $samples = $order->samples->where('karigar_id', $order->karigar_id);
+    $samples = $order->samples->where('karigar_id', $slipKarigar->id);
+    // This karigar's share of the approx. weight (several karigars on one order)
+    $slipWeight = count($slipItems) < count($order->itemList()) ? array_sum(array_map(fn ($it) => (float) ($it['weight'] ?? 0), $slipItems)) : (float) $order->estimated_weight;
 @endphp
 
 <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
     <span class="font-semibold">Karigar job slip {{ $order->order_no }} · A5 @if(session('success'))<span class="ml-2 text-emerald-300">✓ {{ session('success') }}</span>@endif</span>
     <div class="flex gap-2">
         <button onclick="window.print()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-1.5 rounded-lg">🖨️ Print A5 (Ctrl+P)</button>
-        <a href="{{ route($rp . 'jobslip', $order->id) }}" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">🧾 Thermal 80mm</a>
+        <a href="{{ route($rp . 'jobslip', [$order->id, 'karigar' => $slipKarigar->id]) }}" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">🧾 Thermal 80mm</a>
         <a href="{{ $backUrl }}#karigar" id="back" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">← Order (F2)</a>
     </div>
 </div>
@@ -57,9 +59,9 @@
     <div class="grid grid-cols-2 gap-2 py-2 border-b border-slate-300">
         <div>
             <div class="text-slate-500">Karigar</div>
-            <div class="font-bold text-[13px]">{{ $order->karigar->name }}</div>
-            @if($order->karigar->phone)<div>Mob: {{ $order->karigar->phone }}</div>@endif
-            @if($order->karigar->specialization)<div>Work: {{ $order->karigar->specialization }}</div>@endif
+            <div class="font-bold text-[13px]">{{ $slipKarigar->name }}</div>
+            @if($slipKarigar->phone)<div>Mob: {{ $slipKarigar->phone }}</div>@endif
+            @if($slipKarigar->specialization)<div>Work: {{ $slipKarigar->specialization }}</div>@endif
         </div>
         <div class="text-right">
             <div>Given on: <strong>{{ ($order->assigned_at ?? now())->format('d-m-Y') }}</strong></div>
@@ -71,7 +73,7 @@
 
     {{-- Design --}}
     <div class="py-2 border-b border-slate-300">
-        @foreach($order->itemList() as $i => $it)
+        @foreach($slipItems as $i => $it)
             <div class="flex justify-between gap-2"><span class="text-[15px] font-extrabold">{{ count($order->itemList()) > 1 ? ($i + 1) . '. ' : '' }}{{ $it['name'] }}{!! $it['notes'] ? ' <span class="text-[12px] font-semibold">— ' . e($it['notes']) . '</span>' : '' !!}</span><span class="font-bold">{{ (float) ($it['weight'] ?? 0) > 0 && count($order->itemList()) > 1 ? $g($it['weight']) : '' }}</span></div>
         @endforeach
         @if($order->design_notes)
@@ -93,7 +95,7 @@
     <table class="w-full mt-2 border-collapse text-[12px]">
         <tbody>
             <tr class="border-b border-slate-200"><td class="py-1">Metal &amp; purity</td><td class="py-1 text-right font-bold">{{ $order->metal_type }} {{ $touchLabel }}</td></tr>
-            <tr class="border-b border-slate-200"><td class="py-1">Approx. finished weight</td><td class="py-1 text-right font-bold">{{ (float) $order->estimated_weight > 0 ? $g($order->estimated_weight) : '—' }}</td></tr>
+            <tr class="border-b border-slate-200"><td class="py-1">Approx. finished weight</td><td class="py-1 text-right font-bold">{{ $slipWeight > 0 ? $g($slipWeight) : '—' }}</td></tr>
             @if($order->stone_details)
                 <tr class="border-b border-slate-200"><td class="py-1 align-top">Stones</td><td class="py-1 text-right font-semibold whitespace-pre-line">{{ $order->stone_details }}</td></tr>
             @endif

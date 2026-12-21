@@ -152,6 +152,67 @@ class CustomOrder extends Model
         return $out;
     }
 
+    /** Karigar of item $i. Several-item orders keep one per item; a single-item order uses the order's karigar. */
+    public function itemKarigarId(int $i): ?int
+    {
+        $id = ((array) $this->items)[$i]['karigar_id'] ?? null;
+        if ($id) {
+            return (int) $id;
+        }
+
+        return count($this->itemList()) <= 1 && $this->karigar_id ? (int) $this->karigar_id : null;
+    }
+
+    /** Karigars working on this order (by item), plus any who still have metal entries on it. */
+    public function karigarIds(): array
+    {
+        $ids = [];
+        foreach (array_keys($this->itemList()) as $i) {
+            if ($k = $this->itemKarigarId($i)) {
+                $ids[] = $k;
+            }
+        }
+        foreach ($this->metalMoves as $m) {
+            if ($m->karigar_id) {
+                $ids[] = (int) $m->karigar_id;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /** Items given to one karigar, keyed by item index. */
+    public function karigarItems(int $karigarId): array
+    {
+        $out = [];
+        foreach ($this->itemList() as $i => $it) {
+            if ($this->itemKarigarId($i) === $karigarId) {
+                $out[$i] = $it;
+            }
+        }
+
+        return $out;
+    }
+
+    /** Fine metal with one karigar for this order, per metal (+ = karigar holds our metal). */
+    public function karigarBalanceFor(int $karigarId): array
+    {
+        $out = [];
+        foreach ($this->metalMoves->where('karigar_id', $karigarId) as $m) {
+            $out[$m->metal_type] = round(($out[$m->metal_type] ?? 0) + $m->signedFine(), 3);
+        }
+
+        return $out;
+    }
+
+    /** Karigar user models for karigarIds(), in that order. */
+    public function karigarUsers()
+    {
+        $ids = $this->karigarIds();
+
+        return User::whereIn('id', $ids)->get(['id', 'name', 'phone', 'specialization'])->sortBy(fn ($u) => array_search($u->id, $ids))->values();
+    }
+
     public function pieceReceived(): ?CustomOrderMetalMove
     {
         return $this->metalMoves->where('type', 'receive')->last();

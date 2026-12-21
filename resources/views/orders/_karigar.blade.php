@@ -5,14 +5,20 @@
     $piece = $order->pieceReceived();
     $touch = $order->orderPurityPct();
     $touchLabel = $order->purity . ' (' . rtrim(rtrim(number_format($touch, 2), '0'), '.') . ')';
+    // Several items may go to several karigars: one card, slip and balance per karigar
+    $orderItems = $order->itemList();
+    $multiItem = count($orderItems) > 1;
+    $kUsers = $order->karigarUsers();
+    $kBalances = $kUsers->mapWithKeys(fn ($k) => [$k->id => (object) $order->karigarBalanceFor($k->id)]);
+    $kNames = $kUsers->pluck('name', 'id');
 @endphp
 <div class="bg-white rounded-xl border-2 border-amber-200 p-5 space-y-4" id="karigar">
     <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="font-bold text-slate-800">🔨 Karigar &amp; metal</h2>
         <div class="flex items-center gap-3">
-            @if($order->karigar)
-                <a href="{{ route($rp . 'jobslip', $order->id) }}" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">🖨️ Job slip (thermal)</a>
-                <a href="{{ route($rp . 'jobslip', [$order->id, 'size' => 'a5']) }}" class="bg-violet-100 hover:bg-violet-200 text-violet-800 text-xs font-bold px-3 py-1.5 rounded-lg">📄 A5 job sheet</a>
+            @if($kUsers->count() === 1)
+                <a href="{{ route($rp . 'jobslip', [$order->id, 'karigar' => $kUsers[0]->id]) }}" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">🖨️ Job slip (thermal)</a>
+                <a href="{{ route($rp . 'jobslip', [$order->id, 'size' => 'a5', 'karigar' => $kUsers[0]->id]) }}" class="bg-violet-100 hover:bg-violet-200 text-violet-800 text-xs font-bold px-3 py-1.5 rounded-lg">📄 A5 job sheet</a>
             @endif
             <a href="{{ route($rp . 'karigars') }}" class="text-xs text-indigo-600 hover:underline">All karigar balances →</a>
         </div>
@@ -20,12 +26,24 @@
 
     @error('karigar_id')<div class="text-rose-700 text-xs font-semibold">{{ $message }}</div>@enderror
 
-    @if($order->karigar)
+    @foreach($kUsers as $k)
+        @php($balance = (array) $kBalances[$k->id])
+        @php($kItems = $order->karigarItems($k->id))
         <div class="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
             <div>
                 <div class="text-[11px] uppercase text-amber-700 font-semibold">Karigar</div>
-                <div class="font-extrabold text-slate-900">{{ $order->karigar->name }} <span class="text-xs font-normal text-slate-500">{{ $order->karigar->phone }}</span></div>
-                <div class="text-[11px] text-slate-500">Assigned {{ $order->assigned_at?->format('d-m-Y') }}</div>
+                <div class="font-extrabold text-slate-900">{{ $k->name }} <span class="text-xs font-normal text-slate-500">{{ $k->phone }}</span></div>
+                @if($multiItem)
+                    <div class="text-xs font-semibold text-slate-700">{{ $kItems ? implode(', ', array_map(fn ($ix, $it) => ($ix + 1) . '. ' . $it['name'], array_keys($kItems), $kItems)) : 'No item now — metal to settle' }}</div>
+                @else
+                    <div class="text-[11px] text-slate-500">Assigned {{ $order->assigned_at?->format('d-m-Y') }}</div>
+                @endif
+                @if($kUsers->count() > 1)
+                    <div class="mt-1 flex gap-2">
+                        <a href="{{ route($rp . 'jobslip', [$order->id, 'karigar' => $k->id]) }}" class="bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold px-2 py-1 rounded">🖨️ Job slip</a>
+                        <a href="{{ route($rp . 'jobslip', [$order->id, 'size' => 'a5', 'karigar' => $k->id]) }}" class="bg-violet-100 hover:bg-violet-200 text-violet-800 text-[11px] font-bold px-2 py-1 rounded">📄 A5</a>
+                    </div>
+                @endif
             </div>
             <div class="flex-1"></div>
             @foreach(['Gold', 'Silver'] as $mt)
@@ -40,19 +58,35 @@
                 @endif
             @endforeach
         </div>
+    @endforeach
+
+    @if($multiItem && $order->isOpen() && $kUsers->isNotEmpty())
+        @php($unassigned = array_filter(array_keys($orderItems), fn ($ix) => !$order->itemKarigarId($ix)))
+        @if($unassigned)
+            <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">Not assigned yet: <b>{{ implode(', ', array_map(fn ($ix) => ($ix + 1) . '. ' . $orderItems[$ix]['name'], $unassigned)) }}</b></div>
+        @endif
     @endif
 
-    @if($order->karigar && collect($balance)->contains(fn ($v) => $v < -0.0005))
+    @if($kBalances->contains(fn ($b) => collect((array) $b)->contains(fn ($v) => $v < -0.0005)))
         <div class="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-sm text-amber-900">
             The karigar used their own metal. Give the metal below (<b>⬆ Give metal</b>) whenever you are ready{{ $order->isOpen() ? '' : ' — this stays open after delivery until settled' }}.
         </div>
     @endif
 
     @if($order->isOpen())
-        <details @if(!$order->karigar) open @endif class="rounded-lg border border-slate-200 px-3 py-2">
-            <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ $order->karigar ? 'Change karigar' : 'Assign to karigar' }}</summary>
+        <details @if($kUsers->isEmpty() || ($multiItem && count(array_filter(array_keys($orderItems), fn ($ix) => !$order->itemKarigarId($ix))))) open @endif class="rounded-lg border border-slate-200 px-3 py-2">
+            <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ $multiItem ? 'Assign items to karigars' : ($order->karigar ? 'Change karigar' : 'Assign to karigar') }}</summary>
             <form action="{{ route($rp . 'assign', $order->id) }}" method="POST" class="mt-2 grid grid-cols-1 sm:grid-cols-4 gap-2 text-sm" x-data="{ isNew: {{ $karigars->isEmpty() || old('new_karigar_name') ? 'true' : 'false' }} }">
                 @csrf
+                @if($multiItem)
+                    <select name="item" class="sm:col-span-4 bg-white border border-slate-300 rounded-lg px-3 py-2 font-semibold">
+                        @php($firstFree = collect(array_keys($orderItems))->first(fn ($ix) => !$order->itemKarigarId($ix)))
+                        <option value="all" @selected($firstFree === null && $kUsers->isEmpty())>All items → one karigar</option>
+                        @foreach($orderItems as $ix => $it)
+                            <option value="{{ $ix }}" @selected($firstFree === $ix)>Item {{ $ix + 1 }}: {{ $it['name'] }} — {{ $order->itemKarigarId($ix) ? ($kNames[$order->itemKarigarId($ix)] ?? 'assigned') : 'not assigned' }}</option>
+                        @endforeach
+                    </select>
+                @endif
                 <select name="karigar_id" x-show="!isNew" :disabled="isNew" class="sm:col-span-2 bg-white border border-slate-300 rounded-lg px-3 py-2">
                     @foreach($karigars as $k)<option value="{{ $k->id }}" @selected($order->karigar_id === $k->id)>{{ $k->name }}{{ $k->specialization ? ' (' . $k->specialization . ')' : '' }}{{ $k->phone ? ' · ' . $k->phone : '' }}</option>@endforeach
                 </select>
@@ -67,9 +101,17 @@
         </details>
     @endif
 
-    @if($order->karigar && $order->canMoveMetal())
+    @if($kUsers->isNotEmpty() && $order->canMoveMetal())
             <form action="{{ route($rp . 'metal', $order->id) }}" method="POST" x-data="metalForm()" class="rounded-lg border border-slate-200 p-3 space-y-3 text-sm">
                 @csrf
+                @if($kUsers->count() > 1)
+                    <label class="flex items-center gap-2"><span class="text-xs font-semibold text-slate-600">Karigar</span>
+                        <select name="move_karigar_id" x-model.number="kid" class="flex-1 bg-white border-2 border-amber-300 rounded-lg px-3 py-1.5 font-bold">
+                            @foreach($kUsers as $k)<option value="{{ $k->id }}">{{ $k->name }}{{ $order->karigarItems($k->id) ? ' — ' . implode(', ', array_column($order->karigarItems($k->id), 'name')) : '' }}</option>@endforeach
+                        </select></label>
+                @else
+                    <input type="hidden" name="move_karigar_id" value="{{ $kUsers[0]->id }}">
+                @endif
                 <div class="inline-flex rounded-xl bg-slate-100 p-1 w-full text-xs sm:text-sm">
                     <template x-for="t in {{ $order->isOpen() ? "[['issue','⬆ Give metal'],['return','⬇ Take back metal'],['receive','💍 Receive piece']]" : "[['issue','⬆ Give metal'],['return','⬇ Take back metal']]" }}" :key="t[0]">
                         <label class="flex-1 text-center py-2 rounded-lg cursor-pointer" :class="type === t[0] ? 'bg-white shadow font-extrabold text-slate-900' : 'text-slate-600'">
@@ -117,6 +159,13 @@
                     <label class="block" x-show="type === 'receive'"><span class="text-[11px] font-semibold text-slate-600">Labour ₹</span>
                         <input type="number" step="1" min="0" name="move_labour" :disabled="type !== 'receive'" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
                 </div>
+                @if($multiItem)
+                    <label class="flex items-center gap-2" x-show="type === 'receive'"><span class="text-xs font-semibold text-slate-600">Item received</span>
+                        <select name="move_item" :disabled="type !== 'receive'" class="flex-1 bg-white border border-slate-300 rounded-lg px-2 py-1.5">
+                            <option value="">— whole lot —</option>
+                            @foreach($orderItems as $ix => $it)<option value="{{ $ix }}" x-show="!itemKarigar[{{ $ix }}] || itemKarigar[{{ $ix }}] === kid">{{ $ix + 1 }}. {{ $it['name'] }}</option>@endforeach
+                        </select></label>
+                @endif
                 <input type="text" name="move_notes" value="{{ old('move_notes') }}" placeholder="Note (optional)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5">
 
                 <div class="rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-2 space-y-0.5">
@@ -167,8 +216,10 @@
 
 <script>
     function metalForm() {
-        const balance = @json((object) $balance);
+        const balances = @json($kBalances);
         return {
+            kid: {{ (int) old('move_karigar_id', $order->karigar_id ?: ($kUsers[0]->id ?? 0)) }},
+            itemKarigar: @json(array_map(fn ($ix) => $order->itemKarigarId($ix), array_keys($orderItems))),
             chips: @json($purityChips),
             orderMetal: @json($order->metal_type),
             touch: {{ $touch }},
@@ -192,7 +243,7 @@
                     : Math.round(this.net() * (+this.wastage || 0) / 100 * 1000) / 1000;
             },
             after() {
-                const now = +(balance[this.metal] || 0);
+                const now = +((balances[this.kid] || {})[this.metal] || 0);
                 return this.type === 'issue' ? now + this.fine() : now - this.fine() - this.wastageFine();
             },
         };

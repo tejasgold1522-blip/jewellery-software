@@ -11,10 +11,12 @@
     $orderItems = $order->itemList();
     $deliverLines = [];
     foreach ($orderItems as $i => $it) {
+        // Several items: the piece received against this item (from its karigar)
+        $p = count($orderItems) === 1 ? $piece : $order->metalMoves->where('type', 'receive')->where('item_index', $i)->last();
         $deliverLines[] = [
             'name' => $it['name'],
-            'weight' => old("lines.$i.weight") !== null ? (float) old("lines.$i.weight") : (count($orderItems) === 1 && $piece ? (float) $piece->weight : null),
-            'stone' => old("lines.$i.stone") !== null ? (float) old("lines.$i.stone") : (count($orderItems) === 1 && $piece && (float) $piece->stone_weight > 0 ? (float) $piece->stone_weight : null),
+            'weight' => old("lines.$i.weight") !== null ? (float) old("lines.$i.weight") : ($p ? (float) $p->weight : null),
+            'stone' => old("lines.$i.stone") !== null ? (float) old("lines.$i.stone") : ($p && (float) $p->stone_weight > 0 ? (float) $p->stone_weight : null),
         ];
     }
 @endphp

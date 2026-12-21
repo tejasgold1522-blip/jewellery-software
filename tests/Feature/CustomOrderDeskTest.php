@@ -404,7 +404,7 @@ class CustomOrderDeskTest extends TestCase
 
         // Assigning opens the job slip to print
         $this->post(route('orders.assign', $order->id), ['karigar_id' => $rahim->id])
-            ->assertRedirect(route('orders.jobslip', $order->id));
+            ->assertRedirect(route('orders.jobslip', ['order' => $order->id, 'karigar' => $rahim->id]));
         $this->post(route('orders.samples.store', $order->id), ['sample_description' => 'Sample ring', 'sample_weight' => 3.2]);
 
         $this->get(route('orders.jobslip', $order->id))->assertOk()
@@ -657,5 +657,72 @@ class CustomOrderDeskTest extends TestCase
         // A missing weight on any item is refused
         $other = $this->book(['items' => [['name' => 'Ring'], ['name' => 'Chain']]]);
         $this->deliver($other, 'gst', ['lines' => [['weight' => 4], ['weight' => '']]])->assertSessionHasErrors('lines.1.weight');
+    }
+
+    public function test_each_item_can_go_to_a_different_karigar(): void
+    {
+        $order = $this->book(['items' => [
+            ['name' => 'Chain', 'weight' => 10], ['name' => 'Ring', 'weight' => 3, 'notes' => 'size 12'], ['name' => 'Pendant', 'weight' => 1],
+        ]]);
+        $chainK = User::where('role', 'artisan')->firstOrFail();
+        $ringK = User::create(['name' => 'Ring Karigar', 'email' => 'ringk@karigar.local', 'password' => bcrypt('x'), 'role' => 'artisan', 'phone' => '9000000123']);
+
+        // Chain + pendant to one karigar, ring to another
+        $this->post(route('orders.assign', $order->id), ['item' => '0', 'karigar_id' => $chainK->id])
+            ->assertRedirect(route('orders.jobslip', ['order' => $order->id, 'karigar' => $chainK->id]));
+        $this->post(route('orders.assign', $order->id), ['item' => '1', 'karigar_id' => $ringK->id])->assertSessionHasNoErrors();
+        $this->post(route('orders.assign', $order->id), ['item' => '2', 'karigar_id' => $chainK->id])->assertSessionHasNoErrors();
+        $order = $order->fresh(['metalMoves', 'samples']);
+        $this->assertSame([$chainK->id, $ringK->id, $chainK->id], [$order->itemKarigarId(0), $order->itemKarigarId(1), $order->itemKarigarId(2)]);
+        $this->assertSame($chainK->id, (int) $order->karigar_id);
+        $this->assertSame('in_production', $order->status);
+        $this->assertEqualsCanonicalizing([$chainK->id, $ringK->id], $order->karigarIds());
+
+        $this->get(route('orders.index')); // clear the "assigned" flash message
+        // Each job slip shows only that karigar's items
+        $this->get(route('orders.jobslip', ['order' => $order->id, 'karigar' => $ringK->id]))->assertOk()
+            ->assertSee('Ring Karigar')->assertSee('2. Ring')->assertSee('size 12')->assertDontSee('Chain')->assertDontSee('Pendant')->assertSee('3.000 g');
+        $this->get(route('orders.jobslip', ['order' => $order->id, 'karigar' => $chainK->id, 'size' => 'a5']))->assertOk()
+            ->assertSee('1. Chain')->assertSee('3. Pendant')->assertDontSee('size 12')->assertSee('11.000 g');
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Ring Karigar')->assertSee('Assign items to karigars');
+
+        // Metal and samples per karigar; balances kept apart
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 10, 'move_purity' => 99.5, 'move_karigar_id' => $chainK->id])->assertSessionHasNoErrors();
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 3, 'move_purity' => 91.6, 'move_karigar_id' => $ringK->id])->assertSessionHasNoErrors();
+        $this->post(route('orders.samples.store', $order->id), ['sample_description' => 'Sample ring', 'sample_karigar_id' => $ringK->id]);
+        $order = $order->fresh(['metalMoves', 'samples']);
+        $this->assertEquals(9.95, $order->karigarBalanceFor($chainK->id)['Gold']);
+        $this->assertEquals(2.748, $order->karigarBalanceFor($ringK->id)['Gold']);
+        $this->assertSame($ringK->id, (int) $order->samples->first()->karigar_id);
+
+        // Taking back more than that karigar holds is refused
+        $this->metal($order, ['type' => 'return', 'move_weight' => 5, 'move_purity' => 91.6, 'move_karigar_id' => $ringK->id])->assertSessionHasErrors('move_weight');
+
+        // Ring piece received from its karigar, marked against item 2
+        $this->metal($order, ['type' => 'receive', 'move_weight' => 3, 'move_purity' => 91.6, 'move_karigar_id' => $ringK->id, 'move_item' => 1])->assertSessionHasNoErrors();
+        $piece = $order->fresh('metalMoves')->pieceReceived();
+        $this->assertSame(1, (int) $piece->item_index);
+        $this->assertSame($ringK->id, (int) $piece->karigar_id);
+        $this->get(route('orders.show', $order->id))->assertSee('"name":"Ring","weight":3', false);
+
+        // Moving the ring away from its karigar: blocked while the sample is out
+        $this->post(route('orders.assign', $order->id), ['item' => '1', 'karigar_id' => $chainK->id])->assertSessionHasErrors('karigar_id');
+
+        // A karigar outside the order can't get metal
+        $stranger = User::create(['name' => 'Other', 'email' => 'otherk@karigar.local', 'password' => bcrypt('x'), 'role' => 'artisan', 'phone' => '9000000124']);
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 1, 'move_purity' => 99.5, 'move_karigar_id' => $stranger->id])->assertSessionHasErrors('karigar_id');
+
+        // Karigars page lists the order under both, with their own items
+        $this->get(route('orders.karigars'))->assertOk()->assertSee('Chain, Pendant')->assertSee($order->order_no);
+    }
+
+    public function test_all_items_to_one_karigar(): void
+    {
+        $order = $this->book(['items' => [['name' => 'Chain'], ['name' => 'Ring']]]);
+        $k = User::where('role', 'artisan')->firstOrFail();
+        $this->post(route('orders.assign', $order->id), ['item' => 'all', 'karigar_id' => $k->id])->assertSessionHasNoErrors();
+        $order = $order->fresh('metalMoves');
+        $this->assertSame([$k->id, $k->id], [$order->itemKarigarId(0), $order->itemKarigarId(1)]);
+        $this->get(route('orders.jobslip', ['order' => $order->id, 'karigar' => $k->id]))->assertOk()->assertSee('1. Chain')->assertSee('2. Ring');
     }
 }

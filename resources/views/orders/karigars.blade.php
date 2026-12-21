@@ -34,7 +34,7 @@
                 <div class="mt-3 space-y-1 text-xs">
                     @forelse($r['open'] as $o)
                         <a href="{{ route($rp . 'show', $o->id) }}#karigar" class="flex justify-between rounded-lg bg-slate-50 hover:bg-amber-50 px-2 py-1.5">
-                            <span><b class="font-mono">{{ $o->order_no }}</b> · {{ $o->title }}</span>
+                            <span><b class="font-mono">{{ $o->order_no }}</b> · {{ implode(', ', array_column($o->karigarItems($r['karigar']->id), 'name')) ?: $o->title }}</span>
                             <span class="font-semibold">{{ $o->statusLabel() }}{{ $o->expected_delivery ? ' · ' . $o->expected_delivery->format('d-m') : '' }}</span>
                         </a>
                     @empty

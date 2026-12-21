@@ -1,6 +1,7 @@
 {{-- Sample / model pieces lent to the karigar (e.g. a ring to copy). Not part of the metal balance. --}}
 @php($samples = $order->samples)
-@if($order->karigar || $samples->isNotEmpty())
+@php($sKarigars = $order->karigarUsers())
+@if($sKarigars->isNotEmpty() || $samples->isNotEmpty())
     <div class="rounded-lg border border-violet-200 bg-violet-50/40 p-3 space-y-2 text-sm" id="samples">
         <div class="font-semibold text-slate-800">💍 Sample given to karigar <span class="text-xs font-normal text-slate-500">— e.g. a ring to copy; not counted in the metal</span></div>
 
@@ -24,13 +25,21 @@
             </div>
         @endforeach
 
-        @if($order->karigar && $order->isOpen())
+        @if($sKarigars->isNotEmpty() && $order->isOpen())
             <form action="{{ route($rp . 'samples.store', $order->id) }}" method="POST" class="grid grid-cols-2 gap-2">
                 @csrf
                 <input type="text" name="sample_description" value="{{ old('sample_description', 'Sample ring') }}" required maxlength="150" placeholder="What (e.g. Sample ring)" class="col-span-2 bg-white border border-slate-300 rounded-lg px-3 py-1.5">
                 <input type="number" step="0.001" min="0" name="sample_weight" value="{{ old('sample_weight') }}" placeholder="Weight g (optional)" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5">
                 <input type="text" name="sample_notes" value="{{ old('sample_notes') }}" maxlength="200" placeholder="Note (optional)" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5">
-                <button class="col-span-2 bg-violet-600 hover:bg-violet-700 text-white font-bold px-3 py-2 rounded-lg">💍 Give sample to {{ $order->karigar->name }}</button>
+                @if($sKarigars->count() > 1)
+                    <select name="sample_karigar_id" class="col-span-2 bg-white border border-slate-300 rounded-lg px-3 py-1.5">
+                        @foreach($sKarigars as $k)<option value="{{ $k->id }}">Give to {{ $k->name }}</option>@endforeach
+                    </select>
+                    <button class="col-span-2 bg-violet-600 hover:bg-violet-700 text-white font-bold px-3 py-2 rounded-lg">💍 Give sample</button>
+                @else
+                    <input type="hidden" name="sample_karigar_id" value="{{ $sKarigars[0]->id }}">
+                    <button class="col-span-2 bg-violet-600 hover:bg-violet-700 text-white font-bold px-3 py-2 rounded-lg">💍 Give sample to {{ $sKarigars[0]->name }}</button>
+                @endif
             </form>
         @endif
     </div>
