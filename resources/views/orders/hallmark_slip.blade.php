@@ -25,7 +25,7 @@
     </style>
 </head>
 <body class="bg-slate-200 antialiased">
-{{-- Goes with the piece to the hallmarking centre: order number, customer name and mobile only. --}}
+{{-- Goes with the piece to the hallmarking centre: order number, customer name, mobile and item. --}}
 <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
     <span class="font-semibold">Hallmark slip {{ $order->order_no }} · Thermal 80mm @if(session('success'))<span class="ml-2 text-emerald-300">✓ {{ session('success') }}</span>@endif</span>
     <div class="flex gap-2">
@@ -39,6 +39,8 @@
     <div class="dash"></div>
     <div style="text-align: center" class="huge">{{ $order->customer->name ?? '' }}</div>
     <div style="text-align: center" class="huge">{{ $order->customer->phone ?? '' }}</div>
+    <div class="dash"></div>
+    <div style="text-align: center" class="big">{{ $order->title }}</div>
 </div>
 
 <script>

@@ -455,8 +455,8 @@ class CustomOrderDeskTest extends TestCase
 
         $this->get(route('orders.hallmarkslip', $order->id))->assertOk()
             ->assertSee('size: 80mm', false)
-            ->assertSeeInOrder([$order->order_no, 'Order Customer', '9888800001'])
-            ->assertDontSee('Bridal necklace')->assertDontSee('75,000')->assertDontSee($rahim->name);
+            ->assertSeeInOrder([$order->order_no, 'Order Customer', '9888800001', 'Bridal necklace'])
+            ->assertDontSee('75,000')->assertDontSee($rahim->name);
 
         // Back with HUID → ready for delivery
         $this->post(route('orders.hallmark.back', $order->id), ['huid' => 'ab12'])->assertSessionHasErrors('huid');
