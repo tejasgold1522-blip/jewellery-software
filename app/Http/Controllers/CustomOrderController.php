@@ -356,6 +356,12 @@ class CustomOrderController extends Controller
 
         $status = $request->validate(['status' => ['required', Rule::in(['pending_approval', 'in_production', 'at_hallmark', 'ready', 'cancelled'])]])['status'];
         $order->update(['status' => $status]);
+        // Marked "At hallmark" by hand: note the date so the hallmark slip can be printed
+        if ($status === 'at_hallmark' && !$order->hallmark_sent_at) {
+            $order->forceFill(['hallmark_sent_at' => now()])->save();
+
+            return redirect($this->route('hallmarkslip', ['order' => $order->id, 'autoprint' => 1]))->with('success', "{$order->order_no}: At hallmark.");
+        }
 
         return redirect($this->route('show', $order->id))->with('success', "{$order->order_no}: {$order->statusLabel()}.");
     }
@@ -757,7 +763,7 @@ class CustomOrderController extends Controller
     public function hallmarkSlip(int $order, Request $request)
     {
         $order = CustomOrder::with(['customer', 'metalMoves'])->findOrFail($order);
-        abort_unless($order->hallmark_sent_at, 404);
+        abort_unless($order->hallmark_sent_at || $order->status === 'at_hallmark', 404);
 
         return view('orders.hallmark_slip', [
             'order' => $order,

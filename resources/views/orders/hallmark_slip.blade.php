@@ -25,7 +25,7 @@
     </style>
 </head>
 <body class="bg-slate-200 antialiased">
-{{-- Goes with the piece to the hallmarking centre: item, customer name and order number only. --}}
+{{-- Goes with the piece to the hallmarking centre: order number, customer name and mobile only. --}}
 <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
     <span class="font-semibold">Hallmark slip {{ $order->order_no }} · Thermal 80mm @if(session('success'))<span class="ml-2 text-emerald-300">✓ {{ session('success') }}</span>@endif</span>
     <div class="flex gap-2">
@@ -35,19 +35,10 @@
 </div>
 
 <div class="sheet mx-auto my-6 bg-white shadow-lg p-3">
-    <div style="text-align: center"><b class="big">FOR HALLMARKING</b></div>
-    <div class="dash"></div>
     <div style="text-align: center" class="huge">{{ $order->order_no }}</div>
     <div class="dash"></div>
-    <div class="row"><span>Customer</span><b>{{ $order->customer->name ?? '' }}</b></div>
-    <div class="row"><span>Date</span><span>{{ $order->hallmark_sent_at->format('d-m-Y') }}</span></div>
-    <div class="box">
-        <div class="big">{{ $order->title }}</div>
-        <div class="row"><span>Metal / purity</span><b>{{ $order->metal_type }} {{ $order->purity }}</b></div>
-        @if($piece)
-            <div class="row"><span>Gross weight</span><b>{{ number_format((float) $piece->weight, 3) }} g</b></div>
-        @endif
-    </div>
+    <div style="text-align: center" class="huge">{{ $order->customer->name ?? '' }}</div>
+    <div style="text-align: center" class="huge">{{ $order->customer->phone ?? '' }}</div>
 </div>
 
 <script>

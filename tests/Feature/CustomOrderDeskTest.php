@@ -454,9 +454,9 @@ class CustomOrderDeskTest extends TestCase
         $this->assertSame('At hallmark', $order->statusLabel());
 
         $this->get(route('orders.hallmarkslip', $order->id))->assertOk()
-            ->assertSee('FOR HALLMARKING')->assertSee('size: 80mm', false)
-            ->assertSee($order->order_no)->assertSee('Order Customer')->assertSee('Bridal necklace')->assertSee('Gold 22K')->assertSee('10.250 g')
-            ->assertDontSee('9888800001')->assertDontSee('75,000')->assertDontSee($rahim->name);
+            ->assertSee('size: 80mm', false)
+            ->assertSeeInOrder([$order->order_no, 'Order Customer', '9888800001'])
+            ->assertDontSee('Bridal necklace')->assertDontSee('75,000')->assertDontSee($rahim->name);
 
         // Back with HUID → ready for delivery
         $this->post(route('orders.hallmark.back', $order->id), ['huid' => 'ab12'])->assertSessionHasErrors('huid');
@@ -465,6 +465,19 @@ class CustomOrderDeskTest extends TestCase
         $this->assertSame('ready', $order->status);
         $this->assertSame('AB12CD', $order->huid);
         $this->get(route('orders.show', $order->id))->assertSee('Hallmarked')->assertSee('HUID AB12CD');
+    }
+
+    public function test_marking_at_hallmark_by_hand_prints_the_slip(): void
+    {
+        $order = $this->book();
+        $this->get(route('orders.hallmarkslip', $order->id))->assertNotFound();
+
+        $this->post(route('orders.status', $order->id), ['status' => 'at_hallmark'])
+            ->assertRedirect(route('orders.hallmarkslip', ['order' => $order->id, 'autoprint' => 1]));
+        $this->assertNotNull($order->fresh()->hallmark_sent_at);
+        $this->get(route('orders.hallmarkslip', $order->id))->assertOk()
+            ->assertSeeInOrder([$order->order_no, 'Order Customer', '9888800001']);
+        $this->get(route('orders.show', $order->id))->assertSee('Reprint hallmark slip');
     }
 
     public function test_customer_can_fix_rate_today_or_pay_delivery_day_rate(): void
