@@ -58,6 +58,7 @@ class CustomOrder extends Model
             'hallmark_back_at' => 'datetime',
             'ready_notified_at' => 'datetime',
             'thanked_at' => 'datetime',
+            'final_draft' => 'array',
             'is_gst' => 'boolean',
             'photos' => 'array',
             'items' => 'array',
@@ -95,6 +96,14 @@ class CustomOrder extends Model
 
     protected static function booted(): void
     {
+        // Printed final figures no longer hold once the order itself changes or is closed
+        static::updating(function (self $order) {
+            if (!$order->isOpen() || $order->isDirty(['items', 'title', 'metal_type', 'purity', 'rate_type', 'locked_rate',
+                'wastage_type', 'wastage_pct', 'wastage_g', 'making_charge_type', 'making_charge'])) {
+                $order->final_draft = null;
+            }
+        });
+
         static::addGlobalScope('gst_book', function (Builder $q) {
             if (!static::showingAllBooks()) {
                 $q->where(fn ($w) => $w->whereNull('is_gst')->orWhere('is_gst', true));

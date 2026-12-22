@@ -10,13 +10,18 @@
     $piece = $order->pieceReceived();
     $orderItems = $order->itemList();
     $deliverLines = [];
+    // Figures already printed with "Print only" come back in the delivery form
+    $draft = $order->isOpen() ? $order->final_draft : null;
+    $fin = $draft['input'] ?? [];
+    $draftLines = count($fin['lines'] ?? []) === count($orderItems) ? $fin['lines'] : [];
+    $num = fn ($key, $default) => old($key) !== null ? (float) old($key) : ($draft ? ((float) ($fin[$key] ?? 0) ?: null) : $default);
     foreach ($orderItems as $i => $it) {
         // Several items: the piece received against this item (from its karigar)
         $p = count($orderItems) === 1 ? $piece : $order->metalMoves->where('type', 'receive')->where('item_index', $i)->last();
         $deliverLines[] = [
             'name' => $it['name'],
-            'weight' => old("lines.$i.weight") !== null ? (float) old("lines.$i.weight") : ($p ? (float) $p->weight : null),
-            'stone' => old("lines.$i.stone") !== null ? (float) old("lines.$i.stone") : ($p && (float) $p->stone_weight > 0 ? (float) $p->stone_weight : null),
+            'weight' => old("lines.$i.weight") !== null ? (float) old("lines.$i.weight") : (isset($draftLines[$i]) ? ((float) $draftLines[$i]['weight'] ?: null) : ($p ? (float) $p->weight : null)),
+            'stone' => old("lines.$i.stone") !== null ? (float) old("lines.$i.stone") : (isset($draftLines[$i]) ? ((float) $draftLines[$i]['stone'] ?: null) : ($p && (float) $p->stone_weight > 0 ? (float) $p->stone_weight : null)),
         ];
     }
 @endphp
@@ -276,6 +281,12 @@
                         <select name="method" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5">@foreach(collect($methods)->except('old_metal') as $k => $label)<option value="{{ $k }}">{{ $label }}</option>@endforeach</select></label>
                 </div>
                 <input type="text" name="reference" placeholder="Reference (optional)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2">
+                <button name="print_only" value="1" class="w-full bg-white hover:bg-slate-50 border-2 border-slate-800 text-slate-900 font-extrabold py-2.5 rounded-xl">🖨️ Print only — deliver later</button>
+                <p class="text-[11px] text-slate-500">Prints the amount to pay. The order stays open and no bill or payment is saved.
+                    @if($draft)
+                        Last printed {{ \Illuminate\Support\Carbon::parse($draft['date'])->format('d-m-Y') }} · <a href="{{ route($rp . 'finalprint', $order->id) }}" class="text-indigo-700 font-semibold hover:underline">open again</a>
+                    @endif
+                </p>
                 <button class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold py-3 rounded-xl" onclick="return confirm('Make the final bill and mark the order delivered?')">Deliver &amp; print bill</button>
             </form>
         @else
@@ -303,16 +314,16 @@
     function deliverForm() {
         const advance = {{ $advance }};
         return {
-            bill: @json(old('bill_type', 'gst')),
+            bill: @json(old('bill_type', $fin['bill_type'] ?? 'gst')),
             lines: @json($deliverLines),
-            wType: @json(old('wastage_type', $order->wastage_type ?: 'pct')),
-            wastage: @json(old('wastage_pct') !== null ? (float) old('wastage_pct') : ((float) $order->wastage_pct ?: null)),
-            wastageG: @json(old('wastage_g') !== null ? (float) old('wastage_g') : ((float) $order->wastage_g ?: null)),
+            wType: @json(old('wastage_type', $fin['wastage_type'] ?? ($order->wastage_type ?: 'pct'))),
+            wastage: @json($num('wastage_pct', (float) $order->wastage_pct ?: null)),
+            wastageG: @json($num('wastage_g', (float) $order->wastage_g ?: null)),
             // Delivery-day-rate orders are billed at today's rate
-            rate: @json(old('rate') !== null ? (float) old('rate') : ($order->rateOnDelivery() ? ($todayRate ?: null) : ((float) $order->locked_rate ?: ($todayRate ?: null)))),
-            mcType: @json(old('mc_type', $order->making_charge_type ?: 'per_gram')),
-            mc: @json(old('mc_value') !== null ? (float) old('mc_value') : ((float) $order->making_charge ?: null)),
-            discount: @json(old('discount_amount') !== null ? (float) old('discount_amount') : null),
+            rate: @json(old('rate') !== null ? (float) old('rate') : (!empty($fin['rate']) && (!$order->rateOnDelivery() || $draft['date'] === today()->toDateString()) ? (float) $fin['rate'] : ($order->rateOnDelivery() ? ($todayRate ?: null) : ((float) $order->locked_rate ?: ($todayRate ?: null))))),
+            mcType: @json(old('mc_type', $fin['mc_type'] ?? ($order->making_charge_type ?: 'per_gram'))),
+            mc: @json($num('mc_value', (float) $order->making_charge ?: null)),
+            discount: @json($num('discount_amount', null)),
             paid: @json(old('paid_amount') !== null ? (float) old('paid_amount') : null),
             paidTyped: @json(old('paid_amount') !== null),
             init() { this.$watch(() => this.balance(), v => { if (!this.paidTyped) this.paid = v; }); if (!this.paidTyped) this.paid = this.balance(); },

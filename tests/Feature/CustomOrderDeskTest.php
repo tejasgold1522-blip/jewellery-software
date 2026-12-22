@@ -818,4 +818,47 @@ class CustomOrderDeskTest extends TestCase
         session()->forget('quick_print_ids');
         $this->get(route('orders.whatsapp.thanks', $plain->id))->assertNotFound();
     }
+
+    public function test_print_only_prints_final_amount_and_delivers_later(): void
+    {
+        $order = $this->book();
+        $bills = Invoice::allBooks()->count();
+        $extra = ['print_only' => 1, 'weight' => 10.5, 'discount_amount' => 1000, 'paid_amount' => 5000];
+        $this->deliver($order, 'gst', $extra)->assertRedirect(route('orders.finalprint', ['order' => $order->id, 'autoprint' => 1]));
+
+        // Nothing billed or paid, order still open. 10.5 x 7500 = 78,750 - 1,000 + 3% = 80,082.50 -> less 20,000
+        $order->refresh();
+        $this->assertTrue($order->isOpen());
+        $this->assertNull($order->invoice_id);
+        $this->assertNull($order->is_gst);
+        $this->assertSame($bills, Invoice::allBooks()->count());
+        $this->assertEquals(20000, $order->advanceTotal());
+        $total = (float) $order->final_draft['calc']['grand_total'];
+        $this->assertEqualsWithDelta(80082.5, $total, 0.51);
+        $this->get(route('orders.finalprint', $order->id))->assertOk()->assertSee('ESTIMATE')->assertSee('Bridal necklace')
+            ->assertSee('TO PAY')->assertSee(\App\Support\Inr::format($total - 20000, 2))->assertSee('GST 3%')->assertDontSee('INV-');
+
+        // The figures come back in the delivery form, and delivery then bills the same amount
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Print only')->assertSee('open again')
+            ->assertSee('"weight":10.5', false)->assertSee('discount: 1000', false);
+        $this->deliver($order, 'gst', ['weight' => 10.5, 'discount_amount' => 1000])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame('delivered', $order->status);
+        $this->assertNull($order->final_draft);
+        $this->assertEquals($total - 20000, (float) Invoice::allBooks()->findOrFail($order->invoice_id)->grand_total);
+        $this->get(route('orders.finalprint', $order->id))->assertNotFound();
+    }
+
+    public function test_print_only_without_gst_and_figures_cleared_when_order_is_edited(): void
+    {
+        $order = $this->book();
+        $this->deliver($order, 'nongst', ['print_only' => 1, 'weight' => 0])->assertSessionHasErrors('weight');
+        $this->deliver($order, 'nongst', ['print_only' => 1, 'wastage_type' => 'fixed', 'wastage_g' => 0.5])->assertSessionHasNoErrors();
+        $this->get(route('orders.finalprint', $order->id))->assertOk()->assertDontSee('GST')->assertSee('0.500 g')->assertSee('58,500.00');
+
+        $order->refresh()->update(['locked_rate' => 7100]);
+        $this->assertNull($order->fresh()->final_draft);
+        $this->get(route('orders.finalprint', $order->id))->assertNotFound();
+        $this->get(route('orders.show', $order->id))->assertOk()->assertDontSee('open again');
+    }
 }

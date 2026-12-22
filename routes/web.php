@@ -121,6 +121,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/orders/{order}/photo/{index}', [CustomOrderController::class, 'photo'])->whereNumber(['order', 'index'])->name('orders.photo');
     Route::get('/orders/{order}/receipt', [CustomOrderController::class, 'receipt'])->whereNumber('order')->name('orders.receipt');
     Route::post('/orders/{order}/deliver', [CustomOrderController::class, 'deliver'])->whereNumber('order')->name('orders.deliver');
+    Route::get('/orders/{order}/final-print', [CustomOrderController::class, 'finalPrint'])->whereNumber('order')->name('orders.finalprint');
     Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
     Route::get('/orders/karigars', [CustomOrderController::class, 'karigars'])->name('orders.karigars');
     Route::post('/orders/karigars', [CustomOrderController::class, 'storeKarigar'])->name('orders.karigars.store');
@@ -252,6 +253,7 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::get('/orders/{order}/photo/{index}', [CustomOrderController::class, 'photo'])->whereNumber(['order', 'index'])->name('orders.photo');
         Route::get('/orders/{order}/receipt', [CustomOrderController::class, 'receipt'])->whereNumber('order')->name('orders.receipt');
         Route::post('/orders/{order}/deliver', [CustomOrderController::class, 'deliver'])->whereNumber('order')->name('orders.deliver');
+        Route::get('/orders/{order}/final-print', [CustomOrderController::class, 'finalPrint'])->whereNumber('order')->name('orders.finalprint');
         Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
         Route::get('/orders/karigars', [CustomOrderController::class, 'karigars'])->name('orders.karigars');
         Route::post('/orders/karigars', [CustomOrderController::class, 'storeKarigar'])->name('orders.karigars.store');

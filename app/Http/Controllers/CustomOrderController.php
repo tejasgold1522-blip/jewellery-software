@@ -578,6 +578,19 @@ class CustomOrderController extends Controller
             return back()->withInput()->withErrors(['weight' => 'The advance (₹' . number_format($advance, 2) . ') is more than the final bill. Check the weight, rate and discount.']);
         }
 
+        // Print only: keep the figures for the delivery form; no bill, no payment, order stays open
+        if ($request->boolean('print_only')) {
+            $order->update(['final_draft' => [
+                'date' => today()->toDateString(),
+                'names' => array_column($rows, 'name'),
+                'input' => ['lines' => array_map(fn ($r) => ['weight' => $r['weight'], 'stone' => $r['stone']], $rows)]
+                    + collect($data)->only(['bill_type', 'wastage_type', 'wastage_pct', 'wastage_g', 'rate', 'mc_type', 'mc_value', 'discount_amount'])->all(),
+                'calc' => $calc,
+            ]]);
+
+            return redirect($this->route('finalprint', ['order' => $order->id, 'autoprint' => 1]));
+        }
+
         $request->merge([
             'branch_id' => $order->branch_id,
             'customer_id' => $order->customer_id,
@@ -617,6 +630,20 @@ class CustomOrderController extends Controller
             : "Order {$order->order_no} delivered.";
 
         return redirect()->route($printRoute, ['invoice' => $invoice->id, 'autoprint' => 1])->with('success', $flash);
+    }
+
+    /** Final amount printed before delivery (thermal estimate). */
+    public function finalPrint(int $order, Request $request)
+    {
+        $order = CustomOrder::with(['customer', 'payments'])->findOrFail($order);
+        abort_unless($order->isOpen() && $order->final_draft, 404);
+
+        return view('orders.final_estimate', [
+            'order' => $order,
+            'draft' => $order->final_draft,
+            'autoprint' => $request->boolean('autoprint'),
+            'backUrl' => $this->route('show', $order->id),
+        ]);
     }
 
     public function destroy(int $order)
