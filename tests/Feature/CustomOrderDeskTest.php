@@ -741,7 +741,9 @@ class CustomOrderDeskTest extends TestCase
         $this->assertStringContainsString('Dear Order Customer', $text);
         $this->assertStringContainsString($order->order_no, $text);
         $this->assertStringContainsString('Items: Chain, Ring', $text);
-        $this->assertStringContainsString("Advance paid: Rs. 20,000\n", $text);
+        $this->assertStringContainsString('Please collect it within 5 days.', $text);
+        $this->assertStringNotContainsString('Advance', $text);
+        $this->assertStringNotContainsString('20,000', $text);
         $this->assertNotNull($order->fresh()->ready_notified_at);
         $this->get(route('orders.show', $order->id))->assertSee('WhatsApp message sent')->assertSee('Send again');
 

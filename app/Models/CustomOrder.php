@@ -247,22 +247,21 @@ class CustomOrder extends Model
         return strlen($digits) >= 11 ? $digits : null;
     }
 
-    /** "Your order is ready" message for the customer. */
+    /** Days the customer is asked to collect a ready order in. */
+    public const COLLECT_WITHIN_DAYS = 5;
+
+    /** "Your order is ready" message for the customer (no amounts). */
     public function readyMessage(string $shopName, ?string $shopPhone = null): string
     {
         $items = array_column($this->itemList(), 'name');
-        $advance = $this->advanceTotal();
         $lines = [
             'Dear ' . ($this->customer->name ?? 'Customer') . ',',
             '',
             "Your order *{$this->order_no}* is ready for delivery.",
             (count($items) > 1 ? 'Items: ' : 'Item: ') . implode(', ', $items),
         ];
-        if ($advance > 0) {
-            $lines[] = 'Advance paid: Rs. ' . \App\Support\Inr::format($advance, 0);
-        }
         $lines[] = '';
-        $lines[] = 'Please visit us to collect it. The final bill is made on the actual weight'
+        $lines[] = 'Please collect it within ' . self::COLLECT_WITHIN_DAYS . ' days. The final bill is made on the actual weight'
             . ($this->rateOnDelivery() ? ' at the gold rate of the day of delivery.' : '.');
         $lines[] = '';
         $lines[] = 'Thank you,';
