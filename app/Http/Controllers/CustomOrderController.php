@@ -898,14 +898,45 @@ class CustomOrderController extends Controller
         if (!$number) {
             return redirect($this->route('show', $order->id))->withErrors(['whatsapp' => 'The customer has no valid mobile number. Edit the order to add it.']);
         }
-        $branch = $order->branch ?? \App\Models\Branch::main();
-        $shop = \App\Models\Setting::get('business_name') ?: ($branch->name ?? config('app.name'));
-        $text = $order->readyMessage($shop, $branch?->phone);
+        $text = $order->readyMessage(...self::shopNameAndPhone($order));
 
         $order->forceFill(['ready_notified_at' => now()])->save();
         AuditService::log('CustomOrder', 'whatsapp_ready', "Ready message sent on WhatsApp for {$order->order_no}", $order);
 
         return redirect()->away('https://wa.me/' . $number . '?text=' . rawurlencode($text));
+    }
+
+    /** Opens WhatsApp with the thank you note for a delivered order and notes when it was sent. */
+    public function whatsappThanks(int $order, Request $request)
+    {
+        // Same rule as the bill print: an order just billed without GST can be thanked from its print page
+        $order = CustomOrder::withoutGlobalScope('gst_book')->with(['customer', 'branch'])->findOrFail($order);
+        abort_unless(
+            $this->private || $order->is_gst || in_array($order->invoice_id, $request->session()->get('quick_print_ids', []), true),
+            404
+        );
+        abort_unless($order->status === 'delivered', 422, 'This order is not delivered yet.');
+
+        $number = $order->whatsappNumber();
+        if (!$number) {
+            return redirect($this->route('show', $order->id))->withErrors(['whatsapp' => 'The customer has no valid mobile number. Add it to the customer first.']);
+        }
+        $text = $order->thankYouMessage(...self::shopNameAndPhone($order));
+
+        $order->forceFill(['thanked_at' => now()])->save();
+        if ($order->is_gst) {
+            AuditService::log('CustomOrder', 'whatsapp_thanks', "Thank you note opened on WhatsApp for {$order->order_no}", $order);
+        }
+
+        return redirect()->away('https://wa.me/' . $number . '?text=' . rawurlencode($text));
+    }
+
+    /** [shop name, phone] signed under WhatsApp messages. */
+    private static function shopNameAndPhone(CustomOrder $order): array
+    {
+        $branch = $order->branch ?? \App\Models\Branch::main();
+
+        return [\App\Models\Setting::get('business_name') ?: ($branch->name ?? config('app.name')), $branch?->phone];
     }
 
     /** Piece handed over by the karigar goes to the hallmarking centre; prints the thermal hallmark slip. */

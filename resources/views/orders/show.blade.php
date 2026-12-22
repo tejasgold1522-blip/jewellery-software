@@ -105,6 +105,24 @@
             </div>
         @endif
 
+        @if($order->status === 'delivered')
+            {{-- Thank the customer: opens WhatsApp with the note ready to send --}}
+            <div class="bg-emerald-50 rounded-xl border-2 border-emerald-300 p-4 flex flex-wrap items-center gap-3 text-sm" id="thanks">
+                <div class="flex-1 min-w-[14rem]">
+                    <div class="font-bold text-emerald-900">🙏 Order delivered — thank the customer</div>
+                    <div class="text-xs text-emerald-800">
+                        @if($order->thanked_at)
+                            Thank you note opened in WhatsApp {{ $order->thanked_at->format('d-m-Y h:i A') }}.
+                        @else
+                            Opens WhatsApp with the note to {{ $order->customer->name ?? 'the customer' }} ({{ $order->customer->phone ?? 'no number' }}). Check it and tap send.
+                        @endif
+                    </div>
+                </div>
+                <a href="{{ route($rp . 'whatsapp.thanks', $order->id) }}" target="_blank" rel="noopener" onclick="setTimeout(() => location.reload(), 1500)"
+                   class="bg-[#25D366] hover:bg-[#1ebe5b] text-white font-extrabold px-4 py-2 rounded-lg">💬 {{ $order->thanked_at ? 'Send again' : 'Send thank you' }}</a>
+            </div>
+        @endif
+
         @if($order->rateOnDelivery() && $order->isOpen())
             <form action="{{ route($rp . 'fixrate', $order->id) }}" method="POST" class="bg-amber-50 rounded-xl border border-amber-300 p-4 flex flex-wrap items-center gap-3 text-sm">
                 @csrf

@@ -57,6 +57,7 @@ class CustomOrder extends Model
             'hallmark_sent_at' => 'datetime',
             'hallmark_back_at' => 'datetime',
             'ready_notified_at' => 'datetime',
+            'thanked_at' => 'datetime',
             'is_gst' => 'boolean',
             'photos' => 'array',
             'items' => 'array',
@@ -268,6 +269,22 @@ class CustomOrder extends Model
         $lines[] = $shopName . ($shopPhone ? "\nPh: {$shopPhone}" : '');
 
         return implode("\n", $lines);
+    }
+
+    /** Thank you note after delivery (no amounts or bill number). */
+    public function thankYouMessage(string $shopName, ?string $shopPhone = null): string
+    {
+        return implode("\n", [
+            'Dear ' . ($this->customer->name ?? 'Customer') . ',',
+            '',
+            "Thank you for choosing *{$shopName}*.",
+            'We hope you love your ' . implode(', ', array_column($this->itemList(), 'name')) . " (order {$this->order_no}).",
+            '',
+            'For any help with it, please call or visit us. We look forward to seeing you again.',
+            '',
+            'Warm regards,',
+            $shopName . ($shopPhone ? "\nPh: {$shopPhone}" : ''),
+        ]);
     }
 
     public function pendingAmount(): float

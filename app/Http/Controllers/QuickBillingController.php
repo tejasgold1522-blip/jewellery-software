@@ -204,7 +204,13 @@ class QuickBillingController extends Controller
             404
         );
 
+        // Bill of a delivered custom order: offer the WhatsApp thank you note
+        $order = \App\Models\CustomOrder::withoutGlobalScope('gst_book')->with('customer')
+            ->where('invoice_id', $invoice->id)->where('status', 'delivered')->first();
+
         return view('pos.quick_print', [
+            'thanksUrl' => $order?->whatsappNumber()
+                ? route($request->routeIs('nongst.*') ? 'nongst.orders.whatsapp.thanks' : 'orders.whatsapp.thanks', $order->id) : null,
             'invoice' => $invoice,
             'autoprint' => $request->boolean('autoprint'),
             'amountInWords' => self::amountInWords((float) $invoice->grand_total),

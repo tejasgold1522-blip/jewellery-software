@@ -30,6 +30,9 @@
     <span class="font-semibold">{{ $invoice->is_gst ? 'Tax Invoice ' . $invoice->invoice_no . ' · A5' : 'Estimate · Thermal 80mm' }}</span>
     <div class="flex gap-2">
         <button onclick="window.print()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-1.5 rounded-lg">🖨️ Print (Ctrl+P)</button>
+        @if($thanksUrl ?? null)
+            <a href="{{ $thanksUrl }}" target="_blank" rel="noopener" class="bg-[#25D366] hover:bg-[#1ebe5b] text-white font-bold px-4 py-1.5 rounded-lg">💬 Send thank you</a>
+        @endif
         <a href="{{ $backUrl }}" id="new-bill" class="bg-white/10 hover:bg-white/20 px-4 py-1.5 rounded-lg font-semibold">+ New Bill (F2)</a>
     </div>
 </div>

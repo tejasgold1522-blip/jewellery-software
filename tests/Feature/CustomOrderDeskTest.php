@@ -787,4 +787,35 @@ class CustomOrderDeskTest extends TestCase
         $this->assertEquals(1500, (float) $inv->discount_amount);
         $this->assertEquals(75000 - 1500 - 20000, (float) $inv->grand_total);
     }
+
+    public function test_whatsapp_thank_you_note_after_delivery(): void
+    {
+        $order = $this->book(['items' => [['name' => 'Chain'], ['name' => 'Ring']]]);
+        $this->get(route('orders.show', $order->id))->assertDontSee('Send thank you');
+        $this->get(route('orders.whatsapp.thanks', $order->id))->assertNotFound(); // not billed yet
+
+        $this->deliver($order, 'gst', ['lines' => [['weight' => 6], ['weight' => 4]], 'paid_amount' => 57250])->assertSessionHasNoErrors();
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Send thank you');
+        $this->get(route('quick.print', $order->fresh()->invoice_id))->assertOk()->assertSee(route('orders.whatsapp.thanks', $order->id), false);
+
+        $url = $this->get(route('orders.whatsapp.thanks', $order->id))->headers->get('Location');
+        $this->assertStringStartsWith('https://wa.me/919888800001?text=', $url);
+        $text = rawurldecode(substr($url, strpos($url, '=') + 1));
+        $this->assertStringContainsString('Dear Order Customer', $text);
+        $this->assertStringContainsString('Thank you for choosing', $text);
+        $this->assertStringContainsString('Chain, Ring', $text);
+        $this->assertStringNotContainsString('57,250', $text);
+        $this->assertStringNotContainsString('INV-', $text);
+        $this->assertNotNull($order->fresh()->thanked_at);
+        $this->get(route('orders.show', $order->id))->assertSee('Send again');
+
+        // Billed without GST: offered on the print page just after delivery, hidden from the main app otherwise
+        $plain = $this->book();
+        $this->deliver($plain, 'nongst', ['paid_amount' => 55000])->assertSessionHasNoErrors();
+        $id = CustomOrder::withoutGlobalScope('gst_book')->findOrFail($plain->id)->invoice_id;
+        $this->get(route('quick.print', $id))->assertOk()->assertSee('Send thank you');
+        $this->assertStringStartsWith('https://wa.me/', $this->get(route('orders.whatsapp.thanks', $plain->id))->headers->get('Location'));
+        session()->forget('quick_print_ids');
+        $this->get(route('orders.whatsapp.thanks', $plain->id))->assertNotFound();
+    }
 }

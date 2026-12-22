@@ -131,6 +131,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/orders/{order}/hallmark/back', [CustomOrderController::class, 'hallmarkBack'])->whereNumber('order')->name('orders.hallmark.back');
     Route::get('/orders/{order}/hallmark-slip', [CustomOrderController::class, 'hallmarkSlip'])->whereNumber('order')->name('orders.hallmarkslip');
     Route::get('/orders/{order}/whatsapp-ready', [CustomOrderController::class, 'whatsappReady'])->whereNumber('order')->name('orders.whatsapp.ready');
+    Route::get('/orders/{order}/whatsapp-thanks', [CustomOrderController::class, 'whatsappThanks'])->whereNumber('order')->name('orders.whatsapp.thanks');
     Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
     Route::post('/orders/{order}/samples', [CustomOrderController::class, 'giveSample'])->whereNumber('order')->name('orders.samples.store');
     Route::post('/orders/{order}/samples/{sample}/return', [CustomOrderController::class, 'returnSample'])->whereNumber(['order', 'sample'])->name('orders.samples.return');
@@ -261,6 +262,7 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::post('/orders/{order}/hallmark/back', [CustomOrderController::class, 'hallmarkBack'])->whereNumber('order')->name('orders.hallmark.back');
         Route::get('/orders/{order}/hallmark-slip', [CustomOrderController::class, 'hallmarkSlip'])->whereNumber('order')->name('orders.hallmarkslip');
         Route::get('/orders/{order}/whatsapp-ready', [CustomOrderController::class, 'whatsappReady'])->whereNumber('order')->name('orders.whatsapp.ready');
+        Route::get('/orders/{order}/whatsapp-thanks', [CustomOrderController::class, 'whatsappThanks'])->whereNumber('order')->name('orders.whatsapp.thanks');
         Route::post('/orders/{order}/metal', [CustomOrderController::class, 'metal'])->whereNumber('order')->name('orders.metal');
         Route::post('/orders/{order}/samples', [CustomOrderController::class, 'giveSample'])->whereNumber('order')->name('orders.samples.store');
         Route::post('/orders/{order}/samples/{sample}/return', [CustomOrderController::class, 'returnSample'])->whereNumber(['order', 'sample'])->name('orders.samples.return');
