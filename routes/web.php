@@ -15,6 +15,7 @@ use App\Http\Controllers\NonGstController;
 use App\Http\Controllers\OldGoldController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductInventoryController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseSupplierController;
 use App\Http\Controllers\QuickBillingController;
 use App\Http\Controllers\SettingsController;
@@ -184,6 +185,11 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/reports', [AdminBranchController::class, 'reports'])->name('admin.reports');
 
     // Showroom & Business Settings
+    // Signed-in user's own details and password
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('profile.update');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:10,1')->name('profile.password');
+
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
 });

@@ -113,13 +113,16 @@
                 <a href="{{ route('settings.index') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg {{ request()->routeIs('settings.*') ? 'bg-amber-500/15 text-amber-300 font-medium' : 'hover:bg-slate-800/70' }}">
                     <span>⚙️</span> Showroom Settings
                 </a>
+                <a href="{{ route('profile.edit') }}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg {{ request()->routeIs('profile.*') ? 'bg-amber-500/15 text-amber-300 font-medium' : 'hover:bg-slate-800/70' }}">
+                    <span>👤</span> My Profile
+                </a>
             </div>
         </nav>
 
-        <div class="p-4 border-t border-slate-800 text-xs text-slate-400">
-            <div class="font-medium text-slate-200">{{ auth()->user()->name }}</div>
+        <a href="{{ route('profile.edit') }}" title="My Profile" class="block p-4 border-t border-slate-800 text-xs text-slate-400 hover:bg-slate-800/70">
+            <div class="font-medium text-slate-200">👤 {{ auth()->user()->name }}</div>
             <div class="capitalize">{{ auth()->user()->role }} · {{ auth()->user()->branch->code ?? 'HQ' }}</div>
-        </div>
+        </a>
     </aside>
 
     <!-- Main Content -->
@@ -137,6 +140,7 @@
                     <span>Silver: ₹{{ number_format(\App\Models\MetalRate::latestRate('Silver', '999'), 0) }}/g</span>
                 </div>
                 <a href="{{ route('quick.index') }}" class="bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-1.5 rounded-lg font-medium transition">⚡ Fast Bill</a>
+                <a href="{{ route('profile.edit') }}" class="text-slate-600 hover:text-slate-900 font-semibold px-2 py-1 whitespace-nowrap">👤 My Profile</a>
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
                     <button type="submit" class="text-slate-500 hover:text-slate-800 font-medium px-2 py-1">Logout</button>
