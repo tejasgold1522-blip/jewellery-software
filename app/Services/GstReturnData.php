@@ -37,7 +37,11 @@ class GstReturnData
         $byRate = [];
         $byHsn = [];
         foreach ($invoices as $inv) {
-            $taxable = (float) $inv->items->sum('taxable_value');
+            // Taxable value is after the bill discount. Bills made here keep it apart from the items;
+            // bills imported from the old software already have it taken out of the item value.
+            $itemsTotal = (float) $inv->items->sum('taxable_value');
+            $imported = str_starts_with((string) $inv->notes, 'Imported from old software');
+            $taxable = $imported ? $itemsTotal : max(0, round($itemsTotal - (float) $inv->discount_amount, 2));
             $gst = (float) $inv->cgst_amount + (float) $inv->sgst_amount + (float) $inv->igst_amount;
             $value = $taxable + $gst + (float) $inv->round_off;
             $wt = (float) $inv->items->sum('net_weight');
@@ -65,7 +69,7 @@ class GstReturnData
             // Rate-wise and HSN/metal-wise: the bill's own tax shared over its items by taxable value,
             // so the summaries always add up to the invoice totals
             foreach ($inv->items as $it) {
-                $share = $taxable > 0 ? (float) $it->taxable_value / $taxable : 1 / max(1, $inv->items->count());
+                $share = $itemsTotal > 0 ? (float) $it->taxable_value / $itemsTotal : 1 / max(1, $inv->items->count());
                 $split = [(float) $inv->cgst_amount * $share, (float) $inv->sgst_amount * $share, (float) $inv->igst_amount * $share];
                 $keys = [
                     'rate' => number_format((float) $it->gst_rate, 2, '.', ''),
@@ -76,7 +80,7 @@ class GstReturnData
                     $b = $bucket[$key] ?? ['invoices' => [], 'weight' => 0, 'taxable' => 0, 'cgst' => 0, 'sgst' => 0, 'igst' => 0];
                     $b['invoices'][$inv->id] = true;
                     $b['weight'] += (float) $it->net_weight;
-                    $b['taxable'] += (float) $it->taxable_value;
+                    $b['taxable'] += $taxable * $share;
                     $b['cgst'] += $split[0];
                     $b['sgst'] += $split[1];
                     $b['igst'] += $split[2];

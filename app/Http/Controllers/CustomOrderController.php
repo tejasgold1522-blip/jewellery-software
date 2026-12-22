@@ -501,6 +501,7 @@ class CustomOrderController extends Controller
             'rate' => 'required|numeric|gt:0',
             'mc_type' => 'required|in:per_gram,fixed',
             'mc_value' => 'nullable|numeric|min:0',
+            'discount_amount' => 'nullable|numeric|min:0',
             'paid_amount' => 'nullable|numeric|min:0',
             'method' => ['required', Rule::in(array_diff(array_keys(self::METHODS), ['old_metal']))],
             'reference' => 'nullable|string|max:60',
@@ -567,9 +568,14 @@ class CustomOrderController extends Controller
         }
 
         $advance = $order->advanceTotal();
-        $calc = app(JewelleryPriceCalculator::class)->calculateInvoice($items, ['gst_type' => $data['gst_type'] ?? 'intra']);
+        // Discount on the whole bill, before GST (same as Fast Bill)
+        $discount = round((float) ($data['discount_amount'] ?? 0), 2);
+        $calc = app(JewelleryPriceCalculator::class)->calculateInvoice($items, ['gst_type' => $data['gst_type'] ?? 'intra', 'discount_amount' => $discount]);
+        if ($discount > 0 && $discount >= (float) $calc['subtotal']) {
+            return back()->withInput()->withErrors(['discount_amount' => 'The discount must be less than the bill amount before GST (₹' . number_format($calc['subtotal'], 2) . ').']);
+        }
         if ($advance > (float) $calc['grand_total'] + 0.5) {
-            return back()->withInput()->withErrors(['weight' => 'The advance (₹' . number_format($advance, 2) . ') is more than the final bill. Check the weight and rate.']);
+            return back()->withInput()->withErrors(['weight' => 'The advance (₹' . number_format($advance, 2) . ') is more than the final bill. Check the weight, rate and discount.']);
         }
 
         $request->merge([
@@ -579,6 +585,7 @@ class CustomOrderController extends Controller
             'invoice_type' => 'sale',
             'gst_type' => $data['gst_type'] ?? 'intra',
             'items' => $items,
+            'discount_amount' => $discount,
             'advance_adjusted' => $advance,
             'paid_amount' => (float) ($data['paid_amount'] ?? 0),
             'payment_method' => $data['method'],

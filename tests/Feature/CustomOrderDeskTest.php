@@ -751,4 +751,40 @@ class CustomOrderDeskTest extends TestCase
         $order->customer->update(['phone' => '0']);
         $this->get(route('orders.whatsapp.ready', $order->id))->assertRedirect(route('orders.show', $order->id))->assertSessionHasErrors('whatsapp');
     }
+
+    public function test_discount_on_the_delivery_bill(): void
+    {
+        // 10 g x 7000 + 10 g x 500 making = 75,000; less 2,000 = 73,000 taxable; advance 20,000
+        $order = $this->book();
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('name="discount_amount"', false);
+        $this->deliver($order, 'gst', ['discount_amount' => 75000])->assertSessionHasErrors('discount_amount');
+        $this->deliver($order, 'gst', ['discount_amount' => 60000])->assertSessionHasErrors('weight'); // advance would exceed the bill
+        $this->assertNull($order->fresh()->invoice_id);
+
+        $this->deliver($order, 'gst', ['discount_amount' => 2000, 'paid_amount' => 55190])->assertSessionHasNoErrors();
+        $inv = Invoice::allBooks()->findOrFail($order->fresh()->invoice_id);
+        $this->assertEquals(75000, (float) $inv->subtotal);
+        $this->assertEquals(2000, (float) $inv->discount_amount);
+        $this->assertEquals(2190, (float) $inv->cgst_amount + (float) $inv->sgst_amount);
+        $this->assertEquals(73000 + 2190 - 20000, (float) $inv->grand_total);
+        $this->assertEquals(0, (float) $inv->balance_due);
+        $this->get(route('quick.print', $inv->id))->assertOk()->assertSee('iscount')->assertSee('2,000.00');
+
+        // GST report: taxable value after the discount, so 3% of it is the tax charged
+        $day = $inv->billed_at->toDateString();
+        $gst = \App\Services\GstReturnData::build($day, $day);
+        $row = collect($gst['sales'])->firstWhere('invoice_no', $inv->invoice_no);
+        $this->assertEquals(73000, $row['taxable']);
+        $this->assertEquals(2190, $row['gst']);
+        $this->assertEquals(75190, $row['value']);
+        $this->assertEqualsWithDelta(collect($gst['sales'])->sum('taxable'), collect($gst['rateWise'])->sum('taxable'), 0.01);
+        $this->assertEqualsWithDelta(collect($gst['sales'])->sum('taxable'), collect($gst['hsnWise'])->sum('taxable'), 0.01);
+
+        // Without GST: no tax, discount straight off the amount
+        $plain = $this->book();
+        $this->deliver($plain, 'nongst', ['discount_amount' => 1500, 'paid_amount' => 53500])->assertSessionHasNoErrors();
+        $inv = Invoice::allBooks()->findOrFail($plain->fresh()->invoice_id);
+        $this->assertEquals(1500, (float) $inv->discount_amount);
+        $this->assertEquals(75000 - 1500 - 20000, (float) $inv->grand_total);
+    }
 }

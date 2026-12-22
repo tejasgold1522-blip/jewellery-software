@@ -236,12 +236,15 @@
                         <select name="mc_type" x-model="mcType" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"><option value="per_gram">per gram</option><option value="fixed">fixed ₹</option></select></label>
                     <label class="block"><span class="text-[11px] font-semibold text-slate-600">Making value</span>
                         <input type="number" step="0.01" min="0" name="mc_value" x-model.number="mc" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
+                    <label class="block"><span class="text-[11px] font-semibold text-slate-600">Discount ₹</span>
+                        <input type="number" step="0.01" min="0" name="discount_amount" x-model.number="discount" placeholder="0" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5"></label>
                 </div>
 
                 <div class="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-0.5">
                     <div class="flex justify-between"><span>Net wt</span><span x-text="net().toFixed(3) + ' g'"></span></div>
                     <div class="flex justify-between" x-show="wastageWt() > 0"><span x-text="wType === 'fixed' ? 'Wastage (fixed)' : 'Wastage ' + (wastage || 0) + '%'"></span><span x-text="wastageWt().toFixed(3) + ' g'"></span></div>
-                    <div class="flex justify-between"><span>Metal + wastage + making</span><span x-text="'₹' + fmt(taxable())"></span></div>
+                    <div class="flex justify-between"><span>Metal + wastage + making</span><span x-text="'₹' + fmt(beforeDiscount())"></span></div>
+                    <div class="flex justify-between text-emerald-700" x-show="disc() > 0"><span>Less discount</span><span x-text="'− ₹' + fmt(disc())"></span></div>
                     <div class="flex justify-between" x-show="bill === 'gst'"><span>GST 3%</span><span x-text="'₹' + fmt(gst())"></span></div>
                     <div class="flex justify-between font-bold"><span>Bill total</span><span x-text="'₹' + fmt(total())"></span></div>
                     <div class="flex justify-between text-emerald-700"><span>Less advance</span><span>− ₹{{ $inr($advance, 2) }}</span></div>
@@ -291,6 +294,7 @@
             rate: @json(old('rate') !== null ? (float) old('rate') : ($order->rateOnDelivery() ? ($todayRate ?: null) : ((float) $order->locked_rate ?: ($todayRate ?: null)))),
             mcType: @json(old('mc_type', $order->making_charge_type ?: 'per_gram')),
             mc: @json(old('mc_value') !== null ? (float) old('mc_value') : ((float) $order->making_charge ?: null)),
+            discount: @json(old('discount_amount') !== null ? (float) old('discount_amount') : null),
             paid: @json(old('paid_amount') !== null ? (float) old('paid_amount') : null),
             paidTyped: @json(old('paid_amount') !== null),
             init() { this.$watch(() => this.balance(), v => { if (!this.paidTyped) this.paid = v; }); if (!this.paidTyped) this.paid = this.balance(); },
@@ -300,7 +304,9 @@
                     ? Math.round((+this.wastageG || 0) * 1000) / 1000
                     : this.lines.reduce((t, l) => t + Math.round(Math.max(0, (+l.weight || 0) - (+l.stone || 0)) * (+this.wastage || 0) / 100 * 1000) / 1000, 0);
             },
-            taxable() {
+            disc() { return Math.max(0, +this.discount || 0); },
+            taxable() { return Math.max(0, Math.round((this.beforeDiscount() - this.disc()) * 100) / 100); },
+            beforeDiscount() {
                 const net = this.net(), rate = +this.rate || 0;
                 const wastageWt = this.wastageWt();
                 const making = this.mcType === 'fixed' ? (+this.mc || 0) : net * (+this.mc || 0);
