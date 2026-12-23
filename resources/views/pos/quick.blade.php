@@ -81,7 +81,7 @@
                             <th class="py-2 px-1 text-left w-24">Purity</th>
                             <th class="py-2 px-1 text-right w-28">Gross wt (g)</th>
                             <th class="py-2 px-1 text-right w-24" title="Stone weight is deducted from the gross weight">Less stone (g)</th>
-                            <th class="py-2 px-1 text-right w-20" title="Wastage % of net weight, charged at the metal rate">Wastage %</th>
+                            <th class="py-2 px-1 text-right w-32" title="Wastage as % of net weight or fixed grams, charged at the metal rate">Wastage</th>
                             <th class="py-2 px-1 text-right w-32">Rate ₹/g</th>
                             <th class="py-2 px-1 text-left w-28">MC type</th>
                             <th class="py-2 px-1 text-right w-28">MC</th>
@@ -121,10 +121,19 @@
                                            placeholder="0" class="w-full border rounded-lg px-2 py-1.5 text-right">
                                 </td>
                                 <td class="py-1.5 px-1">
-                                    <input type="number" step="0.01" min="0" max="100" :name="`items[${i}][wastage_pct]`" x-model.number="row.wastage"
+                                    <div class="flex">
+                                    <select :name="`items[${i}][wastage_type]`" x-model="row.wastage_type" @change="row.wastage = ''; focusCell(i, 'wastage')" tabindex="-1"
+                                            title="% of net weight, or fixed grams" class="shrink-0 bg-slate-50 border border-r-0 border-slate-300 rounded-l-lg px-1 py-1.5 text-xs font-semibold">
+                                        <option value="pct">%</option>
+                                        <option value="fixed">g</option>
+                                    </select>
+                                    <input type="number" :step="row.wastage_type === 'fixed' ? '0.001' : '0.01'" min="0" :name="`items[${i}][${row.wastage_type === 'fixed' ? 'wastage_g' : 'wastage_pct'}]`" x-model.number="row.wastage"
                                            :data-cell="`${i}-wastage`" @keydown.enter.prevent="next(i, 'wastage')" @focus="$event.target.select()"
-                                           placeholder="0" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-right">
-                                    <div class="text-[10px] text-slate-500 text-right" x-show="line(row).wastageWt > 0"><span x-text="line(row).wastageWt.toFixed(3)"></span> g</div>
+                                           :class="line(row).wastageTooHigh ? 'border-rose-500 bg-rose-50' : 'border-slate-300'"
+                                           placeholder="0" class="w-full min-w-0 border rounded-r-lg px-2 py-1.5 text-right">
+                                    </div>
+                                    <div class="text-[10px] text-rose-600 text-right" x-show="line(row).wastageTooHigh">More than allowed</div>
+                                    <div class="text-[10px] text-slate-500 text-right" x-show="row.wastage_type !== 'fixed' && line(row).wastageWt > 0"><span x-text="line(row).wastageWt.toFixed(3)"></span> g</div>
                                 </td>
                                 <td class="py-1.5 px-1">
                                     <input type="number" step="0.01" min="0" :name="`items[${i}][rate]`" x-model.number="row.rate"
@@ -354,7 +363,9 @@ function quickBill() {
                 purity,
                 weight: '',
                 stone: '',
-                wastage: last ? last.wastage : '',
+                wastage_type: last ? last.wastage_type : 'pct',
+                // A % repeats for the next item; fixed grams belong to one piece
+                wastage: last && last.wastage_type !== 'fixed' ? last.wastage : '',
                 rate: last ? last.rate : this.rateFor(metal, purity),
                 mc_type: last ? last.mc_type : 'per_gram',
                 mc_value: last ? last.mc_value : '',
@@ -443,19 +454,21 @@ function quickBill() {
         r2(v) { return Math.round((+v || 0) * 100) / 100; },
         r3(v) { return Math.round((+v || 0) * 1000) / 1000; },
 
-        // Same maths as JewelleryPriceCalculator: net = gross − stone; wastage % of net at the metal rate; MC per gram on net
+        // Same maths as JewelleryPriceCalculator: net = gross − stone; wastage % of net (or fixed grams) at the metal rate; MC per gram on net
         line(row) {
             const gross = +row.weight || 0;
             const stone = Math.max(0, +row.stone || 0);
             const w = Math.max(0, this.r3(gross - stone));
             const rate = +row.rate || 0;
             const metal = this.r2(w * rate);
-            const wastageWt = this.r3(w * Math.max(0, +row.wastage || 0) / 100);
+            const wasted = Math.max(0, +row.wastage || 0);
+            const wastageWt = row.wastage_type === 'fixed' ? this.r3(wasted) : this.r3(w * wasted / 100);
+            const wastageTooHigh = w > 0 && (row.wastage_type === 'fixed' ? wastageWt > w : wasted > 100);
             const wastage = this.r2(wastageWt * rate);
             const making = row.mc_type === 'fixed' ? this.r2(row.mc_value) : this.r2(w * (+row.mc_value || 0));
             const taxable = this.r2(metal + wastage + making);
             const gst = this.isGst ? this.r2(taxable * 0.03) : 0;
-            return { net: w, stone, stoneTooHigh: gross > 0 && stone >= gross, metal, wastageWt, wastage, making, taxable, gst, total: this.r2(taxable + gst) };
+            return { net: w, stone, stoneTooHigh: gross > 0 && stone >= gross, metal, wastageWt, wastageTooHigh, wastage, making, taxable, gst, total: this.r2(taxable + gst) };
         },
 
         totals() {
@@ -509,7 +522,7 @@ function quickBill() {
         },
 
         canSave() {
-            return this.rows.some(r => +r.weight > 0) && this.rows.every(r => !(+r.weight) || (+r.rate > 0 && !this.line(r).stoneTooHigh))
+            return this.rows.some(r => +r.weight > 0) && this.rows.every(r => !(+r.weight) || (+r.rate > 0 && !this.line(r).stoneTooHigh && !this.line(r).wastageTooHigh))
                 && !this.totals().exchangeTooHigh
                 && (this.isGst || this.exchange.every(e => !(+e.weight) || this.exAmount(e) > 0));
         },

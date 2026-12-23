@@ -50,7 +50,7 @@
                         <td class="py-1">{{ $i + 1 }}</td>
                         <td class="py-1">{{ $item->product_name }}<div class="text-[10px] text-slate-500">{{ $item->metal_type }} {{ $item->purity }}</div>
                             @if($item->stone_weight > 0)<div class="text-[10px] text-slate-600">Gross {{ \App\Support\Inr::format($item->gross_weight, 3) }} − Stone {{ \App\Support\Inr::format($item->stone_weight, 3) }} = Net {{ \App\Support\Inr::format($item->net_weight, 3) }} g</div>@endif
-                            @if($item->wastage_value > 0)<div class="text-[10px] text-slate-600">Wastage {{ (float) $item->wastage_pct }}% ({{ \App\Support\Inr::format($item->wastage_weight, 3) }} g) ₹{{ $inr($item->wastage_value) }}</div>@endif
+                            @if($item->wastage_value > 0)<div class="text-[10px] text-slate-600">Wastage {{ (float) $item->wastage_pct > 0 ? (float) $item->wastage_pct . '% ' : '' }}({{ \App\Support\Inr::format($item->wastage_weight, 3) }} g) ₹{{ $inr($item->wastage_value) }}</div>@endif
                         </td>
                         <td class="py-1">7113</td>
                         <td class="py-1 text-right">{{ \App\Support\Inr::format($item->net_weight, 3) }}</td>
@@ -122,7 +122,7 @@
                     <div>Gross {{ \App\Support\Inr::format($item->gross_weight, 3) }} - Stone {{ \App\Support\Inr::format($item->stone_weight, 3) }}</div>
                 @endif
                 @if($item->wastage_value > 0)
-                    <div class="flex justify-between"><span>Wastage {{ (float) $item->wastage_pct }}% ({{ \App\Support\Inr::format($item->wastage_weight, 3) }}g)</span><span>{{ $inr($item->wastage_value) }}</span></div>
+                    <div class="flex justify-between"><span>Wastage {{ (float) $item->wastage_pct > 0 ? (float) $item->wastage_pct . '% ' : '' }}({{ \App\Support\Inr::format($item->wastage_weight, 3) }}g)</span><span>{{ $inr($item->wastage_value) }}</span></div>
                 @endif
                 @if($item->making_charge_amount > 0)
                     <div class="flex justify-between"><span>MC{{ $item->making_charge_type === 'per_gram' ? ' @' . $inr($item->making_charge_rate) . '/g' : '' }}</span><span>{{ $inr($item->making_charge_amount) }}</span></div>

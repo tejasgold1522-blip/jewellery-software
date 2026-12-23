@@ -196,6 +196,31 @@ class QuickBillingTest extends TestCase
         $this->get(route('quick.print', $invoice->id))->assertOk()->assertSee('Stone 1.000', false)->assertSee('Wastage 10%', false);
     }
 
+    public function test_wastage_can_be_fixed_grams_or_a_percentage_per_item(): void
+    {
+        $base = ['metal_type' => 'Gold', 'purity' => '22K', 'weight' => 10, 'rate' => 7000, 'mc_type' => 'per_gram', 'mc_value' => 0];
+        $items = [
+            ['product_name' => 'Ring', 'wastage_type' => 'fixed', 'wastage_g' => 0.26] + $base,   // 70,000 + 1,820
+            ['product_name' => 'Chain', 'wastage_type' => 'pct', 'wastage_pct' => 10] + $base,    // 70,000 + 7,000
+        ];
+        foreach ([false => 148820, true => 153285] as $gst => $total) { // with GST: 148,820 + 3% = 153,284.60
+            $this->post(route('quick.store'), $this->payload((bool) $gst, ['items' => $items]))->assertSessionHasNoErrors()->assertRedirect();
+            $invoice = Invoice::allBooks()->latest('id')->firstOrFail();
+            [$ring, $chain] = $invoice->items()->orderBy('id')->get()->all();
+            $this->assertEquals(0.26, $ring->wastage_weight);
+            $this->assertEquals(1820, $ring->wastage_value);
+            $this->assertEquals(1, $chain->wastage_weight);
+            $this->assertEquals(7000, $chain->wastage_value);
+            $this->assertEquals($total, $invoice->grand_total);
+            $this->get(route('quick.print', $invoice->id))->assertOk()
+                ->assertSee('Wastage (0.260', false)->assertSee('Wastage 10%', false)->assertDontSee('Wastage 0%', false);
+        }
+
+        // 12 typed as grams on a 10 g piece
+        $this->post(route('quick.store'), $this->payload(false, ['items' => [['wastage_type' => 'fixed', 'wastage_g' => 12] + $base]]))
+            ->assertSessionHasErrors('items.0.wastage_g');
+    }
+
     public function test_stone_weight_cannot_reach_gross_weight(): void
     {
         $this->post(route('quick.store'), $this->payload(false, ['items' => [

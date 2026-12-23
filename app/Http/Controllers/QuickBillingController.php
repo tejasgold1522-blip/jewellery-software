@@ -88,7 +88,9 @@ class QuickBillingController extends Controller
             'items.*.purity' => 'required|string|max:10',
             'items.*.weight' => 'required|numeric|gt:0',
             'items.*.stone_weight' => 'nullable|numeric|min:0',
+            'items.*.wastage_type' => 'nullable|in:pct,fixed',
             'items.*.wastage_pct' => 'nullable|numeric|min:0|max:100',
+            'items.*.wastage_g' => 'nullable|numeric|min:0',
             'items.*.rate' => 'required|numeric|gt:0',
             'items.*.mc_type' => 'required|in:per_gram,fixed',
             'items.*.mc_value' => 'nullable|numeric|min:0',
@@ -102,6 +104,10 @@ class QuickBillingController extends Controller
         foreach ($data['items'] as $i => $row) {
             if ((float) ($row['stone_weight'] ?? 0) >= (float) $row['weight']) {
                 return back()->withInput()->withErrors(["items.{$i}.stone_weight" => 'Stone weight must be less than the gross weight.']);
+            }
+            // Same ceiling as 100 %: catches a percentage or amount typed as grams
+            if (($row['wastage_type'] ?? 'pct') === 'fixed' && (float) ($row['wastage_g'] ?? 0) > round((float) $row['weight'] - (float) ($row['stone_weight'] ?? 0), 3)) {
+                return back()->withInput()->withErrors(["items.{$i}.wastage_g" => 'Fixed wastage cannot be more than the net weight.']);
             }
         }
 
@@ -172,11 +178,12 @@ class QuickBillingController extends Controller
         return redirect()->route('quick.print', ['invoice' => $invoice->id, 'autoprint' => 1]);
     }
 
-    /** One fast-billing line as calculator input: net = gross − stone, wastage % of net. */
+    /** One fast-billing line as calculator input: net = gross − stone, wastage % of net, or fixed grams. */
     public static function itemInput(array $row, bool $isGst): array
     {
         $gross = (float) $row['weight'];
         $stone = max(0, (float) ($row['stone_weight'] ?? 0));
+        $fixedWastage = ($row['wastage_type'] ?? 'pct') === 'fixed';
 
         return [
             'product_name' => trim($row['product_name'] ?? '') ?: ($row['metal_type'] . ' Ornament'),
@@ -188,7 +195,8 @@ class QuickBillingController extends Controller
             'metal_rate' => $row['rate'],
             'making_charge_type' => $row['mc_type'],
             'making_charge_rate' => $row['mc_value'] ?? 0,
-            'wastage_pct' => (float) ($row['wastage_pct'] ?? 0),
+            'wastage_pct' => $fixedWastage ? 0 : (float) ($row['wastage_pct'] ?? 0),
+            'wastage_weight' => $fixedWastage ? round((float) ($row['wastage_g'] ?? 0), 3) : 0,
             'gst_rate' => $isGst ? 3 : 0,
         ];
     }
