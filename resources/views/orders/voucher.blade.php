@@ -31,7 +31,7 @@
     $balance = 0.0;
     foreach ($order->metalMoves as $mv) {
         if ($mv->metal_type === $move->metal_type) {
-            $balance = round($balance + $mv->signedFine(), 3);
+            $balance = round($balance + $mv->signedFine(), 7);
         }
         if ($mv->id === $move->id) {
             break;
@@ -93,7 +93,7 @@
         <div class="row"><span>Purity</span><b>{{ $pct($move->purity_pct) }}</b></div>
         <div class="row big"><span>FINE</span><span>{{ $g($move->fine_weight) }}</span></div>
         @if($sameMetal)
-            <div class="row big"><span>= {{ $touchLabel }}</span><span>{{ $g($order->inOrderPurity((float) $move->fine_weight)) }}</span></div>
+            <div class="row big"><span>= {{ $touchLabel }}</span><span>{{ $g($order->inOrderPurity($move->exactFine())) }}</span></div>
         @endif
         @if((float) $move->wastage_fine > 0)
             <div class="row"><span>{{ (float) $move->wastage_pct > 0 ? 'Wastage ' . $pct($move->wastage_pct) : 'Wastage (fixed ' . $g((float) $move->purity_pct > 0 ? $move->wastage_fine * 100 / $move->purity_pct : $move->wastage_fine) . ' @ ' . (float) $move->purity_pct . '%)' }}</span><span>{{ $g($move->wastage_fine) }}</span></div>
@@ -103,9 +103,9 @@
         @endif
     </div>
     <div class="box">
-        <div class="row"><span>{{ $balance >= 0 ? 'Fine ' . $move->metal_type . ' with karigar' : 'Fine to give karigar' }}</span><b>{{ $g(abs($balance)) }}</b></div>
+        <div class="row"><span>{{ $balance >= 0 ? 'Fine ' . $move->metal_type . ' with karigar' : 'Fine to give karigar' }}</span><b>{{ $g(abs($balance) <= 0.0005 ? 0 : abs($balance)) }}</b></div>
         @if($sameMetal)
-            <div class="row"><span>= {{ $touchLabel }}</span><b>{{ $g($order->inOrderPurity(abs($balance))) }}</b></div>
+            <div class="row"><span>= {{ $touchLabel }}</span><b>{{ $g($order->inOrderPurity(abs($balance) <= 0.0005 ? 0 : abs($balance))) }}</b></div>
         @endif
         <div style="font-size: 10px">for this order, after this voucher</div>
     </div>

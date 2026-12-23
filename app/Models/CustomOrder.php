@@ -156,11 +156,18 @@ class CustomOrder extends Model
     /** Fine metal still with the karigar for this order, per metal (Gold / Silver). */
     public function karigarFineBalance(): array
     {
+        return self::fineBalances($this->metalMoves);
+    }
+
+    /** Fine balance per metal of some metal moves. Added unrounded; what a scale cannot show (0.0005 g) counts as settled. */
+    public static function fineBalances(iterable $moves): array
+    {
         $out = [];
-        foreach ($this->metalMoves as $m) {
-            $out[$m->metal_type] = round(($out[$m->metal_type] ?? 0) + $m->signedFine(), 3);
+        foreach ($moves as $m) {
+            $out[$m->metal_type] = ($out[$m->metal_type] ?? 0) + $m->signedFine();
         }
-        return $out;
+
+        return array_map(fn ($v) => abs($v) <= 0.0005 ? 0.0 : round($v, 7), $out);
     }
 
     /** Karigar of item $i. Several-item orders keep one per item; a single-item order uses the order's karigar. */
@@ -208,12 +215,7 @@ class CustomOrder extends Model
     /** Fine metal with one karigar for this order, per metal (+ = karigar holds our metal). */
     public function karigarBalanceFor(int $karigarId): array
     {
-        $out = [];
-        foreach ($this->metalMoves->where('karigar_id', $karigarId) as $m) {
-            $out[$m->metal_type] = round(($out[$m->metal_type] ?? 0) + $m->signedFine(), 3);
-        }
-
-        return $out;
+        return self::fineBalances($this->metalMoves->where('karigar_id', $karigarId));
     }
 
     /** Karigar user models for karigarIds(), in that order. */

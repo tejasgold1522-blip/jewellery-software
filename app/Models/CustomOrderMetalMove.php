@@ -29,12 +29,29 @@ class CustomOrderMetalMove extends Model
         return $this->belongsTo(User::class, 'karigar_id');
     }
 
+    /** Fine from the weighed grams, unrounded: 0.685 g × 91.6 % must convert back to 0.685 g, not 0.684 g. */
+    public function exactFine(): float
+    {
+        return ((float) $this->weight - (float) $this->stone_weight) * (float) $this->purity_pct / 100;
+    }
+
+    /** Fine wastage allowed, unrounded: % of the net weight, or the fixed grams entered at the piece's purity. */
+    public function exactWastage(): float
+    {
+        if ((float) $this->wastage_pct > 0) {
+            return ((float) $this->weight - (float) $this->stone_weight) * (float) $this->wastage_pct / 100;
+        }
+        $purity = (float) $this->purity_pct;
+
+        return $purity > 0 ? round((float) $this->wastage_fine * 100 / $purity, 3) * $purity / 100 : (float) $this->wastage_fine;
+    }
+
     /** Effect on the karigar's fine balance (+ = karigar holds more of our metal). */
     public function signedFine(): float
     {
         return match ($this->type) {
-            'issue' => (float) $this->fine_weight,
-            default => -((float) $this->fine_weight + (float) $this->wastage_fine),
+            'issue' => $this->exactFine(),
+            default => -($this->exactFine() + $this->exactWastage()),
         };
     }
 }

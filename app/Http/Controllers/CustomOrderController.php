@@ -804,13 +804,13 @@ class CustomOrderController extends Controller
         $fine = round($net * (float) $data['move_purity'] / 100, 3);
         $fixedWastage = $isReceive && ($data['move_wastage_type'] ?? 'pct') === 'fixed';
         $wastageFine = !$isReceive ? 0.0 : ($fixedWastage
-            ? round((float) ($data['move_wastage_g'] ?? 0) * (float) $data['move_purity'] / 100, 3)
-            : round($net * (float) ($data['move_wastage'] ?? 0) / 100, 3));
+            ? round((float) ($data['move_wastage_g'] ?? 0) * (float) $data['move_purity'] / 100, 7)
+            : round($net * (float) ($data['move_wastage'] ?? 0) / 100, 7));
 
         if ($data['type'] === 'return') {
             $held = $order->karigarBalanceFor($moveKarigar)[$data['move_metal']] ?? 0;
-            if ($fine > $held + 0.0005) {
-                return back()->withInput()->withErrors(['move_weight' => "Karigar holds only {$held} g fine {$data['move_metal']} for this order."]);
+            if ($net * (float) $data['move_purity'] / 100 > $held + 0.0005) {
+                return back()->withInput()->withErrors(['move_weight' => "Karigar holds only " . number_format($held, 3) . " g fine {$data['move_metal']} for this order."]);
             }
         }
 
@@ -1040,14 +1040,15 @@ class CustomOrderController extends Controller
 
         $rows = $karigars->map(function ($k) use ($orders, $samplesOut) {
             $list = $orders->get($k->id, collect());
-            $bal = ['Gold' => 0.0, 'Silver' => 0.0];
+            $moves = [];
             $labour = 0.0;
             foreach ($list as $o) {
                 foreach ($o->metalMoves->where('karigar_id', $k->id) as $m) {
-                    $bal[$m->metal_type] = round(($bal[$m->metal_type] ?? 0) + $m->signedFine(), 3);
+                    $moves[] = $m;
                     $labour += (float) $m->labour_charge;
                 }
             }
+            $bal = CustomOrder::fineBalances($moves) + ['Gold' => 0.0, 'Silver' => 0.0];
             return [
                 'karigar' => $k,
                 'gold' => $bal['Gold'],

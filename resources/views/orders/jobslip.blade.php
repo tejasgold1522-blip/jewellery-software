@@ -35,7 +35,7 @@
     $issued = $moves->where('type', 'issue');
     $balance = [];
     foreach ($moves as $m) {
-        $balance[$m->metal_type] = round(($balance[$m->metal_type] ?? 0) + $m->signedFine(), 3);
+        $balance[$m->metal_type] = ($balance[$m->metal_type] ?? 0) + $m->signedFine();
     }
     $samples = $order->samples->where('karigar_id', $slipKarigar->id);
     // This karigar's share of the approx. weight (several karigars on one order)

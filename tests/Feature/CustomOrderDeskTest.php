@@ -290,11 +290,11 @@ class CustomOrderDeskTest extends TestCase
         $piece = $order->pieceReceived();
         $this->assertEquals(9.252, (float) $piece->fine_weight);
         $this->assertEquals(0.202, (float) $piece->wastage_fine);
-        // 10.225 − 0.4975→0.498 returned − 9.252 − 0.202
-        $this->assertEquals(round(10.225 - 0.498 - 9.252 - 0.202, 3), $order->karigarFineBalance()['Gold']);
+        // Added unrounded: 10.225 − 0.4975 returned − 9.2516 − 0.202
+        $this->assertEqualsWithDelta(0.2739, $order->karigarFineBalance()['Gold'], 0.00001);
 
         $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Karigar Salim')->assertSee('Piece received')->assertSee('22K wt');
-        $this->get(route('orders.karigars'))->assertOk()->assertSee('Karigar Salim')->assertSee($order->order_no)->assertSee('0.273 g');
+        $this->get(route('orders.karigars'))->assertOk()->assertSee('Karigar Salim')->assertSee($order->order_no)->assertSee('0.274 g');
 
         // Wrong entry can be removed
         $this->delete(route('orders.metal.destroy', [$order->id, $piece->id]))->assertRedirect();
@@ -588,9 +588,9 @@ class CustomOrderDeskTest extends TestCase
             'move_wastage_type' => 'fixed', 'move_wastage_g' => 0.35, 'move_wastage' => 5])->assertRedirect();
         $order = $order->fresh()->load('metalMoves');
         $piece = $order->pieceReceived();
-        $this->assertEquals(0.321, (float) $piece->wastage_fine);
+        $this->assertEqualsWithDelta(0.3206, (float) $piece->wastage_fine, 0.00001);
         $this->assertEquals(0, (float) $piece->wastage_pct);
-        $this->assertEquals(round(9.95 - 9.16 - 0.321, 3), $order->karigarFineBalance()['Gold']);
+        $this->assertEqualsWithDelta(9.95 - 9.16 - 0.3206, $order->karigarFineBalance()['Gold'], 0.00001);
 
         $this->get(route('orders.show', $order->id))->assertSee('Wastage fixed 0.350 g (91.6%) = 0.321 g fine');
         $this->get(route('orders.voucher', [$order->id, $piece->id]))->assertSee('Wastage (fixed 0.350 g @ 91.6%)')->assertSee('0.321 g');
@@ -860,5 +860,33 @@ class CustomOrderDeskTest extends TestCase
         $this->assertNull($order->fresh()->final_draft);
         $this->get(route('orders.finalprint', $order->id))->assertNotFound();
         $this->get(route('orders.show', $order->id))->assertOk()->assertDontSee('open again');
+    }
+
+    public function test_metal_given_at_the_order_purity_shows_the_same_grams(): void
+    {
+        $order = $this->book();
+        $k = User::where('role', 'artisan')->firstOrFail();
+        $this->post(route('orders.assign', $order->id), ['karigar_id' => $k->id]);
+        $this->metal($order, ['type' => 'issue', 'move_weight' => 0.685, 'move_purity' => 91.6])->assertRedirect();
+        $move = $order->metalMoves()->firstOrFail();
+
+        // 0.685 g of 22K is 0.627 g fine and must come back as 0.685 g of 22K, not 0.684 g
+        foreach ([route('orders.voucher', [$order->id, $move->id]), route('orders.show', $order->id), route('orders.jobslip', $order->id),
+            route('orders.jobslip', ['order' => $order->id, 'size' => 'a5'])] as $url) {
+            $this->get($url)->assertOk()->assertSee('0.627 g')->assertSee('0.685')->assertDontSee('0.684');
+        }
+
+        // Every weight up to 3 g converts back to itself
+        for ($mg = 1; $mg <= 3000; $mg++) {
+            $m = new \App\Models\CustomOrderMetalMove(['type' => 'issue', 'metal_type' => 'Gold', 'weight' => $mg / 1000, 'stone_weight' => 0, 'purity_pct' => 91.6]);
+            $this->assertEquals($mg / 1000, $order->inOrderPurity($m->signedFine()));
+        }
+
+        // Many small entries add up without drift: 0.685 + 3 × 0.105 = piece 0.980 + wastage 0.020
+        foreach ([1, 2, 3] as $_) {
+            $this->metal($order, ['type' => 'issue', 'move_weight' => 0.105, 'move_purity' => 91.6]);
+        }
+        $this->metal($order, ['type' => 'receive', 'move_weight' => 0.98, 'move_purity' => 91.6, 'move_wastage_type' => 'fixed', 'move_wastage_g' => 0.02]);
+        $this->assertEquals(0.0, $order->fresh('metalMoves')->karigarFineBalance()['Gold']);
     }
 }

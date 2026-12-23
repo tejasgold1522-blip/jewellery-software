@@ -235,16 +235,18 @@
             init() { this.$watch('type', t => { if (t === 'receive' && this.metal === this.orderMetal) this.purity = this.touch; }); },
             setMetal(m) { this.metal = m; this.purity = m === 'Silver' ? 99.9 : 99.5; },
             net() { return Math.max(0, (+this.weight || 0) - (this.type === 'receive' ? (+this.stone || 0) : 0)); },
-            fine() { return Math.round(this.net() * (+this.purity || 0) / 100 * 1000) / 1000; },
+            // Kept unrounded (shown to 3 decimals) so the 22K weight comes back exactly as weighed
+            fine() { return this.net() * (+this.purity || 0) / 100; },
             wastageFine() {
                 if (this.type !== 'receive') return 0;
                 return this.wastageType === 'fixed'
-                    ? Math.round((+this.wastageG || 0) * (+this.purity || 0) / 100 * 1000) / 1000
-                    : Math.round(this.net() * (+this.wastage || 0) / 100 * 1000) / 1000;
+                    ? (+this.wastageG || 0) * (+this.purity || 0) / 100
+                    : this.net() * (+this.wastage || 0) / 100;
             },
             after() {
                 const now = +((balances[this.kid] || {})[this.metal] || 0);
-                return this.type === 'issue' ? now + this.fine() : now - this.fine() - this.wastageFine();
+                const v = this.type === 'issue' ? now + this.fine() : now - this.fine() - this.wastageFine();
+                return Math.abs(v) <= 0.0005 ? 0 : v;
             },
         };
     }
