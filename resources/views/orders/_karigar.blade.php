@@ -48,10 +48,27 @@
                 @endif
             </div>
             <div class="flex-1"></div>
+            {{-- Everything this karigar holds, over all orders --}}
+            @php($held = $holdings[$k->id] ?? ['totals' => [], 'orders' => []])
+            @foreach(['Gold', 'Silver'] as $mt)
+                @php($total = $held['totals'][$mt] ?? 0)
+                @if(abs($total) > 0.0005 || $mt === $order->metal_type)
+                    <div class="text-right rounded-lg border-2 bg-white px-3 py-2 {{ $total >= 0 ? 'border-rose-300' : 'border-amber-300' }}">
+                        <div class="text-[11px] uppercase font-bold {{ $total >= 0 ? 'text-rose-700' : 'text-amber-700' }}">{{ $total >= 0 ? 'Total ' . $mt . ' with ' . $k->name : 'Total ' . $mt . ' to give ' . $k->name }} · all orders</div>
+                        <div class="text-2xl font-extrabold">{{ $fine3(abs($total)) }} g <span class="text-xs font-semibold">fine</span></div>
+                        @if($mt === $order->metal_type)
+                            <div class="text-sm font-bold text-slate-700">= {{ $fine3($order->inOrderPurity(abs($total))) }} g of {{ $touchLabel }}</div>
+                        @endif
+                        @foreach(array_filter($held['orders'], fn ($h) => $h['metal'] === $mt && $h['id'] !== $order->id) as $h)
+                            <a href="{{ route($rp . 'show', $h['id']) }}#karigar" class="block text-[11px] text-indigo-600 hover:underline">{{ $h['order_no'] }}: {{ $h['fine'] < 0 ? '−' : '' }}{{ $fine3(abs($h['fine'])) }} g fine</a>
+                        @endforeach
+                    </div>
+                @endif
+            @endforeach
             @foreach(['Gold', 'Silver'] as $mt)
                 @if(abs($balance[$mt] ?? 0) > 0.0005 || ($mt === $order->metal_type))
                     <div class="text-right">
-                        <div class="text-[11px] uppercase font-semibold {{ ($balance[$mt] ?? 0) >= 0 ? 'text-rose-700' : 'text-amber-700' }}">{{ ($balance[$mt] ?? 0) >= 0 ? 'Fine ' . $mt . ' with karigar' : 'Fine ' . $mt . ' to give karigar' }}</div>
+                        <div class="text-[11px] uppercase font-semibold {{ ($balance[$mt] ?? 0) >= 0 ? 'text-rose-700' : 'text-amber-700' }}">{{ ($balance[$mt] ?? 0) >= 0 ? 'Fine ' . $mt . ' with karigar' : 'Fine ' . $mt . ' to give karigar' }} · this order</div>
                         <div class="text-xl font-extrabold">{{ $fine3(abs($balance[$mt] ?? 0)) }} g <span class="text-xs font-semibold">fine</span></div>
                         @if($mt === $order->metal_type)
                             <div class="text-sm font-bold text-slate-700">= {{ $fine3($order->inOrderPurity(abs($balance[$mt] ?? 0))) }} g of {{ $touchLabel }}</div>
@@ -69,7 +86,10 @@
         @endif
     @endif
 
-    @if($kBalances->contains(fn ($b) => collect((array) $b)->contains(fn ($v) => $v < -0.0005)))
+    @php($owedHere = $kUsers->flatMap(fn ($k) => collect((array) $kBalances[$k->id])->filter(fn ($v) => $v < -0.0005)->map(fn ($v, $mt) => $holdings[$k->id]['totals'][$mt] ?? $v)->values()))
+    @if($owedHere->isNotEmpty() && $owedHere->every(fn ($total) => $total >= 0))
+        <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-sm text-slate-700">Made from metal the karigar already holds from other orders. No metal needs to be given.</div>
+    @elseif($owedHere->isNotEmpty())
         <div class="rounded-lg bg-amber-50 border border-amber-300 px-3 py-2 text-sm text-amber-900">
             The karigar used their own metal. Give the metal below (<b>⬆ Give metal</b>) whenever you are ready{{ $order->isOpen() ? '' : ' — this stays open after delivery until settled' }}.
         </div>
@@ -90,7 +110,7 @@
                     </select>
                 @endif
                 <select name="karigar_id" x-show="!isNew" :disabled="isNew" class="sm:col-span-2 bg-white border border-slate-300 rounded-lg px-3 py-2">
-                    @foreach($karigars as $k)<option value="{{ $k->id }}" @selected($order->karigar_id === $k->id)>{{ $k->name }}{{ $k->specialization ? ' (' . $k->specialization . ')' : '' }}{{ $k->phone ? ' · ' . $k->phone : '' }}</option>@endforeach
+                    @foreach($karigars as $k)<option value="{{ $k->id }}" @selected($order->karigar_id === $k->id)>{{ $k->name }}{{ $k->specialization ? ' (' . $k->specialization . ')' : '' }}{{ $k->phone ? ' · ' . $k->phone : '' }}{{ collect($holdings[$k->id]['totals'] ?? [])->filter()->map(fn ($v, $mt) => ' · ' . ($v > 0 ? 'has ' : 'to give ') . $fine3(abs($v)) . ' g fine ' . $mt)->implode('') }}</option>@endforeach
                 </select>
                 <input x-show="isNew" :disabled="!isNew" type="text" name="new_karigar_name" value="{{ old('new_karigar_name') }}" placeholder="New karigar name" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
                 <input x-show="isNew" :disabled="!isNew" type="tel" name="new_karigar_phone" value="{{ old('new_karigar_phone') }}" inputmode="numeric" maxlength="10" placeholder="Mobile number" class="bg-white border border-slate-300 rounded-lg px-3 py-2">
@@ -174,8 +194,9 @@
                     <div class="flex justify-between"><span>Fine <span x-text="metal"></span> (<span x-text="net().toFixed(3)"></span> g × <span x-text="purity || 0"></span>%)</span><b x-text="fine().toFixed(3) + ' g'"></b></div>
                     <div class="flex justify-between" x-show="type === 'receive' && wastageFine() > 0"><span x-text="wastageType === 'fixed' ? 'Wastage allowed (' + (+wastageG || 0).toFixed(3) + ' g × ' + purity + '%)' : 'Wastage allowed (' + (wastage || 0) + '%)'">Wastage allowed</span><b x-text="wastageFine().toFixed(3) + ' g'"></b></div>
                     <div class="flex justify-between" x-show="metal === orderMetal"><span>= in order purity {{ $touchLabel }}</span><b class="text-indigo-800" x-text="inOrder(fine()).toFixed(3) + ' g'"></b></div>
-                    <div class="flex justify-between border-t border-indigo-200 pt-0.5"><span x-text="after() < -0.0005 ? 'Fine to give karigar after this' : 'Fine with karigar after this'"></span><b x-text="Math.abs(after()).toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-amber-700' : 'text-rose-700'"></b></div>
+                    <div class="flex justify-between border-t border-indigo-200 pt-0.5"><span x-text="after() < -0.0005 ? 'Fine to give karigar after this (this order)' : 'Fine with karigar after this (this order)'"></span><b x-text="Math.abs(after()).toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-amber-700' : 'text-rose-700'"></b></div>
                     <div class="flex justify-between" x-show="metal === orderMetal"><span x-text="after() < -0.0005 ? '= {{ $order->purity }} to give karigar after this' : '= {{ $order->purity }} with karigar after this'"></span><b x-text="inOrder(Math.abs(after())).toFixed(3) + ' g'" :class="after() < -0.0005 ? 'text-amber-700' : 'text-rose-700'"></b></div>
+                    <div class="flex justify-between border-t border-indigo-200 pt-0.5"><span x-text="afterAll() < -0.0005 ? 'Total to give karigar after this (all orders)' : 'Total with karigar after this (all orders)'"></span><b x-text="Math.abs(afterAll()).toFixed(3) + ' g'" :class="afterAll() < -0.0005 ? 'text-amber-700' : 'text-rose-700'"></b></div>
                 </div>
                 <button class="w-full font-extrabold py-2.5 rounded-lg text-white" :class="type === 'issue' ? 'bg-amber-600 hover:bg-amber-700' : (type === 'return' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700')"
                         x-text="type === 'issue' ? 'Give metal & print voucher' : (type === 'return' ? 'Take back & print voucher' : 'Receive piece & print voucher')"></button>
@@ -219,6 +240,7 @@
 <script>
     function metalForm() {
         const balances = @json($kBalances);
+        const allOrders = {!! json_encode((object) array_map(fn ($h) => (object) $h['totals'], $holdings)) !!};
         return {
             kid: {{ (int) old('move_karigar_id', $order->karigar_id ?: ($kUsers[0]->id ?? 0)) }},
             itemKarigar: @json(array_map(fn ($ix) => $order->itemKarigarId($ix), array_keys($orderItems))),
@@ -245,8 +267,10 @@
                     ? (+this.wastageG || 0) * (+this.purity || 0) / 100
                     : this.net() * (+this.wastage || 0) / 100;
             },
-            after() {
-                const now = +((balances[this.kid] || {})[this.metal] || 0);
+            after() { return this.move(balances); },
+            afterAll() { return this.move(allOrders); },
+            move(held) {
+                const now = +((held[this.kid] || {})[this.metal] || 0);
                 const v = this.type === 'issue' ? now + this.fine() : now - this.fine() - this.wastageFine();
                 return Math.abs(v) <= 0.0005 ? 0 : v;
             },

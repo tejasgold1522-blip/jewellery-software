@@ -248,6 +248,26 @@ class CustomOrder extends Model
         return self::fineBalances($this->metalMoves->where('karigar_id', $karigarId));
     }
 
+    /**
+     * Fine metal each karigar holds over all orders this panel can see (+ = karigar holds our metal),
+     * with the orders it comes from: [karigar id => ['totals' => [metal => fine], 'orders' => [...]]].
+     * Pass a move id for the total as it stood right after that entry.
+     */
+    public static function karigarHoldings(?array $karigarIds = null, ?int $uptoMoveId = null): array
+    {
+        return CustomOrderMetalMove::with('order')->whereHas('order')->whereNotNull('karigar_id')
+            ->when($karigarIds !== null, fn ($q) => $q->whereIn('karigar_id', $karigarIds))
+            ->when($uptoMoveId, fn ($q) => $q->where('id', '<=', $uptoMoveId))
+            ->get()->groupBy('karigar_id')
+            ->map(fn ($moves) => [
+                'totals' => self::fineBalances($moves),
+                'orders' => $moves->groupBy('custom_order_id')->flatMap(fn ($list) => collect(self::fineBalances($list))
+                    ->filter(fn ($fine) => $fine != 0)
+                    ->map(fn ($fine, $metal) => ['id' => $list[0]->custom_order_id, 'order_no' => $list[0]->order->order_no, 'metal' => $metal, 'fine' => $fine])
+                    ->values())->all(),
+            ])->all();
+    }
+
     /** Karigar user models for karigarIds(), in that order. */
     public function karigarUsers()
     {

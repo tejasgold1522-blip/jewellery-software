@@ -380,6 +380,7 @@ class CustomOrderController extends Controller
             'statuses' => CustomOrder::STATUSES,
             'karigars' => User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone', 'specialization']),
             'purityChips' => self::PURITY_CHIPS,
+            'holdings' => CustomOrder::karigarHoldings(),
             'forms' => self::METAL_FORMS,
         ]);
     }
@@ -480,6 +481,7 @@ class CustomOrderController extends Controller
             'order' => $order,
             'slipKarigar' => User::findOrFail($karigarId),
             'slipItems' => $slipItems,
+            'karigarTotal' => CustomOrder::karigarHoldings([$karigarId])[$karigarId]['totals'] ?? [],
             'autoprint' => $request->boolean('autoprint'),
             'backUrl' => $this->route('show', $order->id),
         ]);
@@ -865,6 +867,7 @@ class CustomOrderController extends Controller
         return view('orders.voucher', [
             'order' => $order,
             'move' => $move,
+            'karigarTotal' => CustomOrder::karigarHoldings([$move->karigar_id], $move->id)[$move->karigar_id]['totals'][$move->metal_type] ?? 0.0,
             'autoprint' => $request->boolean('autoprint'),
             'backUrl' => $this->route('show', $order->id),
         ]);

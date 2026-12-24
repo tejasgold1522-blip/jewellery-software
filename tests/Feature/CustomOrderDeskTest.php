@@ -810,6 +810,36 @@ class CustomOrderDeskTest extends TestCase
         $this->get(route('orders.index', ['status' => 'cancelled']))->assertOk()->assertDontSee('Pending to be paid');
     }
 
+    public function test_karigar_total_metal_over_all_orders_shows_on_every_order(): void
+    {
+        $k = User::create(['name' => 'Total Karigar', 'email' => 'totalk@karigar.local', 'password' => 'x', 'role' => 'artisan', 'phone' => '9000000127']);
+        $a = $this->book();
+        $b = $this->book(['title' => 'Bangle']);
+        $this->post(route('orders.assign', $a->id), ['karigar_id' => $k->id])->assertSessionHasNoErrors();
+        $this->metal($a, ['type' => 'issue', 'move_weight' => 50, 'move_purity' => 100])->assertSessionHasNoErrors();
+
+        // Seen while assigning the next order, and on that order once assigned. 50 g fine = 54.585 g of 22K
+        $this->get(route('orders.show', $b->id))->assertOk()->assertSee('has 50.000 g fine Gold');
+        $this->post(route('orders.assign', $b->id), ['karigar_id' => $k->id])->assertSessionHasNoErrors();
+        $this->get(route('orders.show', $b->id))->assertOk()->assertSee('Total Gold with Total Karigar')->assertSee('50.000 g')->assertSee('54.585 g')->assertSee($a->order_no);
+        foreach (['thermal', 'a5'] as $size) {
+            $this->get(route('orders.jobslip', [$b->id, 'karigar' => $k->id, 'size' => $size]))->assertOk()->assertSee('TOTAL fine Gold with karigar')->assertSee('54.585 g');
+        }
+
+        // Second order made from that metal: the total falls, nothing is asked to be given
+        $this->metal($b, ['type' => 'receive', 'move_weight' => 10, 'move_purity' => 91.6])->assertSessionHasNoErrors();
+        $this->get(route('orders.show', $b->id))->assertOk()->assertSee('40.840 g')->assertSee('already holds from other orders')->assertDontSee('used their own metal');
+        $this->get(route('orders.show', $a->id))->assertOk()->assertSee('40.840 g');
+        $this->assertEqualsWithDelta(40.84, CustomOrder::karigarHoldings()[$k->id]['totals']['Gold'], 0.0001);
+        $row = $this->get(route('orders.karigars'))->viewData('rows')->first(fn ($r) => $r['karigar']->id === $k->id);
+        $this->assertEqualsWithDelta(40.84, $row['gold'], 0.0001);
+
+        // Vouchers keep the total as it stood at that entry
+        $give = $a->fresh('metalMoves')->metalMoves->first();
+        $this->get(route('orders.voucher', [$a->id, $give->id]))->assertOk()->assertSee('all orders, after this voucher')->assertSee('54.585 g')->assertDontSee('40.840 g');
+        $this->get(route('orders.voucher', [$b->id, $b->fresh('metalMoves')->pieceReceived()->id]))->assertOk()->assertSee('40.840 g');
+    }
+
     public function test_all_items_to_one_karigar(): void
     {
         $order = $this->book(['items' => [['name' => 'Chain'], ['name' => 'Ring']]]);

@@ -108,6 +108,11 @@
             <div class="row"><span>= {{ $touchLabel }}</span><b>{{ $g($order->inOrderPurity(abs($balance) <= 0.0005 ? 0 : abs($balance))) }}</b></div>
         @endif
         <div style="font-size: 10px">for this order, after this voucher</div>
+        <div class="row" style="border-top: 1px solid #000; margin-top: 3px; padding-top: 3px"><span>{{ $karigarTotal >= 0 ? 'TOTAL fine ' . $move->metal_type . ' with karigar' : 'TOTAL fine ' . $move->metal_type . ' to give' }}</span><b>{{ $g(abs($karigarTotal)) }}</b></div>
+        @if($sameMetal)
+            <div class="row"><span>= {{ $touchLabel }}</span><b>{{ $g($order->inOrderPurity(abs($karigarTotal))) }}</b></div>
+        @endif
+        <div style="font-size: 10px">all orders, after this voucher</div>
     </div>
     @if($move->notes)<div style="font-size: 11px; margin-top: 3px">Note: {{ $move->notes }}</div>@endif
 

@@ -109,6 +109,14 @@
                 </div>
             @endif
         @endforeach
+        @foreach($karigarTotal as $mt => $fine)
+            @if(abs($fine) > 0.0005)
+                <div class="row" style="border-top: 1px solid #000; margin-top: 2px; padding-top: 2px">
+                    <span>{{ $fine > 0 ? 'TOTAL fine ' . $mt . ' with karigar' : 'TOTAL fine ' . $mt . ' to give' }} (all orders)</span>
+                    <b>{{ $g(abs($fine)) }}{{ $mt === $order->metal_type ? ' = ' . $g($order->inOrderPurity(abs($fine))) . ' ' . $order->purity : '' }}</b>
+                </div>
+            @endif
+        @endforeach
     </div>
 </div>
 
