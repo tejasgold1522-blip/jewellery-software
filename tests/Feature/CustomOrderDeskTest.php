@@ -754,6 +754,41 @@ class CustomOrderDeskTest extends TestCase
         $this->get(route('nongst.orders.karigars.print', ['karigar' => $k->id]))->assertOk()->assertSee('4.000 g');
     }
 
+    public function test_order_stays_with_karigar_until_all_items_are_received(): void
+    {
+        $order = $this->book(['items' => [['name' => 'Chain', 'weight' => 10], ['name' => 'Ring', 'weight' => 3], ['name' => 'Pendant', 'weight' => 1]]]);
+        $a = User::where('role', 'artisan')->firstOrFail();
+        $b = User::create(['name' => 'Second Karigar', 'email' => 'secondk@karigar.local', 'password' => 'x', 'role' => 'artisan', 'phone' => '9000000126']);
+        foreach ([[0, $a], [1, $b], [2, $a]] as [$i, $k]) {
+            $this->post(route('orders.assign', $order->id), ['item' => (string) $i, 'karigar_id' => $k->id])->assertSessionHasNoErrors();
+        }
+        $receive = fn ($k, $g, $extra = []) => $this->metal($order, ['type' => 'receive', 'move_weight' => $g, 'move_purity' => 91.6, 'move_karigar_id' => $k->id] + $extra)->assertSessionHasNoErrors();
+
+        // Ring back first: the order is not ready and can't be hallmarked
+        $receive($b, 3, ['move_item' => 1])->assertSessionHas('success', fn ($m) => str_contains($m, 'Still to receive: Chain, Pendant.'));
+        $this->assertSame('in_production', $order->fresh()->status);
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Still to receive from the karigar')->assertDontSee('Order is ready')->assertDontSee('Send to hallmark');
+        $this->post(route('orders.hallmark', $order->id))->assertSessionHasErrors('hallmark');
+        $this->assertSame('in_production', $order->fresh()->status);
+
+        // The other karigar's whole lot covers both of their items
+        $receive($a, 11);
+        $this->assertSame('ready', $order->fresh()->status);
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Order is ready')->assertSee('Send to hallmark');
+
+        // Wrong receipt removed: back with the karigar
+        $this->delete(route('orders.metal.destroy', [$order->id, $order->fresh('metalMoves')->pieceReceived()->id]))->assertRedirect();
+        $this->assertSame('in_production', $order->fresh()->status);
+
+        // Item by item: ready with the last one
+        $receive($a, 10, ['move_item' => 0]);
+        $this->assertSame('in_production', $order->fresh()->status);
+        $receive($a, 1, ['move_item' => 2]);
+        $this->assertSame('ready', $order->fresh()->status);
+        $this->post(route('orders.hallmark', $order->id))->assertSessionHasNoErrors();
+        $this->assertSame('at_hallmark', $order->fresh()->status);
+    }
+
     public function test_all_items_to_one_karigar(): void
     {
         $order = $this->book(['items' => [['name' => 'Chain'], ['name' => 'Ring']]]);

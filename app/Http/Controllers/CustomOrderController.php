@@ -833,9 +833,11 @@ class CustomOrderController extends Controller
             'user_id' => Auth::id(),
         ]);
 
+        // Ready only once every item is in; until then the order stays with the karigar
+        $pending = $isReceive ? array_column($order->load('metalMoves')->itemsNotReceived(), 'name') : [];
         $status = !$order->isOpen() ? $order->status : match ($data['type']) {
             'issue' => in_array($order->status, ['pending_approval'], true) ? 'in_production' : $order->status,
-            'receive' => 'ready',
+            'receive' => $pending ? 'in_production' : 'ready',
             default => $order->status,
         };
         $order->update(['status' => $status]);
@@ -843,7 +845,7 @@ class CustomOrderController extends Controller
         AuditService::log('CustomOrder', 'metal_' . $data['type'], "{$move->voucher_no}: {$move->weight} g {$move->metal_type} @ {$move->purity_pct}% on {$order->order_no}", $order);
 
         return redirect($this->route('voucher', ['order' => $order->id, 'move' => $move->id, 'autoprint' => 1]))
-            ->with('success', CustomOrderMetalMove::TYPES[$move->type] . " — {$move->voucher_no}.");
+            ->with('success', CustomOrderMetalMove::TYPES[$move->type] . " — {$move->voucher_no}." . ($pending ? ' Still to receive: ' . implode(', ', $pending) . '.' : ''));
     }
 
     public function voucher(int $order, int $move, Request $request)
@@ -993,6 +995,9 @@ class CustomOrderController extends Controller
         if (!$order->pieceReceived()) {
             return back()->withErrors(['hallmark' => 'Receive the piece from the karigar first.']);
         }
+        if ($pending = array_column($order->itemsNotReceived(), 'name')) {
+            return back()->withErrors(['hallmark' => 'Receive all items first. Still to receive: ' . implode(', ', $pending) . '.']);
+        }
         $order->update(['status' => 'at_hallmark', 'hallmark_sent_at' => now(), 'hallmark_back_at' => null]);
         AuditService::log('CustomOrder', 'hallmark_sent', "{$order->order_no} sent for hallmarking", $order);
 
@@ -1034,6 +1039,10 @@ class CustomOrderController extends Controller
         $move = $order->metalMoves->firstWhere('id', $move) ?? abort(404);
         $no = $move->voucher_no;
         $move->delete();
+        // A receipt taken out: the piece is with the karigar again
+        if ($move->type === 'receive' && $order->status === 'ready' && !$order->hallmark_sent_at && $order->load('metalMoves')->itemsNotReceived()) {
+            $order->update(['status' => 'in_production']);
+        }
         AuditService::log('CustomOrder', 'metal_delete', "Removed {$no} from {$order->order_no}", $order);
 
         return redirect($this->route('show', $order->id))->with('success', "{$no} removed.");

@@ -13,6 +13,8 @@
 
         @if(!$order->hallmark_sent_at && $order->status === 'at_hallmark')
             <div class="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-sm">At the hallmark centre.</div>
+        @elseif(!$order->hallmark_sent_at && $order->itemsNotReceived())
+            <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm">Still to receive from the karigar: <b>{{ implode(', ', array_column($order->itemsNotReceived(), 'name')) }}</b>. The order can go for hallmarking once all items are in.</div>
         @elseif(!$order->hallmark_sent_at)
             <div class="text-sm text-slate-600">Piece received from the karigar ({{ number_format((float) $piece->weight, 3) }} g). Send it for hallmarking — prints a thermal slip with the order number, customer name, mobile and item.</div>
             @if($order->isOpen())

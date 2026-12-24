@@ -212,11 +212,25 @@ class CustomOrder extends Model
         return $out;
     }
 
+    /** Items not handed over by a karigar yet, keyed by item index. A receipt without an item covers all of that karigar's items. */
+    public function itemsNotReceived(): array
+    {
+        $received = $this->metalMoves->where('type', 'receive');
+        $items = $this->itemList();
+        if (count($items) <= 1) {
+            return $received->isEmpty() ? $items : [];
+        }
+
+        return array_filter($items, fn ($i) => !$received->contains(fn ($m) => $m->item_index === null
+            ? (int) $m->karigar_id === $this->itemKarigarId($i)
+            : (int) $m->item_index === $i), ARRAY_FILTER_USE_KEY);
+    }
+
     /** Items still being made by one karigar, keyed by item index: not handed over yet (a receipt without an item is the whole lot). */
     public function itemsBeingMadeBy(int $karigarId): array
     {
         $allReceived = $this->metalMoves->where('type', 'receive');
-        // Receiving one item already marks the whole order Ready, so the status only decides when no receipt was entered
+        // With receipts entered, they decide item by item; the status (also set by hand) only decides when there are none
         if (!$this->isOpen() || ($allReceived->isEmpty() && in_array($this->status, ['at_hallmark', 'ready'], true))) {
             return [];
         }
