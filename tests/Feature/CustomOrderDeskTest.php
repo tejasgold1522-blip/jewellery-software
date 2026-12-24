@@ -840,6 +840,46 @@ class CustomOrderDeskTest extends TestCase
         $this->get(route('orders.voucher', [$b->id, $b->fresh('metalMoves')->pieceReceived()->id]))->assertOk()->assertSee('40.840 g');
     }
 
+    public function test_existing_order_is_added_with_its_old_bill_number(): void
+    {
+        $this->get(route('orders.index'))->assertOk()->assertSee('Add existing order');
+        $this->get(route('orders.create', ['existing' => 1]))->assertOk()->assertSee('existing: true', false);
+        $this->get(route('orders.create'))->assertOk()->assertSee('existing: false', false);
+
+        $form = ['customer_phone' => '9888800021', 'customer_name' => 'Old Book Customer', 'metal_type' => 'Gold', 'purity' => '22K', 'title' => 'Haram',
+            'estimated_weight' => 20, 'locked_rate' => 6500, 'estimated_amount' => 140000, 'advance' => 60000, 'method' => 'cash', 'existing' => 1];
+        $this->post(route('orders.store'), $form)->assertSessionHasErrors(['old_bill_no', 'booked_on']);
+        $this->post(route('orders.store'), $form + ['old_bill_no' => 'A-512', 'booked_on' => now()->addDay()->toDateString()])->assertSessionHasErrors('booked_on');
+
+        $day = now()->subDays(40);
+        $this->post(route('orders.store'), $form + ['old_bill_no' => 'A-512', 'booked_on' => $day->toDateString()])->assertSessionHasNoErrors();
+        $order = CustomOrder::where('old_bill_no', 'A-512')->firstOrFail();
+        $this->assertSame($day->toDateString(), $order->orderDate()->toDateString());
+        $this->assertSame($day->toDateString(), $order->payments->first()->paid_at->toDateString());
+        $this->assertEquals(80000, $order->pendingAmount());
+
+        $shown = $day->format('d-m-Y');
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Old bill A-512')->assertSee('Booked ' . $shown)->assertDontSee('12:00 AM');
+        $this->get(route('orders.receipt', $order->id))->assertOk()->assertSee('A-512')->assertSee($shown);
+        $this->get(route('orders.receipt', ['order' => $order->id, 'payment' => $order->payments->first()->id]))->assertOk()->assertSee('A-512')->assertSee($shown)->assertDontSee('12:00 AM');
+        $this->get(route('orders.index', ['q' => 'A-512']))->assertOk()->assertSee($order->order_no)->assertSee('Old Book Customer');
+
+        // The same old bill can't be entered twice
+        $this->post(route('orders.store'), $form + ['old_bill_no' => 'A-512', 'booked_on' => $day->toDateString()])->assertSessionHasErrors('old_bill_no');
+
+        // Corrected on the edit page; a new order can also be given one there, but not a used one
+        $edit = array_diff_key($form, ['existing' => 1, 'advance' => 1, 'method' => 1]);
+        $this->put(route('orders.update', $order->id), $edit + ['old_bill_no' => 'A-513', 'booked_on' => $day->toDateString()])->assertSessionHasNoErrors();
+        $this->assertSame('A-513', $order->fresh()->old_bill_no);
+        $new = $this->book();
+        $this->assertNull($new->old_bill_no);
+        $this->put(route('orders.update', $new->id), $edit + ['old_bill_no' => 'A-513'])->assertSessionHasErrors('old_bill_no');
+
+        // Delivered and billed like any other order
+        $this->deliver($order, 'gst', ['weight' => 20, 'rate' => 6500, 'paid_amount' => 0])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('old bill A-513', Invoice::allBooks()->findOrFail($order->fresh()->invoice_id)->notes);
+    }
+
     public function test_all_items_to_one_karigar(): void
     {
         $order = $this->book(['items' => [['name' => 'Chain'], ['name' => 'Ring']]]);

@@ -101,6 +101,7 @@ class CustomOrderController extends Controller
             ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w
                 ->where('order_no', 'like', "%{$q}%")
                 ->orWhere('title', 'like', "%{$q}%")
+                ->orWhere('old_bill_no', 'like', "%{$q}%")
                 ->orWhereHas('customer', fn ($c) => $c->where('phone', 'like', "%{$q}%")->orWhere('name', 'like', "%{$q}%"))))
             ->when($status === 'open', fn ($query) => $query->whereNotIn('status', ['delivered', 'cancelled']))
             ->when(array_key_exists($status, CustomOrder::STATUSES), fn ($query) => $query->where('status', $status));
@@ -160,6 +161,8 @@ class CustomOrderController extends Controller
             'making_charge' => 'nullable|numeric|min:0',
             'estimated_amount' => 'required|numeric|gt:0',
             'expected_delivery' => 'nullable|date',
+            'old_bill_no' => 'nullable|string|max:40',
+            'booked_on' => 'nullable|date|before_or_equal:today',
             'remove_photos' => 'nullable|array',
             'remove_photos.*' => 'integer|min:0',
             'photos' => 'nullable|array|max:8',
@@ -167,10 +170,17 @@ class CustomOrderController extends Controller
         ], [
             'customer_phone.required' => 'Enter the customer mobile number.',
             'estimated_amount.gt' => 'Enter the estimated amount of the order.',
+            'old_bill_no.required_if_accepted' => 'Enter the old bill number.',
+            'booked_on.required_if_accepted' => 'Enter the date on the old bill.',
+            'booked_on.before_or_equal' => 'The order date can\'t be after today.',
         ]);
 
         if (!$data = self::withItems($data)) {
             return back()->withInput()->withErrors(['items' => 'Add at least one item.']);
+        }
+
+        if ($taken = self::oldBillTaken($data['old_bill_no'] ?? null, $order->id)) {
+            return back()->withInput()->withErrors(['old_bill_no' => $taken]);
         }
 
         // The karigar's metal is counted in the order's metal: don't switch metal once metal has moved
@@ -212,7 +222,7 @@ class CustomOrderController extends Controller
                 'estimated_amount' => $data['estimated_amount'],
                 'expected_delivery' => $data['expected_delivery'] ?? null,
                 'photos' => $keep,
-            ]);
+            ] + array_intersect_key($data, array_flip(['old_bill_no', 'booked_on'])));
             $this->savePhotos($order, $request->file('photos', []));
         });
         foreach ($removed as $path) {
@@ -223,6 +233,16 @@ class CustomOrderController extends Controller
         AuditService::log('CustomOrder', 'edit', "Edited {$order->order_no}" . ($changes ? " ({$changes})" : ''), $order);
 
         return redirect($this->route('show', $order->id))->with('success', "Order {$order->order_no} updated.");
+    }
+
+    /** Message when an old bill number is already on another order (cancelled ones don't count). */
+    private static function oldBillTaken(?string $no, ?int $exceptId = null): ?string
+    {
+        $no = trim((string) $no);
+        $other = $no === '' ? null : CustomOrder::where('old_bill_no', $no)->where('status', '!=', 'cancelled')
+            ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))->first();
+
+        return $other ? "Old bill {$no} is already added as {$other->order_no}." : null;
     }
 
     /**
@@ -299,6 +319,10 @@ class CustomOrderController extends Controller
             'making_charge' => 'nullable|numeric|min:0',
             'estimated_amount' => 'required|numeric|gt:0',
             'expected_delivery' => 'nullable|date',
+            // Order already booked in the old bill book, entered here now
+            'existing' => 'nullable|boolean',
+            'old_bill_no' => 'required_if_accepted:existing|nullable|string|max:40',
+            'booked_on' => 'required_if_accepted:existing|nullable|date|before_or_equal:today',
             'photos' => 'nullable|array|max:8',
             'photos.*' => 'image|mimes:jpg,jpeg,png,webp|max:8192',
             'advance' => 'nullable|numeric|min:0',
@@ -307,15 +331,26 @@ class CustomOrderController extends Controller
         ] + self::OLD_METAL_RULES, self::OLD_METAL_MESSAGES + [
             'customer_phone.required' => 'Enter the customer mobile number.',
             'estimated_amount.gt' => 'Enter the estimated amount of the order.',
+            'old_bill_no.required_if_accepted' => 'Enter the old bill number.',
+            'booked_on.required_if_accepted' => 'Enter the date on the old bill.',
+            'booked_on.before_or_equal' => 'The order date can\'t be after today.',
         ]);
 
         if (!$data = self::withItems($data)) {
             return back()->withInput()->withErrors(['items' => 'Add at least one item.']);
         }
+        $existing = !empty($data['existing']);
+        if ($existing && $taken = self::oldBillTaken($data['old_bill_no'])) {
+            return back()->withInput()->withErrors(['old_bill_no' => $taken]);
+        }
         $customer = QuickBillingController::resolveCustomer($data['customer_phone'], $data['customer_name'] ?? null);
 
-        $order = DB::transaction(function () use ($data, $customer, $request) {
+        $order = DB::transaction(function () use ($data, $customer, $request, $existing) {
+            // Advance of an existing order was taken on the old bill's date
+            $paidOn = $existing ? \Illuminate\Support\Carbon::parse($data['booked_on'])->startOfDay() : null;
             $order = CustomOrder::create([
+                'old_bill_no' => $existing ? trim($data['old_bill_no']) : null,
+                'booked_on' => $paidOn?->toDateString(),
                 'order_no' => ReceivableAllocator::nextNumber(CustomOrder::class, 'order_no', 'CO-' . date('Y') . '-'),
                 'branch_id' => Auth::user()?->branch_id ?? Branch::main()?->id,
                 'customer_id' => $customer->id,
@@ -342,15 +377,21 @@ class CustomOrderController extends Controller
             $this->savePhotos($order, $request->file('photos', []));
 
             if ($old = self::oldMetal($data)) {
-                $this->addPayment($order, $old['amount'], 'old_metal', $data['reference'] ?? null, $old);
+                $this->addPayment($order, $old['amount'], 'old_metal', $data['reference'] ?? null, $old, $paidOn);
             } elseif ((float) ($data['advance'] ?? 0) > 0) {
-                $this->addPayment($order, (float) $data['advance'], $data['method'] ?? 'cash', $data['reference'] ?? null);
+                $this->addPayment($order, (float) $data['advance'], $data['method'] ?? 'cash', $data['reference'] ?? null, null, $paidOn);
             }
 
             return $order;
         });
 
-        AuditService::log('CustomOrder', 'create', "Custom order {$order->order_no} booked for ₹{$order->estimated_amount}", $order);
+        AuditService::log('CustomOrder', 'create', "Custom order {$order->order_no} booked for ₹{$order->estimated_amount}" . ($existing ? " (existing order, old bill {$order->old_bill_no})" : ''), $order);
+
+        // Already confirmed on the old bill: nothing to print, straight to the order
+        if ($existing) {
+            return redirect($this->route('show', $order->id))
+                ->with('success', "Existing order added as {$order->order_no} (old bill {$order->old_bill_no}).");
+        }
 
         return redirect($this->route('receipt', ['order' => $order->id, 'autoprint' => 1]))
             ->with('success', "Order {$order->order_no} booked.");
@@ -614,7 +655,7 @@ class CustomOrderController extends Controller
             'payment_method' => $data['method'],
             'payment_reference' => $data['reference'] ?? null,
             'payments' => [],
-            'notes' => "Custom order {$order->order_no}",
+            'notes' => "Custom order {$order->order_no}" . ($order->old_bill_no ? " (old bill {$order->old_bill_no})" : ''),
         ]);
 
         $invoice = DB::transaction(function () use ($service, $request, $isGst, $order) {
@@ -1219,14 +1260,14 @@ class CustomOrderController extends Controller
         return back()->with('success', "Karigar {$k->name} updated.");
     }
 
-    private function addPayment(CustomOrder $order, float $amount, string $method, ?string $reference, ?array $oldMetal = null): CustomOrderPayment
+    private function addPayment(CustomOrder $order, float $amount, string $method, ?string $reference, ?array $oldMetal = null, ?\DateTimeInterface $paidAt = null): CustomOrderPayment
     {
         $payment = $order->payments()->create(array_intersect_key((array) $oldMetal, array_flip(['metal_type', 'gross_weight', 'purity_pct', 'calc_pct', 'fine_weight', 'metal_rate'])) + [
             'receipt_no' => ReceivableAllocator::nextNumber(CustomOrderPayment::class, 'receipt_no', 'OA-' . date('Y') . '-'),
             'amount' => round($amount, 2),
             'method' => $method,
             'reference' => $reference,
-            'paid_at' => now(),
+            'paid_at' => $paidAt ?? now(),
             'user_id' => Auth::id(),
         ]);
         $order->update(['advance_paid' => round((float) $order->payments()->sum('amount'), 2)]);

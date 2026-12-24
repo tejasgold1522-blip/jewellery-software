@@ -52,6 +52,7 @@ class CustomOrder extends Model
     {
         return [
             'expected_delivery' => 'date',
+            'booked_on' => 'date',
             'delivered_at' => 'datetime',
             'assigned_at' => 'datetime',
             'hallmark_sent_at' => 'datetime',
@@ -71,6 +72,12 @@ class CustomOrder extends Model
         $items = array_values(array_filter((array) $this->items, fn ($i) => trim($i['name'] ?? '') !== ''));
 
         return $items ?: [['name' => (string) $this->title, 'weight' => (float) $this->estimated_weight, 'notes' => null]];
+    }
+
+    /** Day the order was booked: the date from the old bill book for orders entered later, else when it was entered. */
+    public function orderDate(): \Carbon\CarbonInterface
+    {
+        return $this->booked_on ?? $this->created_at;
     }
 
     public function wastageFixed(): bool

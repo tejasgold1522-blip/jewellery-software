@@ -60,7 +60,8 @@
         </div>
         <div class="text-right">
             <div>Order No: <strong class="text-[12px]">{{ $order->order_no }}</strong></div>
-            <div>Order date: {{ $order->created_at->format('d-m-Y') }}</div>
+            @if($order->old_bill_no)<div>Old bill No: <strong>{{ $order->old_bill_no }}</strong></div>@endif
+            <div>Order date: {{ $order->orderDate()->format('d-m-Y') }}</div>
             @if($order->expected_delivery)<div>Delivery by: <strong>{{ $order->expected_delivery->format('d-m-Y') }}</strong></div>@endif
         </div>
     </div>

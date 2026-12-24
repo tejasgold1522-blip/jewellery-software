@@ -52,7 +52,8 @@
                     <div class="text-slate-600">{{ $order->customer->name ?? '' }} · {{ $order->customer->phone ?? '' }}</div>
                 </div>
                 <div class="text-right">
-                    <div class="text-xs text-slate-500">Booked {{ $order->created_at->format('d-m-Y') }}</div>
+                    <div class="text-xs text-slate-500">Booked {{ $order->orderDate()->format('d-m-Y') }}</div>
+                    @if($order->old_bill_no)<div class="text-xs font-bold text-sky-700">Old bill {{ $order->old_bill_no }}</div>@endif
                     <div class="font-bold">Delivery {{ $order->expected_delivery?->format('d-m-Y') ?? '—' }}</div>
                     <div class="mt-1 inline-block text-xs font-bold px-2 py-0.5 rounded-full {{ $order->status === 'delivered' ? 'bg-emerald-100 text-emerald-800' : ($order->status === 'cancelled' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800') }}">{{ $order->statusLabel() }}</div>
                 </div>
@@ -173,7 +174,7 @@
                     @forelse($order->payments as $p)
                         <tr>
                             <td class="py-1.5 font-mono">{{ $p->receipt_no }}</td>
-                            <td>{{ $p->paid_at->format('d-m-Y h:i A') }}</td>
+                            <td>{{ $p->paid_at->format($order->booked_on?->eq($p->paid_at) ? 'd-m-Y' : 'd-m-Y h:i A') }}</td>
                             <td>{{ $methods[$p->method] ?? $p->method }}{{ $p->reference ? ' · ' . $p->reference : '' }}
                                 @if($p->isOldMetal())<div class="text-[11px] text-amber-800">{{ $p->oldMetalLine() }}</div>@endif</td>
                             <td class="text-right font-semibold">₹{{ $inr($p->amount, 2) }}</td>

@@ -44,7 +44,9 @@
     <div class="dash"></div>
 
     <div class="row"><span>Order No</span><b>{{ $order->order_no }}</b></div>
-    <div class="row"><span>Date</span><span>{{ ($payment?->paid_at ?? $order->created_at)->format('d-m-Y h:i A') }}</span></div>
+    @if($order->old_bill_no)<div class="row"><span>Old bill No</span><b>{{ $order->old_bill_no }}</b></div>@endif
+    @php($shownAt = $payment?->paid_at ?? $order->orderDate())
+    <div class="row"><span>Date</span><span>{{ $shownAt->format($order->booked_on?->eq($shownAt) ? 'd-m-Y' : 'd-m-Y h:i A') }}</span></div>
     <div class="row"><span>Name</span><span>{{ $order->customer->name ?? '' }}</span></div>
     <div class="row"><span>Mobile</span><span>{{ $order->customer->phone ?? '' }}</span></div>
     <div class="dash"></div>

@@ -13,9 +13,10 @@
 
     <div class="flex flex-wrap items-center gap-3">
         <a href="{{ route($rp . 'create') }}" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold px-5 py-2.5 rounded-xl shadow">+ New order</a>
+        <a href="{{ route($rp . 'create', ['existing' => 1]) }}" class="bg-sky-50 border border-sky-300 hover:bg-sky-100 text-sky-900 font-bold px-4 py-2.5 rounded-xl">📒 Add existing order</a>
         <a href="{{ route($rp . 'karigars') }}" class="bg-white border border-slate-300 hover:bg-slate-50 font-semibold px-4 py-2.5 rounded-xl">🔨 Karigar balances</a>
         <form method="GET" class="flex flex-1 flex-wrap gap-2">
-            <input type="text" name="q" value="{{ $q }}" autofocus autocomplete="off" placeholder="Order no. / mobile / name / item"
+            <input type="text" name="q" value="{{ $q }}" autofocus autocomplete="off" placeholder="Order no. / old bill no. / mobile / name / item"
                    class="flex-1 min-w-[220px] bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">
             <select name="status" onchange="this.form.submit()" class="bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm">
                 <option value="open" @selected($status === 'open')>Open orders</option>
@@ -64,6 +65,7 @@
                     <tr class="hover:bg-amber-50/50 cursor-pointer" onclick="location.href='{{ route($rp . 'show', $o->id) }}'">
                         <td class="px-3 py-2 font-mono font-bold text-slate-800">
                             {{ $o->order_no }}
+                            @if($o->old_bill_no)<div class="text-[11px] font-sans font-semibold text-sky-700">Old bill {{ $o->old_bill_no }}</div>@endif
                             @if($o->is_gst === false)<span class="ml-1 text-[10px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-sans">NON-GST</span>@endif
                             @if($o->is_gst === true)<span class="ml-1 text-[10px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-sans">GST</span>@endif
                         </td>

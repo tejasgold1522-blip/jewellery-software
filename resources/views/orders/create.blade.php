@@ -29,6 +29,28 @@
     @endif
 
     <div class="lg:col-span-2 space-y-4">
+        @if($edit)
+            <div class="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="block"><span class="text-xs font-semibold text-slate-600">Old bill number <span class="font-normal text-slate-400">— if booked in the old bill book</span></span>
+                    <input type="text" name="old_bill_no" value="{{ old('old_bill_no', $edit->old_bill_no) }}" maxlength="40" autocomplete="off" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 font-bold"></label>
+                <label class="block"><span class="text-xs font-semibold text-slate-600">Order date on the old bill</span>
+                    <input type="date" name="booked_on" value="{{ old('booked_on', $edit->booked_on?->toDateString()) }}" max="{{ now()->toDateString() }}" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+            </div>
+        @else
+            <div class="rounded-xl border-2 p-4 space-y-3" :class="existing ? 'bg-sky-50 border-sky-300' : 'bg-white border-slate-200'">
+                <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+                    <input type="checkbox" name="existing" value="1" x-model="existing" class="h-4 w-4"> 📒 Existing order (already booked in the old bill book)
+                </label>
+                <div x-show="existing" x-cloak class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Old bill number *</span>
+                        <input type="text" name="old_bill_no" value="{{ old('old_bill_no') }}" :disabled="!existing" :required="existing" maxlength="40" autocomplete="off" class="mt-1 w-full bg-white border-2 border-sky-300 rounded-lg px-3 py-2 font-bold"></label>
+                    <label class="block"><span class="text-xs font-semibold text-slate-600">Order date on the old bill *</span>
+                        <input type="date" name="booked_on" value="{{ old('booked_on') }}" :disabled="!existing" :required="existing" max="{{ now()->toDateString() }}" class="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
+                    <p class="sm:col-span-2 text-xs text-slate-600">Enter the rate, amount and delivery date as on the old bill. The advance is saved on the old bill's date.</p>
+                </div>
+            </div>
+        @endif
+
         <!-- Customer -->
         <div class="bg-white rounded-xl border border-slate-200 p-5">
             <h2 class="font-bold text-slate-800 mb-3">Customer</h2>
@@ -179,7 +201,7 @@
         @else
         <!-- Advance -->
         <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-            <h2 class="font-bold text-slate-800">Advance received</h2>
+            <h2 class="font-bold text-slate-800" x-text="existing ? 'Advance already paid (total)' : 'Advance received'">Advance received</h2>
             <div class="grid grid-cols-2 gap-3">
                 <input type="number" step="1" min="0" name="advance" x-model.number="advance" placeholder="₹ 0" :readonly="method === 'old_metal'"
                        :class="method === 'old_metal' ? 'bg-slate-100' : 'bg-white'" class="border-2 border-emerald-300 rounded-lg px-3 py-2 text-lg font-extrabold">
@@ -193,7 +215,7 @@
                 <span class="text-rose-700">Pending</span>
                 <span class="text-rose-700" x-text="'₹' + Math.max(0, (amount || 0) - (advance || 0)).toLocaleString('en-IN')"></span>
             </div>
-            <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-base">✔ Book order &amp; print confirmation</button>
+            <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 rounded-xl text-base" x-text="existing ? '✔ Save existing order' : '✔ Book order &amp; print confirmation'">✔ Book order &amp; print confirmation</button>
         </div>
         @endif
     </div>
@@ -207,6 +229,7 @@
             customers, rates,
             purities: @json($purities),
             editing: @json((bool) $edit),
+            existing: @json(!$edit && (old('existing') || (!old('customer_phone') && request()->boolean('existing')))),
             phone: @json(old('customer_phone', $edit?->customer?->phone ?? '')),
             name: @json(old('customer_name', $edit?->customer?->name ?? '')),
             known: false,
