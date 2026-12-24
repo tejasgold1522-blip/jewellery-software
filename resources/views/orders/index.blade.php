@@ -28,6 +28,22 @@
         </form>
     </div>
 
+    @if($totals['count'])
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="order-totals">
+            @foreach([
+                ['Pending orders', (string) $totals['count'], 'bg-white border-slate-200 text-slate-900'],
+                ['Total order value', '₹' . $inr($totals['estimate']), 'bg-amber-50 border-amber-200 text-amber-900'],
+                ['Total advance paid', '₹' . $inr($totals['advance']), 'bg-emerald-50 border-emerald-200 text-emerald-800'],
+                ['Pending to be paid', '₹' . $inr($totals['pending']), 'bg-rose-50 border-rose-200 text-rose-800'],
+            ] as [$label, $value, $colour])
+                <div class="rounded-xl border p-4 {{ $colour }}">
+                    <div class="text-[11px] uppercase font-semibold opacity-80">{{ $label }}</div>
+                    <div class="text-2xl font-extrabold">{{ $value }}</div>
+                </div>
+            @endforeach
+        </div>
+    @endif
+
     <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
         <table class="w-full text-sm">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500">

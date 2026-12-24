@@ -789,6 +789,27 @@ class CustomOrderDeskTest extends TestCase
         $this->assertSame('at_hallmark', $order->fresh()->status);
     }
 
+    public function test_order_list_shows_pending_orders_advance_and_balance_totals(): void
+    {
+        $totals = fn (array $p = []) => $this->get(route('orders.index', $p))->assertOk()->viewData('totals');
+        $start = $totals();
+        $first = $this->book();
+        $second = $this->book(['title' => 'Bangle', 'estimated_amount' => 50000, 'advance' => 5000]);
+        $done = $this->book(['title' => 'Old order']);
+        $this->post(route('orders.status', $done->id), ['status' => 'cancelled']);
+
+        // 75,000 + 50,000 = 1,25,000 less 20,000 + 5,000; the cancelled order is left out
+        $t = $totals();
+        $this->assertSame([2, 125000.0, 25000.0, 100000.0], [$t['count'] - $start['count'], (float) ($t['estimate'] - $start['estimate']),
+            (float) ($t['advance'] - $start['advance']), (float) ($t['pending'] - $start['pending'])]);
+        $this->assertSame($t, $totals(['status' => 'all']));
+        $this->assertSame($t, $totals(['page' => 2])); // whole list, not one page
+
+        // Totals follow the search, and disappear when nothing is pending
+        $this->get(route('orders.index', ['q' => 'Bangle']))->assertSee('Total advance paid')->assertSee('₹50,000')->assertSee('₹45,000');
+        $this->get(route('orders.index', ['status' => 'cancelled']))->assertOk()->assertDontSee('Pending to be paid');
+    }
+
     public function test_all_items_to_one_karigar(): void
     {
         $order = $this->book(['items' => [['name' => 'Chain'], ['name' => 'Ring']]]);

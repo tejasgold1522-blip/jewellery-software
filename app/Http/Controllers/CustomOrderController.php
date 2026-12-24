@@ -97,18 +97,26 @@ class CustomOrderController extends Controller
             return redirect($this->route('show', $hit->id));
         }
 
-        $orders = CustomOrder::with(['customer', 'payments', 'karigar'])
+        $query = CustomOrder::query()
             ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w
                 ->where('order_no', 'like', "%{$q}%")
                 ->orWhere('title', 'like', "%{$q}%")
                 ->orWhereHas('customer', fn ($c) => $c->where('phone', 'like', "%{$q}%")->orWhere('name', 'like', "%{$q}%"))))
             ->when($status === 'open', fn ($query) => $query->whereNotIn('status', ['delivered', 'cancelled']))
-            ->when(array_key_exists($status, CustomOrder::STATUSES), fn ($query) => $query->where('status', $status))
-            ->latest('id')
-            ->paginate(30)
-            ->withQueryString();
+            ->when(array_key_exists($status, CustomOrder::STATUSES), fn ($query) => $query->where('status', $status));
 
-        return view('orders.index', compact('orders', 'q', 'status'));
+        // Money totals of every pending (not delivered / cancelled) order in the list, on all its pages
+        $pending = (clone $query)->with('payments')->whereNotIn('status', ['delivered', 'cancelled'])->get();
+        $totals = [
+            'count' => $pending->count(),
+            'estimate' => $pending->sum(fn ($o) => (float) $o->estimated_amount),
+            'advance' => $pending->sum(fn ($o) => $o->advanceTotal()),
+            'pending' => $pending->sum(fn ($o) => $o->pendingAmount()),
+        ];
+
+        $orders = $query->with(['customer', 'payments', 'karigar'])->latest('id')->paginate(30)->withQueryString();
+
+        return view('orders.index', compact('orders', 'q', 'status', 'totals'));
     }
 
     public function create()
