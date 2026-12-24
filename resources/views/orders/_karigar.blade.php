@@ -19,6 +19,7 @@
             @if($kUsers->count() === 1)
                 <a href="{{ route($rp . 'jobslip', [$order->id, 'karigar' => $kUsers[0]->id]) }}" class="bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">🖨️ Job slip (thermal)</a>
                 <a href="{{ route($rp . 'jobslip', [$order->id, 'size' => 'a5', 'karigar' => $kUsers[0]->id]) }}" class="bg-violet-100 hover:bg-violet-200 text-violet-800 text-xs font-bold px-3 py-1.5 rounded-lg">📄 A5 job sheet</a>
+                @include('orders._karigar_whatsapp', ['karigar' => $kUsers[0], 'class' => 'text-xs px-3 py-1.5 rounded-lg'])
             @endif
             <a href="{{ route($rp . 'karigars') }}" class="text-xs text-indigo-600 hover:underline">All karigar balances →</a>
         </div>
@@ -42,6 +43,7 @@
                     <div class="mt-1 flex gap-2">
                         <a href="{{ route($rp . 'jobslip', [$order->id, 'karigar' => $k->id]) }}" class="bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold px-2 py-1 rounded">🖨️ Job slip</a>
                         <a href="{{ route($rp . 'jobslip', [$order->id, 'size' => 'a5', 'karigar' => $k->id]) }}" class="bg-violet-100 hover:bg-violet-200 text-violet-800 text-[11px] font-bold px-2 py-1 rounded">📄 A5</a>
+                        @include('orders._karigar_whatsapp', ['karigar' => $k, 'class' => 'text-[11px] px-2 py-1 rounded'])
                     </div>
                 @endif
             </div>

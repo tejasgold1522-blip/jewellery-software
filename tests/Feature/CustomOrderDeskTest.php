@@ -752,6 +752,39 @@ class CustomOrderDeskTest extends TestCase
         $this->get(route('orders.whatsapp.ready', $order->id))->assertRedirect(route('orders.show', $order->id))->assertSessionHasErrors('whatsapp');
     }
 
+    public function test_whatsapp_design_and_work_details_to_karigar(): void
+    {
+        $order = $this->book(['items' => [['name' => 'Chain', 'weight' => 6, 'notes' => 'Rope style'], ['name' => 'Ring', 'weight' => 4]], 'design_notes' => 'Peacock motif']);
+        $chainK = User::create(['name' => 'Chain Karigar', 'email' => 'chaink@karigar.local', 'password' => 'x', 'role' => 'artisan', 'phone' => '9000000124']);
+        $ringK = User::create(['name' => 'Ring Karigar', 'email' => 'ringk2@karigar.local', 'password' => 'x', 'role' => 'artisan', 'phone' => null]);
+        $this->get(route('orders.show', $order->id))->assertOk()->assertDontSee('WhatsApp karigar');
+        $this->get(route('orders.whatsapp.karigar', [$order->id, 'karigar' => $chainK->id]))->assertNotFound();
+
+        $this->post(route('orders.assign', $order->id), ['item' => '0', 'karigar_id' => $chainK->id])->assertSessionHasNoErrors();
+        $this->post(route('orders.assign', $order->id), ['item' => '1', 'karigar_id' => $ringK->id])->assertSessionHasNoErrors();
+        $link = route('orders.whatsapp.karigar', [$order->id, 'karigar' => $chainK->id]);
+        $this->get(route('orders.show', $order->id))->assertOk()->assertSee($link, false);
+        foreach (['thermal', 'a5'] as $size) {
+            $this->get(route('orders.jobslip', [$order->id, 'karigar' => $chainK->id, 'size' => $size]))->assertOk()->assertSee($link, false);
+        }
+
+        $url = $this->get($link)->headers->get('Location');
+        $this->assertStringStartsWith('https://wa.me/919000000124?text=', $url);
+        $text = rawurldecode(substr($url, strpos($url, '=') + 1));
+        foreach ([$order->order_no, 'Chain Karigar', '1. Chain* - 6.000 g', 'Rope style', 'Peacock motif', '22K (91.6%)', 'Approx. weight: 6.000 g'] as $part) {
+            $this->assertStringContainsString($part, $text);
+        }
+        // Only their own item; never the customer or any amount
+        foreach (['2. Ring', 'Order Customer', '9888800001', '20,000', '7,000'] as $part) {
+            $this->assertStringNotContainsString($part, $text);
+        }
+
+        // No mobile number → back with a message
+        $this->get(route('orders.whatsapp.karigar', [$order->id, 'karigar' => $ringK->id]))
+            ->assertRedirect(route('orders.show', $order->id))->assertSessionHasErrors('whatsapp');
+        $this->get(route('nongst.orders.whatsapp.karigar', [$order->id, 'karigar' => $chainK->id]))->assertRedirect();
+    }
+
     public function test_discount_on_the_delivery_bill(): void
     {
         // 10 g x 7000 + 10 g x 500 making = 75,000; less 2,000 = 73,000 taxable; advance 20,000

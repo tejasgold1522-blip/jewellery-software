@@ -250,7 +250,12 @@ class CustomOrder extends Model
     /** Customer mobile for WhatsApp: 10-digit Indian numbers get the 91 country code. */
     public function whatsappNumber(): ?string
     {
-        $digits = preg_replace('/\D/', '', (string) ($this->customer->phone ?? ''));
+        return self::toWhatsappNumber($this->customer->phone ?? null);
+    }
+
+    public static function toWhatsappNumber(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $phone);
         $digits = ltrim($digits, '0');
         if (strlen($digits) === 10) {
             $digits = '91' . $digits;
@@ -277,6 +282,51 @@ class CustomOrder extends Model
             . ($this->rateOnDelivery() ? ' at the gold rate of the day of delivery.' : '.');
         $lines[] = '';
         $lines[] = 'Thank you,';
+        $lines[] = $shopName . ($shopPhone ? "\nPh: {$shopPhone}" : '');
+
+        return implode("\n", $lines);
+    }
+
+    /** Work details for one karigar, same as the job slip: no prices, no customer name or number. */
+    public function karigarMessage(User $karigar, string $shopName, ?string $shopPhone = null): string
+    {
+        $g = fn ($v) => number_format((float) $v, 3) . ' g';
+        $pct = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.') . '%';
+        $all = $this->itemList();
+        $items = $this->karigarItems($karigar->id) ?: $all;
+        $several = count($all) > 1;
+        $weight = count($items) < count($all) ? array_sum(array_map(fn ($it) => (float) ($it['weight'] ?? 0), $items)) : (float) $this->estimated_weight;
+
+        $lines = ["*Work order {$this->order_no}*", 'Karigar: ' . $karigar->name];
+        if ($this->expected_delivery) {
+            $lines[] = 'Needed by: *' . $this->expected_delivery->format('d-m-Y') . '*';
+        }
+        $lines[] = '';
+        foreach ($items as $i => $it) {
+            $lines[] = '*' . ($several ? ($i + 1) . '. ' : '') . $it['name'] . '*'
+                . ($several && (float) ($it['weight'] ?? 0) > 0 ? ' - ' . $g($it['weight']) : '');
+            if (!empty($it['notes'])) {
+                $lines[] = $it['notes'];
+            }
+        }
+        if ($this->design_notes) {
+            $lines[] = 'Design: ' . $this->design_notes;
+        }
+        $lines[] = '';
+        $lines[] = "Metal: {$this->metal_type} {$this->purity} (" . $pct($this->orderPurityPct()) . ')';
+        if ($weight > 0) {
+            $lines[] = 'Approx. weight: ' . $g($weight);
+        }
+        if ($this->stone_details) {
+            $lines[] = 'Stones: ' . $this->stone_details;
+        }
+        foreach ($this->samples->where('karigar_id', $karigar->id)->whereNull('returned_at') as $sm) {
+            $lines[] = 'Sample given (return with piece): ' . $sm->description . ($sm->weight ? ' - ' . $g($sm->weight) : '') . ($sm->notes ? ', ' . $sm->notes : '');
+        }
+        foreach ($this->metalMoves->where('karigar_id', $karigar->id)->where('type', 'issue') as $m) {
+            $lines[] = 'Metal given ' . $m->moved_at->format('d-m-Y') . ": {$m->metal_type} " . $g($m->weight) . ' @ ' . $pct($m->purity_pct);
+        }
+        $lines[] = '';
         $lines[] = $shopName . ($shopPhone ? "\nPh: {$shopPhone}" : '');
 
         return implode("\n", $lines);

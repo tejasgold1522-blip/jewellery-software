@@ -933,6 +933,25 @@ class CustomOrderController extends Controller
         return redirect()->away('https://wa.me/' . $number . '?text=' . rawurlencode($text));
     }
 
+    /** Opens WhatsApp to a karigar with the design and work details of their items. */
+    public function whatsappKarigar(int $order, Request $request)
+    {
+        $order = CustomOrder::with(['branch', 'metalMoves', 'samples'])->findOrFail($order);
+        abort_unless($order->isOpen(), 422, 'This order is closed.');
+        $karigarId = (int) $request->query('karigar');
+        abort_unless(in_array($karigarId, $order->karigarIds(), true), 404);
+
+        $karigar = User::findOrFail($karigarId);
+        $number = CustomOrder::toWhatsappNumber($karigar->phone);
+        if (!$number) {
+            return redirect($this->route('show', $order->id))->withErrors(['whatsapp' => "{$karigar->name} has no valid mobile number. Add it to the karigar first."]);
+        }
+        $text = $order->karigarMessage($karigar, ...self::shopNameAndPhone($order));
+        AuditService::log('CustomOrder', 'whatsapp_karigar', "Work details of {$order->order_no} opened on WhatsApp for {$karigar->name}", $order);
+
+        return redirect()->away('https://wa.me/' . $number . '?text=' . rawurlencode($text));
+    }
+
     /** Opens WhatsApp with the thank you note for a delivered order and notes when it was sent. */
     public function whatsappThanks(int $order, Request $request)
     {
