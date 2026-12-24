@@ -716,6 +716,44 @@ class CustomOrderDeskTest extends TestCase
         $this->get(route('orders.karigars'))->assertOk()->assertSee('Chain, Pendant')->assertSee($order->order_no);
     }
 
+    public function test_karigar_balance_shows_order_weight_and_prints_fine_gold(): void
+    {
+        $k = User::create(['name' => 'Weight Karigar', 'email' => 'weightk@karigar.local', 'password' => 'x', 'role' => 'artisan', 'phone' => '9000000125']);
+        $two = $this->book(['items' => [['name' => 'Chain', 'weight' => 10], ['name' => 'Ring', 'weight' => 3]]]);
+        $one = $this->book(['purity' => '18K', 'title' => 'Bracelet', 'estimated_weight' => 4]);
+        foreach ([$two, $one] as $o) {
+            $this->post(route('orders.assign', $o->id), ['item' => 'all', 'karigar_id' => $k->id])->assertSessionHasNoErrors();
+        }
+        $this->metal($two, ['type' => 'issue', 'move_weight' => 10, 'move_purity' => 99.5])->assertSessionHasNoErrors();
+
+        // 13 g of 22K + 4 g of 18K = 17 g; fine 11.908 + 3 = 14.908 g. Metal held: 9.95 g fine
+        $row = fn () => $this->get(route('orders.karigars'))->assertOk()->viewData('rows')->first(fn ($r) => $r['karigar']->id === $k->id);
+        $this->assertEqualsWithDelta(17, $row()['totals']['Gold']['weight'], 0.0001);
+        $this->assertEqualsWithDelta(14.908, $row()['totals']['Gold']['fine'], 0.0001);
+        $this->get(route('orders.karigars'))->assertSee('17.000 g')->assertSee('14.908 g fine');
+
+        $slip = route('orders.karigars.print', ['karigar' => $k->id]);
+        $this->get($slip)->assertOk()->assertSee('KARIGAR BALANCE')->assertSee('Weight Karigar')->assertSee($two->order_no)->assertSee('Bracelet')
+            ->assertSee('17.000 g')->assertSee('14.908 g')->assertSee('Fine Gold with karigar')->assertSee('9.950 g')
+            ->assertDontSee('Order Customer')->assertDontSee('₹');
+        $this->get(route('orders.karigars.print'))->assertOk()->assertSee('Weight Karigar')->assertSee('TOTAL');
+        $this->get(route('orders.karigars.print', ['karigar' => 999999]))->assertNotFound();
+
+        // A piece handed over no longer counts; the metal balance follows it (9.95 - 2.748)
+        $this->metal($two, ['type' => 'receive', 'move_weight' => 3, 'move_purity' => 91.6, 'move_item' => 1])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(14, $row()['totals']['Gold']['weight'], 0.0001);
+        $this->get($slip)->assertSee('7.202 g')->assertDontSee('Ring');
+
+        // The rest handed over as a whole lot: only the 18K order is left
+        $this->metal($two, ['type' => 'receive', 'move_weight' => 7, 'move_purity' => 91.6])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(4, $row()['totals']['Gold']['weight'], 0.0001);
+        $this->assertSame(1, $row()['totals']['Gold']['count']);
+
+        // Private Books has the same slip
+        $this->post('/nongst/login', ['username' => 'owner', 'password' => 'Private@2026']);
+        $this->get(route('nongst.orders.karigars.print', ['karigar' => $k->id]))->assertOk()->assertSee('4.000 g');
+    }
+
     public function test_all_items_to_one_karigar(): void
     {
         $order = $this->book(['items' => [['name' => 'Chain'], ['name' => 'Ring']]]);

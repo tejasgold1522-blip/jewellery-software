@@ -212,6 +212,22 @@ class CustomOrder extends Model
         return $out;
     }
 
+    /** Items still being made by one karigar, keyed by item index: not handed over yet (a receipt without an item is the whole lot). */
+    public function itemsBeingMadeBy(int $karigarId): array
+    {
+        $allReceived = $this->metalMoves->where('type', 'receive');
+        // Receiving one item already marks the whole order Ready, so the status only decides when no receipt was entered
+        if (!$this->isOpen() || ($allReceived->isEmpty() && in_array($this->status, ['at_hallmark', 'ready'], true))) {
+            return [];
+        }
+        $received = $allReceived->where('karigar_id', $karigarId);
+        if ($received->contains(fn ($m) => $m->item_index === null)) {
+            return [];
+        }
+
+        return array_diff_key($this->karigarItems($karigarId), array_flip($received->pluck('item_index')->all()));
+    }
+
     /** Fine metal with one karigar for this order, per metal (+ = karigar holds our metal). */
     public function karigarBalanceFor(int $karigarId): array
     {

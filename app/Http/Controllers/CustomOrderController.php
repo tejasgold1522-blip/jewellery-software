@@ -1042,6 +1042,49 @@ class CustomOrderController extends Controller
     /** Every karigar with the fine metal they hold (orders visible in this panel) and their open work. */
     public function karigars()
     {
+        $rows = $this->karigarRows();
+
+        return view('orders.karigars', ['rows' => $rows, 'totals' => self::karigarTotals($rows), 'works' => self::KARIGAR_WORKS]);
+    }
+
+    /** Thermal slip: order weight and fine metal of one karigar (?karigar=), or of every karigar with work or a balance. */
+    public function karigarsPrint(Request $request)
+    {
+        $id = $request->integer('karigar');
+        $rows = $this->karigarRows()->filter(fn ($r) => $id
+            ? $r['karigar']->id === $id
+            : $r['work'] || abs($r['gold']) > 0.0005 || abs($r['silver']) > 0.0005)->values();
+        abort_if($id && $rows->isEmpty(), 404);
+
+        return view('orders.karigars_print', [
+            'rows' => $rows,
+            'one' => (bool) $id,
+            'totals' => self::karigarTotals($rows),
+            'autoprint' => $request->boolean('autoprint'),
+            'backUrl' => $this->route('karigars'),
+        ]);
+    }
+
+    /** All karigars together, per metal. What they hold and what we owe are kept apart, not netted. */
+    private static function karigarTotals($rows): array
+    {
+        $out = [];
+        foreach (['Gold', 'Silver'] as $mt) {
+            $bal = $rows->pluck(strtolower($mt));
+            $out[$mt] = [
+                'count' => $rows->flatMap(fn ($r) => $r['work'])->filter(fn ($w) => $w['order']->metal_type === $mt)->unique(fn ($w) => $w['order']->id)->count(),
+                'weight' => $rows->sum(fn ($r) => $r['totals'][$mt]['weight']),
+                'fine' => $rows->sum(fn ($r) => $r['totals'][$mt]['fine']),
+                'with' => $bal->filter(fn ($v) => $v > 0)->sum(),
+                'give' => abs($bal->filter(fn ($v) => $v < 0)->sum()),
+            ];
+        }
+
+        return $out;
+    }
+
+    private function karigarRows()
+    {
         $karigars = User::where('role', 'artisan')->orderBy('name')->get(['id', 'name', 'phone', 'specialization']);
         $samplesOut = \App\Models\CustomOrderSample::with('order')->whereNull('returned_at')->whereNotNull('karigar_id')
             ->whereHas('order')->get()->groupBy('karigar_id');
@@ -1057,11 +1100,31 @@ class CustomOrderController extends Controller
                 }
             });
 
-        $rows = $karigars->map(function ($k) use ($orders, $samplesOut) {
+        return $karigars->map(function ($k) use ($orders, $samplesOut) {
             $list = $orders->get($k->id, collect());
             $moves = [];
             $labour = 0.0;
+            $work = $balances = [];
+            $totals = array_fill_keys(['Gold', 'Silver'], ['count' => 0, 'weight' => 0.0, 'fine' => 0.0]);
             foreach ($list as $o) {
+                if ($items = $o->itemsBeingMadeBy($k->id)) {
+                    $weight = array_sum(array_map(fn ($it) => (float) ($it['weight'] ?? 0), $items));
+                    if ($weight <= 0 && count($items) === count($o->itemList())) {
+                        $weight = (float) $o->estimated_weight; // only the whole order's weight was entered
+                    }
+                    $fine = $weight * $o->orderPurityPct() / 100;
+                    $work[] = ['order' => $o, 'names' => implode(', ', array_column($items, 'name')), 'weight' => $weight, 'fine' => $fine];
+                    if (isset($totals[$o->metal_type])) {
+                        $totals[$o->metal_type]['count']++;
+                        $totals[$o->metal_type]['weight'] += $weight;
+                        $totals[$o->metal_type]['fine'] += $fine;
+                    }
+                }
+                foreach ($o->karigarBalanceFor($k->id) as $mt => $v) {
+                    if ($v != 0) {
+                        $balances[] = ['order' => $o, 'metal' => $mt, 'fine' => $v];
+                    }
+                }
                 foreach ($o->metalMoves->where('karigar_id', $k->id) as $m) {
                     $moves[] = $m;
                     $labour += (float) $m->labour_charge;
@@ -1073,14 +1136,15 @@ class CustomOrderController extends Controller
                 'gold' => $bal['Gold'],
                 'silver' => $bal['Silver'],
                 'labour' => round($labour, 2),
+                'work' => $work,
+                'totals' => $totals,
+                'balances' => $balances,
                 'open' => $list->filter->isOpen()->values(),
                 // Delivered orders where metal is still to be settled with this karigar
                 'settle' => $list->reject->isOpen()->filter(fn ($o) => abs(array_sum($o->karigarBalanceFor($k->id))) > 0.0005)->values(),
                 'samples' => $samplesOut->get($k->id, collect()),
             ];
         });
-
-        return view('orders.karigars', ['rows' => $rows, 'works' => self::KARIGAR_WORKS]);
     }
 
     /** Suggestions for a karigar's line of work (any text may be typed). */
