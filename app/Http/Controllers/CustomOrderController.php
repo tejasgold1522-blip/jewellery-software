@@ -1126,6 +1126,76 @@ class CustomOrderController extends Controller
         ]);
     }
 
+    /** Given and taken metal account of one karigar: A4 page to print or save as PDF, or ?download=1 for an Excel (CSV) file. */
+    public function karigarLedger(int $karigar, Request $request)
+    {
+        $row = $this->karigarRows()->first(fn ($r) => $r['karigar']->id === $karigar) ?? abort(404);
+        $data = $request->validate([
+            'from' => 'nullable|date',
+            'to' => 'nullable|date|after_or_equal:from',
+        ], ['to.after_or_equal' => 'The end date must be after the start date.']);
+        $from = !empty($data['from']) ? \Illuminate\Support\Carbon::parse($data['from']) : null;
+        $to = !empty($data['to']) ? \Illuminate\Support\Carbon::parse($data['to']) : null;
+        $ledger = \App\Services\KarigarLedger::build($karigar, $from, $to);
+        // Orders in hand are as of now, so they only belong on a ledger that runs up to today
+        $current = !$to || $to->toDateString() >= now()->toDateString();
+
+        if ($request->boolean('download')) {
+            return $this->karigarLedgerCsv($row, $ledger, $from, $to, $current);
+        }
+
+        return view('orders.karigar_ledger', [
+            'row' => $row,
+            'karigar' => $row['karigar'],
+            'ledger' => $ledger,
+            'from' => $from,
+            'to' => $to,
+            'current' => $current,
+            'backUrl' => $this->route('karigars'),
+        ]);
+    }
+
+    private function karigarLedgerCsv(array $row, array $ledger, $from, $to, bool $current)
+    {
+        $g = fn ($v) => number_format((float) $v, 3, '.', '');
+        // Typed text can't start a formula when the file is opened in Excel
+        $t = fn ($v) => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : (string) $v;
+        $k = $row['karigar'];
+        $lines = [
+            ['Karigar metal ledger'],
+            ['Karigar', $t($k->name)],
+            ['Mobile', $t($k->phone)],
+            ['Period', ($from ? $from->format('d-m-Y') : 'Beginning') . ' to ' . ($to ?? now())->format('d-m-Y')],
+        ];
+        foreach ($ledger as $metal => $s) {
+            array_push($lines, [], [strtoupper($metal)],
+                ['Date', 'Voucher', 'Order', 'Details', 'Weight (g)', 'Purity %', 'Given fine (g)', 'Taken fine (g)', 'Wastage fine (g)', 'Balance fine (g)'],
+                ['', '', '', 'Opening balance', '', '', '', '', '', $g($s['opening'])]);
+            foreach ($s['rows'] as $r) {
+                $m = $r['move'];
+                $lines[] = [$m->moved_at->format('d-m-Y'), $m->voucher_no, $m->order->order_no, $t($r['details']), $g($m->weight), (float) $m->purity_pct,
+                    $r['given'] > 0 ? $g($r['given']) : '', $r['taken'] > 0 ? $g($r['taken']) : '', $r['wastage'] > 0 ? $g($r['wastage']) : '', $g($r['balance'])];
+            }
+            $lines[] = ['', '', '', 'Total', '', '', $g($s['given']), $g($s['taken']), $g($s['wastage']), $g($s['closing'])];
+            if ($current) {
+                $give = $row['give'][$metal];
+                $lines[] = ['', '', '', 'Fine needed for orders in hand', '', '', '', '', '', $g($row['totals'][$metal]['fine'])];
+                $lines[] = ['', '', '', $give < 0 ? 'Extra metal with karigar' : 'Actual fine to give', '', '', '', '', '', $g(abs($give))];
+            }
+        }
+        $lines[] = [];
+        $lines[] = ['Balance: plus = our metal with karigar, minus = metal owed to karigar.'];
+
+        return response()->streamDownload(function () use ($lines) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\u{FEFF}");
+            foreach ($lines as $line) {
+                fputcsv($out, $line, ',', '"', '');
+            }
+            fclose($out);
+        }, 'karigar-ledger-' . (Str::slug($k->name) ?: $k->id) . '-' . ($to ?? now())->format('d-m-Y') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     /** All karigars together, per metal. What they hold and what we owe are kept apart, not netted. */
     private static function karigarTotals($rows): array
     {
@@ -1138,6 +1208,8 @@ class CustomOrderController extends Controller
                 'fine' => $rows->sum(fn ($r) => $r['totals'][$mt]['fine']),
                 'with' => $bal->filter(fn ($v) => $v > 0)->sum(),
                 'give' => abs($bal->filter(fn ($v) => $v < 0)->sum()),
+                'toGive' => $rows->sum(fn ($r) => max(0, $r['give'][$mt])),
+                'extra' => $rows->sum(fn ($r) => max(0, -$r['give'][$mt])),
             ];
         }
 
@@ -1166,7 +1238,7 @@ class CustomOrderController extends Controller
             $moves = [];
             $labour = 0.0;
             $work = $balances = [];
-            $totals = array_fill_keys(['Gold', 'Silver'], ['count' => 0, 'weight' => 0.0, 'fine' => 0.0]);
+            $totals = array_fill_keys(['Gold', 'Silver'], ['count' => 0, 'weight' => 0.0, 'fine' => 0.0, 'unweighed' => 0]);
             foreach ($list as $o) {
                 if ($items = $o->itemsBeingMadeBy($k->id)) {
                     $weight = array_sum(array_map(fn ($it) => (float) ($it['weight'] ?? 0), $items));
@@ -1179,6 +1251,7 @@ class CustomOrderController extends Controller
                         $totals[$o->metal_type]['count']++;
                         $totals[$o->metal_type]['weight'] += $weight;
                         $totals[$o->metal_type]['fine'] += $fine;
+                        $totals[$o->metal_type]['unweighed'] += $weight > 0 ? 0 : 1;
                     }
                 }
                 foreach ($o->karigarBalanceFor($k->id) as $mt => $v) {
@@ -1192,8 +1265,15 @@ class CustomOrderController extends Controller
                 }
             }
             $bal = CustomOrder::fineBalances($moves) + ['Gold' => 0.0, 'Silver' => 0.0];
+            // Metal the orders in hand need, less what the karigar already holds (or plus what we owe): minus = extra with karigar
+            $give = [];
+            foreach (['Gold', 'Silver'] as $mt) {
+                $v = $totals[$mt]['fine'] - $bal[$mt];
+                $give[$mt] = abs($v) <= 0.0005 ? 0.0 : $v;
+            }
             return [
                 'karigar' => $k,
+                'give' => $give,
                 'gold' => $bal['Gold'],
                 'silver' => $bal['Silver'],
                 'labour' => round($labour, 2),

@@ -26,7 +26,7 @@
 <body class="bg-slate-200 antialiased">
 @php
     $g = fn ($v) => number_format(abs((float) $v), 3) . ' g';
-    $label = fn ($mt, $v) => $v < -0.0005 ? "Fine {$mt} to give" : "Fine {$mt} with karigar";
+    $label = fn ($mt, $v) => $v < -0.0005 ? "Fine {$mt} owed to karigar" : "Fine {$mt} with karigar";
 @endphp
 
 <div class="no-print sticky top-0 z-10 bg-slate-900 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -61,7 +61,7 @@
             <div class="dash"></div>
             <div><b>Fine metal by order</b></div>
             @foreach($r['balances'] as $b)
-                <div class="row"><span>{{ $b['order']->order_no }} {{ $b['metal'] }} {{ $b['fine'] < 0 ? 'to give' : 'with karigar' }}</span><span>{{ $g($b['fine']) }}</span></div>
+                <div class="row"><span>{{ $b['order']->order_no }} {{ $b['metal'] }} {{ $b['fine'] < 0 ? 'owed' : 'with karigar' }}</span><span>{{ $g($b['fine']) }}</span></div>
             @endforeach
         @endif
 
@@ -72,6 +72,8 @@
                     <div class="row"><span>{{ $mt }} orders ({{ $t['count'] }})</span><b>{{ $g($t['weight']) }}</b></div>
                     <div class="row"><span>Orders in fine {{ $mt }}</span><b>{{ $g($t['fine']) }}</b></div>
                     <div class="row"><b>{{ $label($mt, $fine) }}</b><b class="{{ $one ? 'big' : '' }}">{{ $g($fine) }}</b></div>
+                    <div class="row"><b>{{ $r['give'][$mt] < 0 ? 'EXTRA WITH KARIGAR' : 'ACTUAL TO GIVE' }}</b><b class="{{ $one ? 'big' : '' }}">{{ $g($r['give'][$mt]) }}</b></div>
+                    @if($mt === 'Gold' && $r['give'][$mt] != 0)<div class="row"><span>= in 22K</span><b>{{ $g($r['give'][$mt] / 0.916) }}</b></div>@endif
                 @endif
             @endforeach
         </div>
@@ -85,7 +87,10 @@
                     <div class="row"><span>{{ $mt }} orders ({{ $t['count'] }})</span><b>{{ $g($t['weight']) }}</b></div>
                     <div class="row"><span>Orders in fine {{ $mt }}</span><b>{{ $g($t['fine']) }}</b></div>
                     <div class="row"><b>Fine {{ $mt }} with karigars</b><b>{{ $g($t['with']) }}</b></div>
-                    @if($t['give'] > 0)<div class="row"><b>Fine {{ $mt }} to give</b><b>{{ $g($t['give']) }}</b></div>@endif
+                    @if($t['give'] > 0)<div class="row"><b>Fine {{ $mt }} owed</b><b>{{ $g($t['give']) }}</b></div>@endif
+                    <div class="row"><b>{{ $t['toGive'] < 0 ? 'EXTRA WITH KARIGAR' : 'ACTUAL TO GIVE' }}</b><b class="big">{{ $g($t['toGive']) }}</b></div>
+                    @if($mt === 'Gold' && $t['toGive'] != 0)<div class="row"><span>= in 22K</span><b>{{ $g($t['toGive'] / 0.916) }}</b></div>@endif
+                    @if($t['extra'] > 0)<div class="row"><span>Extra with some karigars</span><b>{{ $g($t['extra']) }}</b></div>@endif
                 @endif
             @endforeach
         </div>

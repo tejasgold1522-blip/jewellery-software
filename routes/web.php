@@ -125,6 +125,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
     Route::get('/orders/karigars', [CustomOrderController::class, 'karigars'])->name('orders.karigars');
     Route::get('/orders/karigars/print', [CustomOrderController::class, 'karigarsPrint'])->name('orders.karigars.print');
+    Route::get('/orders/karigars/{karigar}/ledger', [CustomOrderController::class, 'karigarLedger'])->whereNumber('karigar')->name('orders.karigars.ledger');
     Route::post('/orders/karigars', [CustomOrderController::class, 'storeKarigar'])->name('orders.karigars.store');
     Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
     Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');
@@ -259,6 +260,7 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::delete('/orders/{order}', [CustomOrderController::class, 'destroy'])->whereNumber('order')->name('orders.destroy');
         Route::get('/orders/karigars', [CustomOrderController::class, 'karigars'])->name('orders.karigars');
         Route::get('/orders/karigars/print', [CustomOrderController::class, 'karigarsPrint'])->name('orders.karigars.print');
+        Route::get('/orders/karigars/{karigar}/ledger', [CustomOrderController::class, 'karigarLedger'])->whereNumber('karigar')->name('orders.karigars.ledger');
         Route::post('/orders/karigars', [CustomOrderController::class, 'storeKarigar'])->name('orders.karigars.store');
         Route::put('/orders/karigars/{karigar}', [CustomOrderController::class, 'updateKarigar'])->whereNumber('karigar')->name('orders.karigars.update');
         Route::post('/orders/{order}/assign', [CustomOrderController::class, 'assign'])->whereNumber('order')->name('orders.assign');

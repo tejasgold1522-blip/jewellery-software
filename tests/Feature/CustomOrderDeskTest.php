@@ -334,7 +334,7 @@ class CustomOrderDeskTest extends TestCase
         $order = $order->fresh()->load('metalMoves');
         $this->assertEquals(-9.16, $order->karigarFineBalance()['Gold']);
         $this->get(route('orders.show', $order->id))->assertOk()->assertSee('Fine Gold to give karigar')->assertSee('used their own metal');
-        $this->get(route('orders.karigars'))->assertOk()->assertSee('Gold fine to give')->assertSee('9.160 g');
+        $this->get(route('orders.karigars'))->assertOk()->assertSee('Gold fine owed to karigar')->assertSee('9.160 g');
 
         // Can't switch karigar while metal is owed
         $other = User::create(['name' => 'Other K', 'email' => 'otherk@karigar.local', 'password' => 'x', 'role' => 'artisan', 'phone' => '9000000099']);
@@ -878,6 +878,62 @@ class CustomOrderDeskTest extends TestCase
         // Delivered and billed like any other order
         $this->deliver($order, 'gst', ['weight' => 20, 'rate' => 6500, 'paid_amount' => 0])->assertSessionHasNoErrors();
         $this->assertStringContainsString('old bill A-513', Invoice::allBooks()->findOrFail($order->fresh()->invoice_id)->notes);
+    }
+
+    public function test_actual_metal_to_give_and_given_taken_ledger(): void
+    {
+        $k = User::create(['name' => 'Ledger Karigar', 'email' => 'ledgerk@karigar.local', 'password' => 'x', 'role' => 'artisan', 'phone' => '9000000128']);
+        $a = $this->book(['estimated_weight' => 20]);
+        $b = $this->book(['title' => 'Bangle', 'estimated_weight' => 10]);
+        foreach ([$a, $b] as $o) {
+            $this->post(route('orders.assign', $o->id), ['karigar_id' => $k->id])->assertSessionHasNoErrors();
+        }
+        $row = fn () => $this->get(route('orders.karigars'))->assertOk()->viewData('rows')->first(fn ($r) => $r['karigar']->id === $k->id);
+
+        // Orders need 30 g x 91.6% = 27.48 g fine. Less given: 20 g short by 7.48
+        $this->assertEqualsWithDelta(27.48, $row()['give']['Gold'], 0.0001);
+        $this->travelTo(now()->subDays(3), fn () => $this->metal($a, ['type' => 'issue', 'move_weight' => 20, 'move_purity' => 100])->assertSessionHasNoErrors());
+        $this->assertEqualsWithDelta(7.48, $row()['give']['Gold'], 0.0001);
+        $this->get(route('orders.karigars'))->assertSee('Actual Gold to give')->assertSee('7.480 g')->assertSee('8.166 g of 22K');
+        $this->get(route('orders.karigars.print', ['karigar' => $k->id]))->assertOk()->assertSee('ACTUAL TO GIVE')->assertSee('7.480 g');
+
+        // More given than needed: 2.52 g extra
+        $this->metal($b, ['type' => 'issue', 'move_weight' => 10, 'move_purity' => 100, 'move_notes' => '=1+1'])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(-2.52, $row()['give']['Gold'], 0.0001);
+        $this->get(route('orders.karigars'))->assertSee('Extra Gold with karigar')->assertSee('2.520 g');
+        $this->get(route('orders.karigars.print'))->assertOk()->assertSee('EXTRA WITH KARIGAR');
+
+        // Piece in with 0.5 g wastage: 30 - 9.16 - 0.458 = 20.382 held; the other order needs 18.32, so 2.062 extra
+        $this->metal($b, ['type' => 'receive', 'move_weight' => 10, 'move_purity' => 91.6, 'move_wastage_type' => 'fixed', 'move_wastage_g' => 0.5])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(-2.062, $row()['give']['Gold'], 0.0001);
+
+        $url = fn (array $p = []) => route('orders.karigars.ledger', ['karigar' => $k->id] + $p);
+        $all = $this->get($url())->assertOk()->assertSee('KARIGAR METAL LEDGER')->assertSee('Piece received: Bangle')->assertSee('20.382')->assertSee('2.062 g')
+            ->assertDontSee('Order Customer')->assertDontSee('₹')->viewData('ledger')['Gold'];
+        $this->assertCount(3, $all['rows']);
+        $this->assertEqualsWithDelta(30, $all['given'], 0.0001);
+        $this->assertEqualsWithDelta(9.16, $all['taken'], 0.0001);
+        $this->assertEqualsWithDelta(0.458, $all['wastage'], 0.0001);
+        $this->assertEqualsWithDelta($row()['gold'], $all['closing'], 0.000001);
+
+        // Today only: what was given earlier is the opening balance
+        $today = $this->get($url(['from' => now()->toDateString()]))->assertOk()->viewData('ledger')['Gold'];
+        $this->assertCount(2, $today['rows']);
+        $this->assertEqualsWithDelta(20, $today['opening'], 0.0001);
+        $this->assertEqualsWithDelta(20.382, $today['closing'], 0.0001);
+        // An earlier period has no "to give now"
+        $this->get($url(['to' => now()->subDay()->toDateString()]))->assertOk()->assertDontSee('Extra with karigar')->assertDontSee('Actual fine to give');
+        $this->get($url(['from' => now()->toDateString(), 'to' => now()->subDay()->toDateString()]))->assertSessionHasErrors('to');
+
+        $file = $this->get($url(['download' => 1]))->assertOk()->assertDownload('karigar-ledger-ledger-karigar-' . now()->format('d-m-Y') . '.csv')->streamedContent();
+        $this->assertStringContainsString('Ledger Karigar', $file);
+        $this->assertStringContainsString('Total,,,30.000,9.160,0.458,20.382', $file);
+        $this->assertStringContainsString('Extra metal with karigar', $file);
+        $this->assertStringNotContainsString(',=1+1', $file);
+        $this->get(route('orders.karigars.ledger', ['karigar' => $this->admin->id]))->assertNotFound();
+
+        $this->post('/nongst/login', ['username' => 'owner', 'password' => 'Private@2026']);
+        $this->get(route('nongst.orders.karigars.ledger', ['karigar' => $k->id]))->assertOk()->assertSee('20.382');
     }
 
     public function test_all_items_to_one_karigar(): void

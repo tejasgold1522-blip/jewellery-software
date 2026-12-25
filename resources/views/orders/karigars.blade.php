@@ -7,7 +7,7 @@
 <div class="space-y-4">
     <div class="flex items-center gap-3 text-sm">
         <a href="{{ route($rp . 'index') }}" class="text-slate-600 hover:underline">← Custom orders</a>
-        <span class="text-xs text-slate-500">Fine metal = weight × purity %. "With karigar" = karigar holds your metal; "to give" = karigar used their own metal and you owe it.</span>
+        <span class="text-xs text-slate-500">Fine metal = weight × purity %. "With karigar" = karigar holds your metal; "owed" = karigar used their own metal and you owe it.</span>
     </div>
 
     {{-- All karigars together --}}
@@ -24,14 +24,19 @@
                 </div>
                 @if($t['give'] > 0)
                     <div>
-                        <div class="text-[11px] uppercase font-semibold text-amber-700">Fine {{ $mt }} to give</div>
+                        <div class="text-[11px] uppercase font-semibold text-amber-700">Fine {{ $mt }} owed to karigars</div>
                         <div class="text-xl font-extrabold text-amber-700">{{ number_format($t['give'], 3) }} g</div>
                     </div>
                 @endif
+                <div class="rounded-lg bg-emerald-50 border-2 border-emerald-300 px-3 py-1.5">
+                    <div class="text-[11px] uppercase font-bold text-emerald-800">Actual {{ $mt }} to give now</div>
+                    <div class="text-2xl font-extrabold text-emerald-900">{{ number_format($t['toGive'], 3) }} g <span class="text-sm font-bold">fine{{ $mt === 'Gold' ? ' = ' . number_format($t['toGive'] / 0.916, 3) . ' g of 22K' : '' }}</span></div>
+                    @if($t['extra'] > 0)<div class="text-xs font-semibold text-rose-700">Extra already with some karigars: {{ number_format($t['extra'], 3) }} g fine</div>@endif
+                </div>
             @endif
         @endforeach
         <a href="{{ route($rp . 'karigars.print', ['autoprint' => 1]) }}" class="ml-auto bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold px-4 py-2 rounded-lg">🖨️ Print all (thermal)</a>
-        <div class="w-full text-xs text-slate-500">Order weight is the approx. weight on the order, without wastage, for pieces not yet received back from the karigar.</div>
+        <div class="w-full text-xs text-slate-500">Order weight is the approx. weight on the order, without wastage, for pieces not yet received back from the karigar. <b>Actual to give</b> = fine gold those orders need, less the fine gold the karigar already holds.</div>
     </div>
 
     @include('orders._add_karigar', ['karigarRoute' => $rp . 'karigars.store'])
@@ -48,7 +53,7 @@
                     <div class="text-right text-sm">
                         @foreach(['Gold' => $r['gold'], 'Silver' => $r['silver']] as $mt => $fine)
                             <div class="{{ $fine > 0.0005 ? 'text-rose-700' : ($fine < -0.0005 ? 'text-amber-700' : 'text-slate-500') }}">
-                                <span class="text-[11px] uppercase font-semibold">{{ $fine < -0.0005 ? $mt . ' fine to give' : $mt . ' fine with karigar' }}</span>
+                                <span class="text-[11px] uppercase font-semibold">{{ $fine < -0.0005 ? $mt . ' fine owed to karigar' : $mt . ' fine with karigar' }}</span>
                                 <b class="text-base">{{ number_format(abs($fine), 3) }} g</b>
                             </div>
                         @endforeach
@@ -65,6 +70,16 @@
                     </div>
                     <a href="{{ route($rp . 'karigars.print', ['karigar' => $r['karigar']->id, 'autoprint' => 1]) }}" class="shrink-0 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">🖨️ Print</a>
                 </div>
+                @foreach($r['give'] as $mt => $v)
+                    @if(($mt === 'Gold' && ($r['totals'][$mt]['count'] || $v != 0)) || $v != 0)
+                        <div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 rounded-lg border-2 px-2 py-1.5 {{ $v > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : ($v < 0 ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-slate-200 bg-slate-50 text-slate-600') }}">
+                            <span class="text-xs font-bold uppercase">{{ $v > 0 ? "Actual {$mt} to give" : ($v < 0 ? "Extra {$mt} with karigar" : "{$mt} is equal, nothing to give") }}</span>
+                            @if($v != 0)<span><b class="text-lg">{{ number_format(abs($v), 3) }} g</b> <span class="text-xs font-semibold">fine{{ $mt === 'Gold' ? ' = ' . number_format(abs($v) / 0.916, 3) . ' g of 22K' : '' }}</span></span>@endif
+                        </div>
+                    @endif
+                    @if($r['totals'][$mt]['unweighed'])<div class="mt-1 text-[11px] font-semibold text-amber-700">{{ $r['totals'][$mt]['unweighed'] }} {{ $mt }} order(s) have no weight, so they are not counted. Edit the order to add it.</div>@endif
+                @endforeach
+                <a href="{{ route($rp . 'karigars.ledger', $r['karigar']->id) }}" class="mt-2 block text-center bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-2 rounded-lg">📒 Given &amp; taken ledger</a>
                 <div class="mt-3 space-y-1 text-xs">
                     @php($workWeights = collect($r['work'])->mapWithKeys(fn ($w) => [$w['order']->id => $w['weight']]))
                     @forelse($r['open'] as $o)
