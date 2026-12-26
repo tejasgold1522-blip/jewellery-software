@@ -13,6 +13,7 @@ class SettingsController extends Controller
     {
         $settings = [
             'business_name' => Setting::get('business_name', 'JewelERP Showroom'),
+            'community_link' => Setting::get('community_link', ''),
             'tagline' => Setting::get('tagline', 'Fine Jewellery & Bullion Suite'),
             'phone' => Setting::get('phone', '+91 22 2345 6789'),
             'email' => Setting::get('email', 'contact@jewelerp.in'),
@@ -37,6 +38,7 @@ class SettingsController extends Controller
     {
         $data = $request->validate([
             'business_name' => 'required|string|max:120',
+            'community_link' => 'nullable|url:https|max:255',
             'tagline' => 'nullable|string|max:200',
             'phone' => 'nullable|string|max:40',
             'email' => 'nullable|email|max:100',

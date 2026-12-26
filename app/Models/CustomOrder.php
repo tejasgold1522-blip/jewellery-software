@@ -341,7 +341,7 @@ class CustomOrder extends Model
         $lines[] = 'Thank you,';
         $lines[] = $shopName . ($shopPhone ? "\nPh: {$shopPhone}" : '');
 
-        return implode("\n", $lines);
+        return implode("\n", $lines) . Setting::communityInvite();
     }
 
     /** Work details for one karigar, same as the job slip: no prices, no customer name or number. */
@@ -402,7 +402,7 @@ class CustomOrder extends Model
             '',
             'Warm regards,',
             $shopName . ($shopPhone ? "\nPh: {$shopPhone}" : ''),
-        ]);
+        ]) . Setting::communityInvite();
     }
 
     public function pendingAmount(): float

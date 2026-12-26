@@ -1041,6 +1041,30 @@ class CustomOrderDeskTest extends TestCase
         $this->assertEquals(75000 - 1500 - 20000, (float) $inv->grand_total);
     }
 
+    public function test_community_link_is_added_to_customer_whatsapp_messages_only(): void
+    {
+        $order = $this->book();
+        $this->assertStringNotContainsString('community', $order->readyMessage('Shop') . $order->thankYouMessage('Shop'));
+
+        $link = 'https://chat.whatsapp.com/TestInvite123?s=cl&p=a';
+        $this->post(route('settings.update'), ['business_name' => 'Shop', 'community_link' => 'not a link'])->assertSessionHasErrors('community_link');
+        $this->post(route('settings.update'), ['business_name' => 'Shop', 'community_link' => $link])->assertSessionHasNoErrors();
+        $this->get(route('settings.index'))->assertOk()->assertSee($link);
+
+        $this->post(route('orders.status', $order->id), ['status' => 'ready']);
+        $url = $this->get(route('orders.whatsapp.ready', $order->id))->headers->get('Location');
+        $this->assertStringEndsWith("Join our WhatsApp community to get updates:\n{$link}", rawurldecode($url));
+        $this->assertStringEndsWith($link, $order->thankYouMessage('Shop'));
+        $k = User::where('role', 'artisan')->firstOrFail();
+        $this->assertStringNotContainsString('chat.whatsapp.com', $order->karigarMessage($k, 'Shop'));
+
+        $order->customer->update(['dob' => now()->subYears(30)->toDateString()]);
+        $this->get(route('crm.index'))->assertOk()->assertSee(rawurlencode($link), false);
+
+        $this->post(route('settings.update'), ['business_name' => 'Shop', 'community_link' => ''])->assertSessionHasNoErrors();
+        $this->assertStringNotContainsString('community', $order->thankYouMessage('Shop'));
+    }
+
     public function test_whatsapp_thank_you_note_after_delivery(): void
     {
         $order = $this->book(['items' => [['name' => 'Chain'], ['name' => 'Ring']]]);

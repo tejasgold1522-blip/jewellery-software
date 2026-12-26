@@ -165,11 +165,12 @@
 
                 <!-- Upcoming Customers List -->
                 <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    @php $communityInvite = \App\Models\Setting::communityInvite(); @endphp
                     @forelse($upcomingEvents as $evt)
                         @php
                             $c = $evt['customer'];
                             $greetingText = "Dear {$c->name}, {$businessName} wishes you a very Happy {$evt['event_name']}! Celebrate with an exclusive 15% discount on jewellery making charges this week. Visit us today!";
-                            $waUrl = "https://wa.me/" . preg_replace('/[^0-9]/', '', $c->phone) . "?text=" . urlencode($greetingText);
+                            $waUrl = "https://wa.me/" . preg_replace('/[^0-9]/', '', $c->phone) . "?text=" . rawurlencode($greetingText . $communityInvite);
                         @endphp
                         <div class="p-2.5 rounded-lg border border-slate-200 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div>

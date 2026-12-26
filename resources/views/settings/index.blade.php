@@ -76,6 +76,12 @@
                 <textarea name="address" rows="2" placeholder="Street, Market, City, State..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs">{{ old('address', $settings['address']) }}</textarea>
             </div>
 
+            <div>
+                <label class="block font-medium text-slate-600 mb-1">WhatsApp Community Link</label>
+                <input type="url" name="community_link" value="{{ old('community_link', $settings['community_link']) }}" placeholder="https://chat.whatsapp.com/..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs">
+                <p class="text-[11px] text-slate-500 mt-1">Added at the end of WhatsApp messages to customers: order ready, thank you note, and birthday / anniversary wishes. Leave empty to stop adding it.</p>
+            </div>
+
             <!-- Defaults & Configuration -->
             <div class="border-t border-slate-100 pt-4 mt-2">
                 <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3">POS, City Market & Pricing Defaults</h3>

@@ -18,5 +18,13 @@ class Setting extends Model
     {
         static::updateOrCreate(['key' => $key], ['value' => $value, 'group' => $group]);
     }
+
+    /** Community invitation added to WhatsApp messages for customers; empty when no link is set. */
+    public static function communityInvite(): string
+    {
+        $link = trim((string) static::get('community_link'));
+
+        return $link === '' ? '' : "\n\nJoin our WhatsApp community to get updates:\n{$link}";
+    }
 }
 
