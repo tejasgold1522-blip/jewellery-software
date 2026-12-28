@@ -46,7 +46,13 @@ class BillCopiesTest extends TestCase
     {
         $period = ['from' => '2026-05-01', 'to' => '2026-05-31'];
         $link = route('pos.copies', $period + ['filing' => 1, 'autoprint' => 1]);
-        $this->get(route('finance.gst', $period))->assertOk()->assertSee('Print all duplicate bills')->assertSee(e($link), false);
+        $this->get(route('finance.gst', $period))->assertOk()->assertSee('Print all duplicate bills')
+            ->assertSee('action="' . route('pos.copies') . '"', false)->assertSee('From date')->assertSee('To date')
+            ->assertSee('name="from" required value="2026-05-01"', false)->assertSee('name="to" required value="2026-05-31"', false)
+            ->assertSee('Yesterday')->assertSee('Last month');
+        // A single day of the period
+        $day = $this->get(route('pos.copies', ['from' => '2026-05-03', 'to' => '2026-05-03', 'filing' => 1, 'autoprint' => 1, 'size' => 'a4']))->assertOk();
+        $this->assertSame(2, substr_count($day->getContent(), 'DUPLICATE COPY'));
         $res = $this->get($link)->assertOk()->assertSee(e(route('finance.gst', $period)), false)->assertDontSee('ESTIMATE');
         $this->assertSame(6, substr_count($res->getContent(), 'DUPLICATE COPY'));
         $this->assertStringContainsString("addEventListener('load'", $res->getContent());
@@ -71,7 +77,8 @@ class BillCopiesTest extends TestCase
         $this->assertSame(3, substr_count($this->get(route('pos.copies', $period + ['size' => 'a4']))->assertSee('A4 landscape')->getContent(), 'class="page two"'));
         // Never in the main app, even when asked for
         $this->get(route('pos.copies', $period + ['book' => 'all']))->assertDontSee('ESTIMATE');
-        $this->get(route('pos.copies', ['from' => '2026-05-31', 'to' => '2026-05-01']))->assertSessionHasErrors('to');
+        // Dates the wrong way round still give the period
+        $this->assertSame(6, substr_count($this->get(route('pos.copies', ['from' => '2026-05-31', 'to' => '2026-05-01']))->assertOk()->getContent(), 'DUPLICATE COPY'));
         $this->get(route('pos.copies', ['from' => '2025-01-01', 'to' => '2025-01-02']))->assertOk()->assertSee('No bills in this period');
 
         // The customer's own print has no copy label

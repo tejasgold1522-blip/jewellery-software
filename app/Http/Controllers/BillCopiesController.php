@@ -12,13 +12,17 @@ class BillCopiesController extends Controller
 {
     public function __invoke(Request $request)
     {
+        // Dates picked the wrong way round: read them as the same period
+        if ($request->filled(['from', 'to']) && is_string($request->from) && is_string($request->to) && $request->from > $request->to) {
+            $request->merge(['from' => $request->to, 'to' => $request->from]);
+        }
         $data = $request->validate([
             'from' => 'nullable|date_format:Y-m-d',
-            'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
+            'to' => 'nullable|date_format:Y-m-d',
             'size' => ['nullable', Rule::in(['a5', 'a4'])],
             'book' => ['nullable', Rule::in(['all', 'gst', 'nongst'])],
             'branch_id' => 'nullable|integer',
-        ], ['to.after_or_equal' => 'The "to" date must be after the "from" date.']);
+        ]);
 
         // Bills without GST are only ever listed in Private Books
         $private = $request->routeIs('nongst.*');

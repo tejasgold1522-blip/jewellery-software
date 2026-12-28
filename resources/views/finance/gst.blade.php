@@ -37,10 +37,45 @@
             @endforeach
         </div>
         <div class="flex-1"></div>
-        <a href="{{ route('pos.copies', ['from' => $fromC->toDateString(), 'to' => $toC->toDateString(), 'filing' => 1, 'autoprint' => 1] + array_filter(['branch_id' => $branchId])) }}" target="_blank" rel="noopener"
-           class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-5 py-2 rounded-lg">🖨️ Print all duplicate bills</a>
+        <button type="button" onclick="document.getElementById('print-copies').showModal()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-5 py-2 rounded-lg">🖨️ Print all duplicate bills</button>
         <a href="{{ route('finance.gst-sales', $q) }}" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-lg">⬇ Download for filing (Excel)</a>
     </form>
+
+    <!-- Duplicate copies: choose the dates, then print -->
+    @php
+        $ranges = [
+            'Today' => [now(), now()],
+            'Yesterday' => [now()->subDay(), now()->subDay()],
+            'This month' => [now()->startOfMonth(), now()],
+            'Last month' => [now()->startOfMonth()->subMonthNoOverflow(), now()->startOfMonth()->subDay()],
+        ];
+    @endphp
+    <dialog id="print-copies" class="m-auto w-[min(26rem,92vw)] rounded-xl p-5 shadow-2xl backdrop:bg-black/50">
+        <form id="print-copies-form" method="GET" action="{{ route('pos.copies') }}" target="_blank" onsubmit="this.closest('dialog').close()" class="space-y-4">
+            <h2 class="text-base font-bold text-slate-900">Print duplicate bills</h2>
+            <input type="hidden" name="filing" value="1">
+            <input type="hidden" name="autoprint" value="1">
+            @if($branchId)<input type="hidden" name="branch_id" value="{{ $branchId }}">@endif
+            <div class="flex flex-wrap gap-1.5 text-xs">
+                @foreach($ranges as $label => [$f, $t])
+                    <button type="button" data-from="{{ $f->toDateString() }}" data-to="{{ $t->toDateString() }}"
+                            onclick="this.form.from.value = this.dataset.from; this.form.to.value = this.dataset.to" class="px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200">{{ $label }}</button>
+                @endforeach
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <label class="text-xs font-semibold text-slate-600">From date
+                    <input type="date" name="from" required value="{{ $fromC->toDateString() }}" class="mt-0.5 w-full block bg-white border border-slate-300 rounded-lg px-2 py-2 text-sm"></label>
+                <label class="text-xs font-semibold text-slate-600">To date
+                    <input type="date" name="to" required value="{{ $toC->toDateString() }}" class="mt-0.5 w-full block bg-white border border-slate-300 rounded-lg px-2 py-2 text-sm"></label>
+            </div>
+            <label class="block text-xs font-semibold text-slate-600">Paper
+                <select name="size" class="mt-0.5 w-full block bg-white border border-slate-300 rounded-lg px-2 py-2 text-sm"><option value="a5">A5, one bill per page</option><option value="a4">A4, two bills per page</option></select></label>
+            <div class="flex gap-2">
+                <button class="flex-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-2.5 rounded-lg">🖨️ Print</button>
+                <button type="button" onclick="this.closest('dialog').close()" class="px-5 py-2.5 rounded-lg border border-slate-300 font-semibold">Cancel</button>
+            </div>
+        </form>
+    </dialog>
 
     <div class="text-xs text-slate-500">Period {{ $fromC->format('d-m-Y') }} to {{ $toC->format('d-m-Y') }}</div>
 
