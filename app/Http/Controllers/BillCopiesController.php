@@ -17,6 +17,7 @@ class BillCopiesController extends Controller
             'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
             'size' => ['nullable', Rule::in(['a5', 'a4'])],
             'book' => ['nullable', Rule::in(['all', 'gst', 'nongst'])],
+            'branch_id' => 'nullable|integer',
         ], ['to.after_or_equal' => 'The "to" date must be after the "from" date.']);
 
         // Bills without GST are only ever listed in Private Books
@@ -29,6 +30,7 @@ class BillCopiesController extends Controller
             ->with(['branch', 'customer', 'items', 'exchangeLines', 'payments'])
             ->whereBetween('billed_at', [$from, $to])
             ->where('invoice_type', '!=', 'estimate')
+            ->when($data['branch_id'] ?? null, fn ($q, $b) => $q->where('branch_id', $b))
             ->when($book !== 'all', fn ($q) => $q->where('is_gst', $book === 'gst'))
             ->inNumberOrder()
             ->get();
@@ -38,7 +40,14 @@ class BillCopiesController extends Controller
             'words' => $invoices->mapWithKeys(fn ($i) => [$i->id => QuickBillingController::amountInWords((float) $i->grand_total)]),
             'from' => $from, 'to' => $to, 'private' => $private, 'book' => $book,
             'size' => $data['size'] ?? 'a5',
-            'backUrl' => route($private ? 'nongst.dashboard' : 'pos.invoices'),
+            'branchId' => $data['branch_id'] ?? null,
+            'fromFiling' => !$private && $request->boolean('filing'),
+            'autoprint' => $request->boolean('autoprint') && $invoices->isNotEmpty(),
+            'backUrl' => match (true) {
+                $private => route('nongst.dashboard'),
+                $request->boolean('filing') => route('finance.gst', array_filter(['from' => $from->toDateString(), 'to' => $to->toDateString(), 'branch_id' => $data['branch_id'] ?? null])),
+                default => route('pos.invoices'),
+            },
         ]);
     }
 }

@@ -27,6 +27,8 @@
     <form method="GET" class="flex flex-wrap items-end gap-2">
         <label class="text-xs">From<input type="date" name="from" value="{{ $from->toDateString() }}" class="block bg-white text-slate-900 rounded-lg px-2 py-1.5"></label>
         <label class="text-xs">To<input type="date" name="to" value="{{ $to->toDateString() }}" class="block bg-white text-slate-900 rounded-lg px-2 py-1.5"></label>
+        @if($branchId)<input type="hidden" name="branch_id" value="{{ $branchId }}">@endif
+        @if($fromFiling)<input type="hidden" name="filing" value="1">@endif
         @if($private)
             <label class="text-xs">Bills<select name="book" class="block bg-white text-slate-900 rounded-lg px-2 py-1.5">@foreach(['all' => 'All bills', 'gst' => 'GST only', 'nongst' => 'Non-GST only'] as $k => $label)<option value="{{ $k }}" @selected($book === $k)>{{ $label }}</option>@endforeach</select></label>
         @endif
@@ -58,5 +60,8 @@
 @empty
     <p class="no-print text-center text-slate-600 py-16">No bills in this period.</p>
 @endforelse
+@if($autoprint)
+    <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>
+@endif
 </body>
 </html>

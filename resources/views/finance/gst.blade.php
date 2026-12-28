@@ -37,6 +37,8 @@
             @endforeach
         </div>
         <div class="flex-1"></div>
+        <a href="{{ route('pos.copies', ['from' => $fromC->toDateString(), 'to' => $toC->toDateString(), 'filing' => 1, 'autoprint' => 1] + array_filter(['branch_id' => $branchId])) }}" target="_blank" rel="noopener"
+           class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-5 py-2 rounded-lg">🖨️ Print all duplicate bills</a>
         <a href="{{ route('finance.gst-sales', $q) }}" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 py-2 rounded-lg">⬇ Download for filing (Excel)</a>
     </form>
 

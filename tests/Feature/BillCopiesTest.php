@@ -42,6 +42,24 @@ class BillCopiesTest extends TestCase
         $this->assertSame(['T-0009', 'T-0011', 'T-0014', 'T-0015', 'T-0016'], array_column($gst['sales'], 'invoice_no'));
     }
 
+    public function test_one_button_on_gst_filing_prints_all_duplicates_of_the_period(): void
+    {
+        $period = ['from' => '2026-05-01', 'to' => '2026-05-31'];
+        $link = route('pos.copies', $period + ['filing' => 1, 'autoprint' => 1]);
+        $this->get(route('finance.gst', $period))->assertOk()->assertSee('Print all duplicate bills')->assertSee(e($link), false);
+        $res = $this->get($link)->assertOk()->assertSee(e(route('finance.gst', $period)), false)->assertDontSee('ESTIMATE');
+        $this->assertSame(6, substr_count($res->getContent(), 'DUPLICATE COPY'));
+        $this->assertStringContainsString("addEventListener('load'", $res->getContent());
+        // Without the button, or with nothing to print, the print window does not open by itself
+        $this->get(route('pos.copies', $period))->assertDontSee("addEventListener('load'", false);
+        $this->get(route('pos.copies', ['from' => '2025-01-01', 'to' => '2025-01-02', 'autoprint' => 1]))->assertDontSee("addEventListener('load'", false);
+
+        $other = Branch::create(['name' => 'Second Shop', 'code' => 'T2']);
+        $this->bill('T-0020', '2026-05-04 12:00:00', ['branch_id' => $other->id]);
+        $res = $this->get(route('pos.copies', $period + ['branch_id' => $other->id]))->assertOk()->assertSee('T-0020');
+        $this->assertSame(1, substr_count($res->getContent(), 'DUPLICATE COPY'));
+    }
+
     public function test_duplicate_copies_of_all_bills_of_a_period(): void
     {
         $this->get(route('pos.invoices'))->assertSee(route('pos.copies'), false);
