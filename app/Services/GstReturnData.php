@@ -25,7 +25,7 @@ class GstReturnData
             ->whereDate('billed_at', '>=', $from)
             ->whereDate('billed_at', '<=', $to)
             ->when($branchId, fn ($q, $b) => $q->where('branch_id', $b))
-            ->orderBy('billed_at')->orderBy('id')
+            ->inNumberOrder()
             ->get();
 
         $receipts = $withRows

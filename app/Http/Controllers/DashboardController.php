@@ -103,7 +103,7 @@ class DashboardController extends Controller
 
         $pendingApprovals = ApprovalRequest::where('status', 'pending')->count();
         $lowConsumables = Consumable::whereColumn('quantity', '<=', 'reorder_level')->count();
-        $recentInvoices = (clone $invoiceQuery)->with(['customer', 'branch'])->latest('billed_at')->take(6)->get();
+        $recentInvoices = (clone $invoiceQuery)->with(['customer', 'branch'])->inNumberOrder('desc')->take(6)->get();
         $branches = Branch::where('is_active', true)->get();
 
         return view('dashboard', compact(

@@ -14,6 +14,7 @@
         <div><label class="block text-slate-500">From</label><input type="date" name="from" value="{{ $from->toDateString() }}" class="border border-slate-300 rounded-lg px-2 py-1"></div>
         <div><label class="block text-slate-500">To</label><input type="date" name="to" value="{{ $to->toDateString() }}" class="border border-slate-300 rounded-lg px-2 py-1"></div>
         <button class="bg-indigo-600 text-white px-3 py-1.5 rounded-lg">Apply</button>
+        <a href="{{ route('nongst.copies', ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'book' => $tab === 'nongst' ? 'nongst' : 'all']) }}" class="bg-amber-600 hover:bg-amber-700 text-white font-semibold px-3 py-1.5 rounded-lg">⬇ Duplicate copies of bills</a>
     </form>
 
     <!-- Book comparison -->

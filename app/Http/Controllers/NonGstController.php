@@ -108,7 +108,7 @@ class NonGstController extends Controller
 
         $invoices = (clone $periodInvoices)
             ->when($tab === 'nongst', fn ($q) => $q->where('is_gst', false))
-            ->orderByDesc('billed_at')
+            ->inNumberOrder('desc')
             ->paginate(30, ['*'], 'page')->withQueryString();
 
         $receipts = CustomerReceipt::with('customer')->whereBetween('received_at', [$from, $to])

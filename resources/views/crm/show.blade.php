@@ -72,7 +72,7 @@
                     <tr><th class="px-2 py-2 text-left">Invoice</th><th class="px-2 py-2 text-left">Date</th><th class="px-2 py-2 text-right">Amount</th><th class="px-2 py-2 text-right">Paid</th><th class="px-2 py-2 text-right">Balance</th><th class="px-2 py-2 text-center">Status</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    @foreach($customer->invoices->sortBy('billed_at') as $inv)
+                    @foreach($customer->invoices->sortBy(fn ($i) => $i->billed_at->format('Y-m-d') . $i->invoice_no) as $inv)
                         <tr>
                             <td class="px-2 py-2 font-medium"><a href="{{ route('pos.invoice', $inv) }}" class="text-amber-700 hover:underline">{{ $inv->invoice_no }}</a></td>
                             <td class="px-2 py-2">{{ $inv->billed_at->format('d M Y') }}</td>

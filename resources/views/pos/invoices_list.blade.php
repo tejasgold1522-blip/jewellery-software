@@ -30,6 +30,7 @@
         <div class="flex items-center justify-between mb-4">
             <h2 class="text-base font-semibold text-slate-800">All Invoices</h2>
             <form method="GET" class="flex gap-2">
+                <a href="{{ route('pos.copies') }}" class="bg-amber-600 hover:bg-amber-700 text-white font-semibold px-3 py-1.5 rounded-lg text-xs">⬇ Duplicate copies of all bills</a>
                 <input type="text" name="search" value="{{ request('search') }}" placeholder="Invoice #..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs">
                 <button class="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs">Search</button>
             </form>

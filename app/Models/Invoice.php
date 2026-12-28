@@ -30,6 +30,14 @@ class Invoice extends Model
         return static::withoutGlobalScope(self::GST_SCOPE);
     }
 
+    /** By bill date, then bill number (bills of one day often share the same time). */
+    public function scopeInNumberOrder(Builder $q, string $dir = 'asc'): Builder
+    {
+        $dir = $dir === 'desc' ? 'desc' : 'asc';
+
+        return $q->orderByRaw("date(invoices.billed_at) {$dir}")->orderBy('invoices.invoice_no', $dir)->orderBy('invoices.id', $dir);
+    }
+
     public function branch()
     {
         return $this->belongsTo(Branch::class);

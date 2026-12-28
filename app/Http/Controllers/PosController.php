@@ -17,7 +17,7 @@ class PosController extends Controller
     public function index(InvoiceService $service)
     {
         $data = $service->posViewData(true, Auth::user()->branch_id);
-        $data['recentInvoices'] = Invoice::with(['customer', 'branch'])->latest('billed_at')->take(10)->get();
+        $data['recentInvoices'] = Invoice::with(['customer', 'branch'])->inNumberOrder('desc')->take(10)->get();
 
         return view('pos.index', $data);
     }
@@ -57,8 +57,8 @@ class PosController extends Controller
         $invoices = Invoice::with(['customer', 'branch', 'salesperson'])
             ->when($request->status, fn ($q, $s) => $q->where('status', $s))
             ->when($request->search, fn ($q, $s) => $q->where('invoice_no', 'like', "%{$s}%"))
-            ->latest('billed_at')
-            ->paginate(25);
+            ->inNumberOrder('desc')
+            ->paginate(25)->withQueryString();
 
         $returns = SalesReturn::with(['invoice', 'customer', 'branch'])->latest()->take(15)->get();
 

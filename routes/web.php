@@ -64,6 +64,7 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::get('/quick-billing/print/{invoice}', [QuickBillingController::class, 'print'])->whereNumber('invoice')->name('quick.print');
 
     Route::get('/invoices', [PosController::class, 'invoices'])->name('pos.invoices');
+    Route::get('/invoices/copies', \App\Http\Controllers\BillCopiesController::class)->name('pos.copies');
     Route::get('/invoices/{invoice}', [PosController::class, 'showInvoice'])->name('pos.invoice');
     Route::delete('/invoices/{invoice}', [PosController::class, 'destroyInvoice'])->name('pos.invoices.destroy');
     Route::post('/invoices/{invoice}/cancel', [PosController::class, 'cancelInvoice'])->name('pos.cancel');
@@ -212,6 +213,7 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
         Route::get('/', [NonGstController::class, 'dashboard'])->name('dashboard');
         Route::get('/billing', [NonGstController::class, 'pos'])->name('pos');
         Route::post('/billing', [NonGstController::class, 'storePos'])->name('pos.store');
+        Route::get('/bills/copies', \App\Http\Controllers\BillCopiesController::class)->name('copies');
         Route::get('/bills/{invoice}', [NonGstController::class, 'showInvoice'])->whereNumber('invoice')->name('invoice');
         Route::get('/bills/{invoice}/print', [QuickBillingController::class, 'print'])->whereNumber('invoice')->name('invoice.print');
         Route::post('/bills/{invoice}/cancel', [NonGstController::class, 'cancelInvoice'])->whereNumber('invoice')->name('invoice.cancel');

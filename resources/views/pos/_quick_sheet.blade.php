@@ -15,6 +15,8 @@
             <div>{{ $invoice->branch->address }}{{ $invoice->branch->city ? ', ' . $invoice->branch->city : '' }}{{ $invoice->branch->state ? ', ' . $invoice->branch->state : '' }}</div>
             <div>Ph: {{ $invoice->branch->phone }} · GSTIN: <strong>{{ $invoice->branch->gstin }}</strong></div>
             <div class="mt-1.5 inline-block border border-slate-800 px-3 py-0.5 font-bold tracking-widest">TAX INVOICE</div>
+            @isset($copyLabel)<div class="mt-0.5 text-[10px] font-bold tracking-widest">{{ $copyLabel }}</div>@endisset
+            @if(isset($copyLabel) && $invoice->status === 'cancelled')<div class="text-sm font-extrabold">CANCELLED</div>@endif
         </div>
 
         <div class="grid grid-cols-2 gap-2 py-2 border-b border-slate-300">
@@ -106,6 +108,7 @@
     {{-- ================= THERMAL ESTIMATE: no shop name, no GST ================= --}}
     <div class="sheet mx-auto my-6 bg-white shadow-lg p-3 text-[11px] leading-tight">
         <div class="text-center text-base font-extrabold tracking-[0.3em] py-1">ESTIMATE</div>
+        @isset($copyLabel)<div class="text-center text-[10px] font-bold">{{ $copyLabel }}{{ $invoice->status === 'cancelled' ? ' - CANCELLED' : '' }}</div>@endisset
         <div class="dash my-1"></div>
         <div class="flex justify-between"><span>No: {{ \Illuminate\Support\Str::afterLast($invoice->invoice_no, '-') }}</span><span>{{ $invoice->billed_at->format('d-m-Y') }}</span></div>
         @if($invoice->customer)

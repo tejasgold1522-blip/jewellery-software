@@ -150,7 +150,7 @@ class BillGeneratorController extends Controller
     {
         $ids = (array) $request->session()->get('bill_generator_ids', []);
         return Invoice::allBooks()->with(['branch', 'customer', 'items', 'exchangeLines', 'payments'])
-            ->whereIn('id', $ids)->orderBy('billed_at')->orderBy('id')->get()
+            ->whereIn('id', $ids)->inNumberOrder()->get()
             ->filter(fn ($inv) => $inv->is_gst)->values();
     }
 }
