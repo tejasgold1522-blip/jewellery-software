@@ -38,10 +38,19 @@ class Invoice extends Model
         return $q->orderByRaw("date(invoices.billed_at) {$dir}")->orderBy('invoices.invoice_no', $dir)->orderBy('invoices.id', $dir);
     }
 
+    /** saleValue() for sums in the database. */
+    public const SALE_VALUE_SQL = '(grand_total + COALESCE(advance_adjusted,0) + COALESCE(scheme_adjusted,0) + COALESCE(old_gold_deduction,0))';
+
     /** Full value sold. grand_total is only what was left to pay after the advance, scheme money and old metal. */
     public function saleValue(): float
     {
-        return round((float) $this->grand_total + (float) $this->advance_adjusted + (float) $this->scheme_adjusted + (float) $this->old_gold_deduction, 2);
+        return round((float) $this->grand_total + $this->adjustedValue(), 2);
+    }
+
+    /** Part of the sale settled by advance, scheme money and old metal. */
+    public function adjustedValue(): float
+    {
+        return round((float) $this->advance_adjusted + (float) $this->scheme_adjusted + (float) $this->old_gold_deduction, 2);
     }
 
     public function isB2b(): bool

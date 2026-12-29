@@ -48,7 +48,7 @@
         <div class="bg-white border border-slate-200 rounded-xl p-4 overflow-x-auto">
             <table class="w-full text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase">
-                    <tr><th class="px-2 py-2 text-left">Date</th><th class="px-2 py-2 text-left">Bill</th><th class="px-2 py-2 text-left">Book</th><th class="px-2 py-2 text-left">Customer</th><th class="px-2 py-2 text-right">Amount</th><th class="px-2 py-2 text-right">GST</th><th class="px-2 py-2 text-right">Paid</th><th class="px-2 py-2 text-right">Balance</th><th class="px-2 py-2 text-center">Status</th></tr>
+                    <tr><th class="px-2 py-2 text-left">Date</th><th class="px-2 py-2 text-left">Bill</th><th class="px-2 py-2 text-left">Book</th><th class="px-2 py-2 text-left">Customer</th><th class="px-2 py-2 text-right">Amount</th><th class="px-2 py-2 text-right">GST</th><th class="px-2 py-2 text-right">Advance / old metal</th><th class="px-2 py-2 text-right">Paid</th><th class="px-2 py-2 text-right">Balance</th><th class="px-2 py-2 text-center">Status</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($invoices as $inv)
@@ -63,14 +63,15 @@
                                     Walk-in
                                 @endif
                             </td>
-                            <td class="px-2 py-2 text-right font-semibold">{{ $inr($inv->grand_total) }}</td>
+                            <td class="px-2 py-2 text-right font-semibold">{{ $inr($inv->saleValue()) }}</td>
                             <td class="px-2 py-2 text-right">{{ $inr($inv->cgst_amount + $inv->sgst_amount + $inv->igst_amount) }}</td>
+                            <td class="px-2 py-2 text-right">{{ $inv->adjustedValue() > 0 ? $inr($inv->adjustedValue()) : '' }}</td>
                             <td class="px-2 py-2 text-right">{{ $inr($inv->paid_amount) }}</td>
                             <td class="px-2 py-2 text-right {{ $inv->balance_due > 0 ? 'text-rose-600 font-semibold' : 'text-slate-400' }}">{{ $inr($inv->balance_due) }}</td>
                             <td class="px-2 py-2 text-center">{{ ucfirst($inv->status) }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="px-2 py-6 text-center text-slate-400">No bills in this period.</td></tr>
+                        <tr><td colspan="10" class="px-2 py-6 text-center text-slate-400">No bills in this period.</td></tr>
                     @endforelse
                 </tbody>
             </table>

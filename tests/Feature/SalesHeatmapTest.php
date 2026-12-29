@@ -68,6 +68,11 @@ class SalesHeatmapTest extends TestCase
         $this->assertSame('2026-03-05', $res->viewData('best'));
         $res->assertSee('data-day="2026-03-05" data-level="5"', false)->assertSee('data-day="2026-03-04" data-level="0"', false)->assertDontSee('data-day="2026-03-25"', false);
 
+        // Overview gives the same totals, at full value
+        $over = $this->get(route('nongst.dashboard', ['tab' => 'all', 'from' => '2026-03-01', 'to' => '2026-03-31']))->assertOk()->assertSee('Advance / old metal')->assertSee('42,000.00')->assertSee('32,000.00');
+        $stats = $over->viewData('stats');
+        $this->assertEquals([28000, 72000, 100000, 5], [$stats['gst']['sales'], $stats['nongst']['sales'], $stats['all']['sales'], $stats['all']['bills']]);
+
         // Every view, a chosen day, another month, and nonsense in the address
         foreach (array_keys(Heat::VIEWS) as $view) {
             $this->get(route('nongst.heatmap', ['view' => $view]))->assertOk()->assertViewHas('view', $view);

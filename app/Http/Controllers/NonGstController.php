@@ -75,7 +75,7 @@ class NonGstController extends Controller
             ->whereBetween('billed_at', [$from, $to])
             ->whereNotIn('status', ['cancelled', 'estimate']);
 
-        $sales = (clone $periodInvoices)->selectRaw('is_gst, COUNT(*) as bills, COALESCE(SUM(grand_total),0) as total,
+        $sales = (clone $periodInvoices)->selectRaw('is_gst, COUNT(*) as bills, COALESCE(SUM(' . Invoice::SALE_VALUE_SQL . '),0) as total,
                 COALESCE(SUM(cgst_amount + sgst_amount + igst_amount),0) as tax')
             ->groupBy('is_gst')->get()->keyBy(fn ($r) => $r->is_gst ? 'gst' : 'nongst');
 
