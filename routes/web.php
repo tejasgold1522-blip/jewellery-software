@@ -211,6 +211,7 @@ Route::prefix('nongst')->name('nongst.')->group(function () {
     Route::middleware(['auth:nongst', NonGstSessionTimeout::class])->group(function () {
         Route::post('/logout', [NonGstController::class, 'logout'])->name('logout');
         Route::get('/', [NonGstController::class, 'dashboard'])->name('dashboard');
+        Route::get('/heatmap', \App\Http\Controllers\SalesHeatmapController::class)->name('heatmap');
         Route::get('/billing', [NonGstController::class, 'pos'])->name('pos');
         Route::post('/billing', [NonGstController::class, 'storePos'])->name('pos.store');
         Route::get('/bills/copies', \App\Http\Controllers\BillCopiesController::class)->name('copies');

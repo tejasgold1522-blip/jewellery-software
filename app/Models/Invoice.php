@@ -38,6 +38,12 @@ class Invoice extends Model
         return $q->orderByRaw("date(invoices.billed_at) {$dir}")->orderBy('invoices.invoice_no', $dir)->orderBy('invoices.id', $dir);
     }
 
+    /** Full value sold. grand_total is only what was left to pay after the advance, scheme money and old metal. */
+    public function saleValue(): float
+    {
+        return round((float) $this->grand_total + (float) $this->advance_adjusted + (float) $this->scheme_adjusted + (float) $this->old_gold_deduction, 2);
+    }
+
     public function isB2b(): bool
     {
         return (string) $this->buyer_gstin !== '';
