@@ -50,7 +50,12 @@
                 <div><span class="text-slate-500">Salesperson:</span> {{ $invoice->salesperson->name ?? '-' }}</div>
             </div>
             <div class="text-right">
-                <div><span class="text-slate-500">Customer:</span> <span class="font-bold">{{ $invoice->customer->name ?? ($invoice->customer_name ?: 'Walk-in Customer') }}</span></div>
+                <div><span class="text-slate-500">Customer:</span> <span class="font-bold">{{ $invoice->billedToName('Walk-in Customer') }}</span></div>
+                @if($invoice->isB2b())
+                    <div><span class="text-slate-500">GSTIN:</span> <span class="font-bold">{{ $invoice->buyer_gstin }}</span></div>
+                    @if($invoice->buyer_address)<div>{{ $invoice->buyer_address }}</div>@endif
+                    @if($invoice->placeOfSupply())<div><span class="text-slate-500">Place of supply:</span> {{ $invoice->placeOfSupply() }}</div>@endif
+                @endif
                 <div><span class="text-slate-500">Phone:</span> {{ $invoice->customer->phone ?? '-' }}</div>
                 <div><span class="text-slate-500">PAN:</span> {{ $invoice->customer->pan_number ?? '-' }}</div>
             </div>

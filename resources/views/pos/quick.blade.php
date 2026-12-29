@@ -32,7 +32,7 @@
                 </span>
             </label>
 
-            <select name="gst_type" x-show="isGst" class="border border-slate-300 rounded-lg px-2 py-2 text-xs">
+            <select name="gst_type" x-model="gstType" x-show="isGst" class="border border-slate-300 rounded-lg px-2 py-2 text-xs">
                 <option value="intra">CGST + SGST (same state)</option>
                 <option value="inter">IGST (other state)</option>
             </select>
@@ -68,6 +68,33 @@
                        class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-amber-500 focus:outline-none">
             </div>
             <div class="flex items-end text-xs text-slate-500" x-text="customerNote"></div>
+
+            <!-- B2B: business buyer with a GST number -->
+            <div class="md:col-span-3 border-t border-slate-100 pt-3" x-show="isGst" x-cloak>
+                <input type="hidden" name="is_b2b" :value="b2b ? 1 : 0">
+                <label class="inline-flex items-center gap-2 cursor-pointer select-none font-bold" :class="b2b ? 'text-indigo-700' : 'text-slate-600'">
+                    <input type="checkbox" x-model="b2b" @change="b2bToggled()" class="w-4 h-4 accent-indigo-600"> 🏢 B2B bill (business with GST number)
+                </label>
+                <div x-show="b2b" class="mt-2 grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">GST number *</label>
+                        <input type="text" name="buyer_gstin" x-ref="gstin" x-model="gstin" @input="gstinTyped()" maxlength="15" autocomplete="off" placeholder="15 characters"
+                               @keydown.enter.prevent="$refs.company.focus()" :class="gstin && !gstinOk() ? 'border-rose-400' : 'border-slate-300'"
+                               class="w-full border rounded-lg px-3 py-2 font-mono uppercase focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <div class="text-[11px] mt-0.5" :class="gstinOk() ? 'text-emerald-700' : 'text-rose-600'" x-text="gstinNote()"></div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Company name *</label>
+                        <input type="text" name="buyer_name" x-ref="company" x-model="company" maxlength="150" placeholder="Name on the GST certificate" @keydown.enter.prevent="$refs.compAddress.focus()"
+                               class="w-full border border-slate-300 rounded-lg px-3 py-2 font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Company address</label>
+                        <input type="text" name="buyer_address" x-ref="compAddress" x-model="compAddress" maxlength="255" placeholder="Needed on a GST tax invoice" @keydown.enter.prevent="focusCell(0, 'weight')"
+                               class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Lines -->
@@ -324,6 +351,9 @@
 <script>
 function quickBill() {
     const customers = @json($customerMap);
+    const companies = @json($companies);
+    const shopState = @json($shopState);
+    const states = @json(\App\Support\Gstin::STATES);
     return {
         today: @json(now()->toDateString()),
         billDate: @json(old('billed_at', now()->toDateString())),
@@ -332,6 +362,11 @@ function quickBill() {
         defaults: { Gold: '22K', Silver: '925' },
         metal: 'Gold',
         isGst: false,
+        gstType: 'intra',
+        b2b: false,
+        gstin: '',
+        company: '',
+        compAddress: '',
         phone: '',
         name: '',
         customerNote: '',
@@ -449,6 +484,48 @@ function quickBill() {
             const n = customers[this.phone.trim()];
             if (n) { this.name = n; this.customerNote = '✓ Existing customer'; }
             else this.customerNote = this.phone.trim().length >= 10 ? 'New customer — will be saved with this bill' : '';
+            const c = companies.find(c => c.phone === this.phone.trim());
+            if (c) this.fillCompany(c);
+        },
+
+        fillCompany(c) {
+            this.gstin = c.gstin; this.company = c.company; this.compAddress = c.address;
+            this.autoSupply();
+        },
+
+        b2bToggled() {
+            this.autoSupply();
+            if (this.b2b && !this.gstin) this.$nextTick(() => this.$refs.gstin.focus());
+        },
+
+        gstinTyped() {
+            this.gstin = this.gstin.toUpperCase().replace(/[^0-9A-Z]/g, '');
+            const c = companies.find(c => c.gstin === this.gstin);
+            if (c) {
+                this.company = c.company; this.compAddress = c.address;
+                if (!this.phone.trim()) { this.phone = c.phone; this.name = customers[c.phone] || ''; this.customerNote = '✓ Existing customer'; }
+            }
+            this.autoSupply();
+        },
+
+        // Same check as App\Support\Gstin
+        gstinOk() {
+            const g = this.gstin, chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            if (!/^\d{2}[A-Z0-9]{13}$/.test(g) || !states[g.slice(0, 2)]) return false;
+            let sum = 0;
+            for (let i = 0; i < 14; i++) { const v = chars.indexOf(g[i]) * (i % 2 ? 2 : 1); sum += Math.floor(v / 36) + v % 36; }
+            return chars[(36 - sum % 36) % 36] === g[14];
+        },
+
+        gstinNote() {
+            if (!this.gstin) return '';
+            if (this.gstin.length < 15) return this.gstin.length + ' of 15 characters';
+            return this.gstinOk() ? '✓ ' + states[this.gstin.slice(0, 2)] : 'Not a correct GST number. Check each character.';
+        },
+
+        // Buyer registered in another state → IGST; can still be changed by hand
+        autoSupply() {
+            this.gstType = this.b2b && this.gstinOk() && shopState && this.gstin.slice(0, 2) !== shopState ? 'inter' : 'intra';
         },
 
         r2(v) { return Math.round((+v || 0) * 100) / 100; },
@@ -524,6 +601,7 @@ function quickBill() {
         canSave() {
             return this.rows.some(r => +r.weight > 0) && this.rows.every(r => !(+r.weight) || (+r.rate > 0 && !this.line(r).stoneTooHigh && !this.line(r).wastageTooHigh))
                 && !this.totals().exchangeTooHigh
+                && (!this.isGst || !this.b2b || (this.gstinOk() && this.company.trim() !== ''))
                 && (this.isGst || this.exchange.every(e => !(+e.weight) || this.exAmount(e) > 0));
         },
 
@@ -544,6 +622,7 @@ function quickBill() {
 
         reset() {
             this.rows = []; this.phone = ''; this.name = ''; this.customerNote = '';
+            this.b2b = false; this.gstin = ''; this.company = ''; this.compAddress = ''; this.gstType = 'intra';
             this.discount = 0; this.paid = 0; this.paidTouched = false; this.exchange = [];
             this.payments = [{ key: Date.now(), method: 'cash', amount: '', reference: '', touched: false }];
             this.addRow(true);

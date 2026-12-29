@@ -52,7 +52,8 @@ class GstReturnData
                 $sales[] = [
                     'id' => $inv->id, 'date' => $inv->billed_at, 'invoice_no' => $inv->invoice_no,
                     'branch' => $inv->branch?->name, 'branch_gstin' => $inv->branch?->gstin,
-                    'customer' => $inv->customer?->name ?? ($inv->customer_name ?: 'Walk-in'), 'phone' => $inv->customer?->phone,
+                    'customer' => $inv->billedToName('Walk-in'), 'buyer_gstin' => $inv->buyer_gstin, 'type' => $inv->isB2b() ? 'B2B' : 'B2C',
+                    'place' => $inv->placeOfSupply(), 'phone' => $inv->customer?->phone,
                     'gst_type' => $inv->gst_type === 'inter' ? 'inter' : 'intra', 'hsn' => self::JEWELLERY_HSN,
                     'items' => $inv->items->pluck('product_name')->unique()->implode(', '),
                     'weight' => $wt, 'taxable' => $taxable, 'rates' => $inv->items->pluck('gst_rate')->map(fn ($r) => (float) $r)->unique()->implode(' / '),
@@ -139,6 +140,15 @@ class GstReturnData
             'sales' => $sales, 'output' => $out, 'rateWise' => $rateWise, 'hsnWise' => $hsnWise,
             'purchases' => $purchaseRows, 'itc' => $itc, 'net' => $net,
         ];
+    }
+
+    /** Totals of B2B (buyer's GST number on the bill) and B2C sales, from the 'sales' rows. */
+    public static function byBuyerType(array $sales): array
+    {
+        $sum = fn (string $type) => collect($sales)->where('type', $type)->pipe(fn ($r) => ['type' => $type, 'invoices' => $r->count()]
+            + collect(['taxable', 'cgst', 'sgst', 'igst', 'gst', 'value'])->mapWithKeys(fn ($k) => [$k => round((float) $r->sum($k), 2)])->all());
+
+        return [$sum('B2B'), $sum('B2C')];
     }
 
     private static function money(array $b): array

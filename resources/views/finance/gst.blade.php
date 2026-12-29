@@ -137,6 +137,13 @@
     <!-- Sales invoices -->
     <div class="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
         <h2 class="font-bold text-slate-800 mb-2">Sales invoices (output GST)</h2>
+        <div class="flex flex-wrap gap-2 mb-3 text-xs">
+            @foreach(\App\Services\GstReturnData::byBuyerType($gst['sales']) as $t)
+                <div class="rounded-lg border px-3 py-1.5 {{ $t['type'] === 'B2B' ? 'border-indigo-200 bg-indigo-50' : 'border-slate-200 bg-slate-50' }}">
+                    <b>{{ $t['type'] }}</b> {{ $t['type'] === 'B2B' ? '(with GST number)' : '(customers)' }}: {{ $t['invoices'] }} bills · taxable ₹{{ $inr($t['taxable']) }} · GST ₹{{ $inr($t['gst']) }}
+                </div>
+            @endforeach
+        </div>
         <table class="w-full text-xs">
             <thead class="bg-slate-50 text-slate-500 uppercase text-[10px]">
                 <tr><th class="px-2 py-1.5 text-left">Date</th><th class="px-2 text-left">Invoice</th><th class="px-2 text-left">Customer</th><th class="px-2 text-right">Weight</th><th class="px-2 text-right">Taxable</th>
@@ -147,7 +154,7 @@
                     <tr>
                         <td class="px-2 py-1.5 whitespace-nowrap">{{ $r['date']?->format('d-m-Y') }}</td>
                         <td class="px-2 font-mono"><a href="{{ route('pos.invoice', $r['id']) }}" class="text-amber-700 hover:underline">{{ $r['invoice_no'] }}</a></td>
-                        <td class="px-2">{{ $r['customer'] }}</td>
+                        <td class="px-2">{{ $r['customer'] }}@if($r['buyer_gstin']) <span class="px-1 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold">B2B</span><div class="font-mono text-[10px] text-slate-500">{{ $r['buyer_gstin'] }}</div>@endif</td>
                         <td class="px-2 text-right">{{ number_format($r['weight'], 3) }} g</td>
                         <td class="px-2 text-right">₹{{ $inr($r['taxable']) }}</td>
                         <td class="px-2 text-right">₹{{ $inr($r['cgst']) }}</td>

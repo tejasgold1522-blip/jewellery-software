@@ -22,15 +22,21 @@
         <div class="grid grid-cols-2 gap-2 py-2 border-b border-slate-300">
             <div>
                 <div class="text-slate-500">Billed to</div>
-                <div class="font-bold">{{ $invoice->customer->name ?? ($invoice->customer_name ?: 'Cash Customer') }}</div>
+                <div class="font-bold">{{ $invoice->billedToName() }}</div>
+                @if($invoice->isB2b())
+                    <div>GSTIN: <strong>{{ $invoice->buyer_gstin }}</strong></div>
+                    @if($invoice->buyer_address)<div>{{ $invoice->buyer_address }}</div>@endif
+                    @if($invoice->customer?->name && strcasecmp($invoice->customer->name, $invoice->buyer_name) !== 0)<div>Contact: {{ $invoice->customer->name }}</div>@endif
+                @endif
                 @if($invoice->customer?->phone)<div>Ph: {{ $invoice->customer->phone }}</div>@endif
-                @if($invoice->customer?->address)<div>{{ $invoice->customer->address }}</div>@endif
+                @if(!$invoice->isB2b() && $invoice->customer?->address)<div>{{ $invoice->customer->address }}</div>@endif
                 @if($invoice->customer?->pan_number)<div>PAN: {{ $invoice->customer->pan_number }}</div>@endif
             </div>
             <div class="text-right">
                 <div>Invoice No: <strong>{{ $invoice->invoice_no }}</strong></div>
                 <div>Date: {{ $invoice->billed_at->format('d-m-Y') }}</div>
                 <div>Supply: {{ $invoice->igst_amount > 0 ? 'Inter-state' : 'Intra-state' }}</div>
+                @if($invoice->isB2b() && $invoice->placeOfSupply())<div>Place of supply: {{ $invoice->placeOfSupply() }}</div>@endif
             </div>
         </div>
 

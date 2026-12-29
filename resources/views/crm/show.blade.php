@@ -15,6 +15,7 @@
         </div>
 
         <div class="border-t border-slate-100 pt-3 text-xs space-y-1">
+            @if($customer->gstin)<div><span class="text-slate-500">Company:</span> <strong>{{ $customer->company_name }}</strong> · GSTIN {{ $customer->gstin }}</div>@endif
             <div><span class="text-slate-500">PAN:</span> {{ $customer->pan_number ?? '-' }}</div>
             <div><span class="text-slate-500">DOB:</span> {{ $customer->dob?->format('d M Y') ?? '-' }}</div>
             <div><span class="text-slate-500">Anniversary:</span> {{ $customer->anniversary?->format('d M Y') ?? '-' }}</div>

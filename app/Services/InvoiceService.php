@@ -124,8 +124,14 @@ class InvoiceService
             $prefix = ($isGst ? 'INV-' : 'NG-') . $billedAt->format('Y') . '-';
             $invoiceNo = ReceivableAllocator::nextNumber(Invoice::class, 'invoice_no', $prefix);
 
+            // B2B: the buyer's GST number, company name and address are kept on the bill itself
+            $b2b = $isGst && \App\Support\Gstin::valid($request->input('buyer_gstin'));
+
             $invoice = Invoice::create([
                 'invoice_no' => $invoiceNo,
+                'buyer_gstin' => $b2b ? \App\Support\Gstin::clean($request->input('buyer_gstin')) : null,
+                'buyer_name' => $b2b ? $request->input('buyer_name') : null,
+                'buyer_address' => $b2b ? $request->input('buyer_address') : null,
                 'branch_id' => $request->branch_id,
                 'customer_id' => $customer?->id,
                 'salesperson_id' => $request->salesperson_id ?: $userId,

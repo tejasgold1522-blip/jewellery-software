@@ -9,6 +9,7 @@ use App\Models\MetalRate;
 use App\Services\AuditService;
 use App\Services\InvoiceService;
 use App\Services\JewelleryPriceCalculator;
+use App\Support\Gstin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -39,13 +40,16 @@ class QuickBillingController extends Controller
             }
         }
 
-        $customers = Customer::orderBy('name')->get(['id', 'name', 'phone']);
+        $customers = Customer::orderBy('name')->get(['id', 'name', 'phone', 'address', 'gstin', 'company_name']);
 
         return view('pos.quick', [
             'rates' => $rates,
             'purities' => self::PURITIES,
             'customers' => $customers,
             'customerMap' => $customers->pluck('name', 'phone'),
+            'companies' => $customers->filter(fn ($c) => $c->gstin)->map(fn ($c) => ['phone' => (string) $c->phone, 'gstin' => $c->gstin,
+                'company' => (string) $c->company_name, 'address' => (string) $c->address])->values(),
+            'shopState' => substr((string) Branch::find($branchId)?->gstin, 0, 2),
         ]);
     }
 
@@ -63,7 +67,20 @@ class QuickBillingController extends Controller
             fn ($p) => is_array($p) && (float) ($p['amount'] ?? 0) > 0
         ))]);
 
+        // B2B details count only on a tax invoice with "B2B bill" ticked
+        $b2b = $request->boolean('is_gst') && $request->boolean('is_b2b');
+        $request->merge($b2b
+            ? ['buyer_gstin' => Gstin::clean($request->input('buyer_gstin')), 'buyer_name' => trim((string) $request->input('buyer_name')), 'buyer_address' => trim((string) $request->input('buyer_address')) ?: null]
+            : ['buyer_gstin' => null, 'buyer_name' => null, 'buyer_address' => null]);
+
         $data = $request->validate([
+            'buyer_gstin' => [Rule::requiredIf($b2b), 'nullable', function ($attr, $value, $fail) {
+                if (!Gstin::valid($value)) {
+                    $fail('The GST number is not correct. Check all 15 characters.');
+                }
+            }],
+            'buyer_name' => [Rule::requiredIf($b2b), 'nullable', 'string', 'max:150'],
+            'buyer_address' => 'nullable|string|max:255',
             'payments' => 'array',
             'payments.*.method' => 'required|in:cash,upi,card,bank_transfer,cheque',
             'payments.*.amount' => 'required|numeric|gt:0',
@@ -95,6 +112,8 @@ class QuickBillingController extends Controller
             'items.*.mc_type' => 'required|in:per_gram,fixed',
             'items.*.mc_value' => 'nullable|numeric|min:0',
         ], [
+            'buyer_gstin.required' => 'Enter the GST number of the business.',
+            'buyer_name.required' => 'Enter the company name.',
             'items.*.weight.gt' => 'Enter the weight on every line.',
             'items.*.rate.gt' => 'Enter the rate per gram on every line.',
             'exchange.*.weight.gt' => 'Enter the weight of the old metal.',
@@ -140,7 +159,13 @@ class QuickBillingController extends Controller
         }
 
         $isGst = $request->boolean('is_gst');
-        $customer = $this->resolveCustomer($data['customer_phone'] ?? null, $data['customer_name'] ?? null);
+        $customer = $this->resolveCustomer($data['customer_phone'] ?? null, ($data['customer_name'] ?? null) ?: ($data['buyer_name'] ?? null));
+        if ($b2b) {
+            // No mobile typed: a company billed before is found by its GST number
+            $customer ??= Customer::where('gstin', $data['buyer_gstin'])->first();
+            $customer?->update(['gstin' => $data['buyer_gstin'], 'company_name' => $data['buyer_name']]
+                + ($data['buyer_address'] ? ['address' => $data['buyer_address']] : []));
+        }
 
         $items = array_map(fn ($row) => self::itemInput($row, $isGst), array_values($data['items']));
 

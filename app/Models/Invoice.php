@@ -38,6 +38,25 @@ class Invoice extends Model
         return $q->orderByRaw("date(invoices.billed_at) {$dir}")->orderBy('invoices.invoice_no', $dir)->orderBy('invoices.id', $dir);
     }
 
+    public function isB2b(): bool
+    {
+        return (string) $this->buyer_gstin !== '';
+    }
+
+    /** Name the bill is made out to: the company on a B2B bill, else the customer. */
+    public function billedToName(string $walkIn = 'Cash Customer'): string
+    {
+        return $this->buyer_name ?: ($this->customer->name ?? ($this->customer_name ?: $walkIn));
+    }
+
+    /** State the tax belongs to: the buyer's for IGST, else the shop's own. */
+    public function placeOfSupply(): string
+    {
+        $shop = $this->branch?->gstin;
+
+        return \App\Support\Gstin::state($this->gst_type === 'inter' ? $this->buyer_gstin : $shop);
+    }
+
     public function branch()
     {
         return $this->belongsTo(Branch::class);

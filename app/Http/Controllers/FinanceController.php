@@ -60,15 +60,22 @@ class FinanceController extends Controller
         $rows[] = ['GST SALES REPORT', '', Branch::main()?->name ?? config('app.name')];
         $rows[] = ['Period', \Carbon\Carbon::parse($g['from'])->format('d-m-Y') . ' to ' . \Carbon\Carbon::parse($g['to'])->format('d-m-Y')];
         $rows[] = [];
-        $rows[] = ['Invoice date', 'Invoice no', 'Branch', 'Branch GSTIN', 'Customer', 'Mobile', 'Supply type', 'HSN', 'Items',
+        $rows[] = ['Invoice date', 'Invoice no', 'Branch', 'Branch GSTIN', 'Customer', 'Mobile', 'Type', 'Buyer GSTIN', 'Place of supply', 'Supply type', 'HSN', 'Items',
             'Net weight (g)', 'Taxable value', 'GST rate %', 'CGST', 'SGST', 'IGST', 'Total GST', 'Round off', 'Invoice value', 'Old gold adjusted', 'Paid by'];
         foreach ($g['sales'] as $r) {
-            $rows[] = [$r['date']?->format('d-m-Y'), $r['invoice_no'], $r['branch'], $r['branch_gstin'], $r['customer'], $r['phone'], $supply($r['gst_type']),
+            $rows[] = [$r['date']?->format('d-m-Y'), $r['invoice_no'], $r['branch'], $r['branch_gstin'], $r['customer'], $r['phone'], $r['type'], $r['buyer_gstin'], $r['place'], $supply($r['gst_type']),
                 $r['hsn'], $r['items'], $w($r['weight']), $n($r['taxable']), $r['rates'], $n($r['cgst']), $n($r['sgst']), $n($r['igst']),
                 $n($r['gst']), $n($r['round']), $n($r['value']), $n($r['old_gold']), $r['paid_by']];
         }
-        $rows[] = ['TOTAL', $o['count'] . ' invoices', '', '', '', '', '', '', '', $w($o['weight']), $n($o['taxable']), '',
+        $rows[] = ['TOTAL', $o['count'] . ' invoices', '', '', '', '', '', '', '', '', '', '', $w($o['weight']), $n($o['taxable']), '',
             $n($o['cgst']), $n($o['sgst']), $n($o['igst']), $n($o['gst']), $n($o['round']), $n($o['value']), $n($o['old_gold']), ''];
+
+        $rows[] = [];
+        $rows[] = ['B2B / B2C SUMMARY'];
+        $rows[] = ['Type', 'Invoices', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Total GST', 'Invoice value'];
+        foreach (GstReturnData::byBuyerType($g['sales']) as $r) {
+            $rows[] = [$r['type'], $r['invoices'], $n($r['taxable']), $n($r['cgst']), $n($r['sgst']), $n($r['igst']), $n($r['gst']), $n($r['value'])];
+        }
 
         $rows[] = [];
         $rows[] = ['RATE-WISE SUMMARY'];
