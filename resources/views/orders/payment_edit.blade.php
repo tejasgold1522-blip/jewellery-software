@@ -35,7 +35,7 @@
             <input type="text" name="reference" maxlength="60" value="{{ old('reference', $payment->reference) }}" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-3 py-2"></label>
     </div>
     <div class="flex gap-2 pt-1">
-        <button name="print" value="1" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg">Save &amp; print receipt</button>
+        <button name="print" value="1" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg">Save &amp; print</button>
         <button class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 rounded-lg">Save only</button>
     </div>
 </form>

@@ -105,6 +105,12 @@
         if (!(+a.om.rate > 0)) return 'Enter the rate per gram of fine metal.';
         return oldMetal(a.om).amount < 1 ? 'The old metal value is too small.' : '';
     }
+    /** e.g. "Old Gold 12.500 g @ 67% = 9.143 g of 22K × ₹12,000/g", as the PC writes it */
+    function oldLine(p, metal, purity) {
+        if (p.method !== 'old_metal') return '';
+        const unit = p.om_metal === metal && p.om_calc && Math.abs(p.om_calc - 100) >= 0.005 ? purity : p.om_metal === 'Silver' ? '999 fine' : '24K fine';
+        return `Old ${p.om_metal} ${g(p.om_weight)} @ ${pct(p.om_purity)} = ${g(oldMetal({ weight: p.om_weight, purity: p.om_purity, rate: p.om_rate, calc: p.om_calc }).credited)} of ${unit} × ${inr(p.om_rate, 2)}/g`;
+    }
     const advancePayload = a => a.method === 'old_metal'
         ? { method: 'old_metal', reference: a.reference || null, om_metal: a.om.metal, om_weight: +a.om.weight, om_purity: +a.om.purity, om_rate: +a.om.rate, om_calc: +a.om.calc || null }
         : { method: a.method, reference: a.reference || null };
@@ -178,7 +184,7 @@
     function apply(o, e, ref) {
         const p = e.payload, on = dateOf(e.at);
         switch (e.type) {
-            case 'order.pay': o.payments.push({ no: e.result?.receipt || '', amount: p.amount || oldMetal({ weight: p.om_weight, purity: p.om_purity, rate: p.om_rate, calc: p.om_calc }).amount, method: p.method, date: on }); break;
+            case 'order.pay': o.payments.push({ no: e.result?.receipt || '', amount: p.amount || oldMetal({ weight: p.om_weight, purity: p.om_purity, rate: p.om_rate, calc: p.om_calc }).amount, method: p.method, date: on, ref: p.reference, old: oldLine(p, o.metal, o.purity) }); break;
             case 'order.assign':
                 o.items.forEach((it, i) => { if (p.item === 'all' || +p.item === i) it.karigar = ref(p.karigar); });
                 o.assigned = o.assigned || on;
@@ -208,7 +214,7 @@
             items: p.items.map(i => ({ name: i.name, weight: i.weight, notes: i.notes, karigar: null })), design: p.design_notes, stones: p.stone_details, rate: p.locked_rate, rate_type: p.rate_type,
             wastage: p.wastage_type === 'fixed' ? (p.wastage_g > 0 ? 'Wastage ' + g(p.wastage_g) : '') : (p.wastage_pct > 0 ? 'Wastage ' + pct(p.wastage_pct) : ''), making: p.making_charge, making_type: p.making_charge_type,
             estimate: p.estimated_amount, assigned: null, hallmark: null, hallmark_back: null, huid: null, photos: (e.photos || []).length, photoKeys: e.photos || [],
-            payments: p.advance > 0 ? [{ no: '', amount: p.advance, method: p.method, date: dateOf(e.at) }] : [], moves: [], samples: [], failed: e.status === 'failed' ? e.error : '',
+            payments: p.advance > 0 ? [{ no: '', amount: p.advance, method: p.method, date: dateOf(e.at), ref: p.reference, old: oldLine(p, p.metal_type, p.purity), booking: true }] : [], moves: [], samples: [], failed: e.status === 'failed' ? e.error : '',
         };
     }
     function view(snap, entries) {
@@ -291,11 +297,30 @@
             + o.moves.filter(m => m.karigar === k.id && m.type === 'issue').map(m => row(`Given ${day(m.date)} · ${pct(m.purity)}`, g(m.weight))).join('')
             + ['Gold', 'Silver'].filter(m => bal[m]).map(m => row(`${m} ${bal[m] > 0 ? 'with karigar' : 'to give'} (fine)`, g(Math.abs(bal[m])))).join(''));
     }
-    function orderSlip(o, shop) {
-        return thermal('Order ' + o.no, `<div class="c"><div class="big">${esc(shop.name)}</div>${esc(shop.phone ? 'Ph: ' + shop.phone : '')}</div><div class="d"></div><div class="c big">ORDER ${esc(o.no)}</div>${row('Date', day(o.date))}${row('Customer', o.name)}${row('Mobile', o.phone)}${o.due ? row('Delivery', day(o.due)) : ''}<div class="d"></div>`
-            + o.items.map(i => row(i.name, i.weight > 0 ? g(i.weight) : '')).join('') + row('Metal', o.metal + ' ' + o.purity) + '<div class="d"></div>' + row('Estimated total', inr(o.estimate), true)
-            + o.payments.map(p => row(`${day(p.date)} ${METHODS[p.method] || p.method}`, inr(p.amount))).join('') + row('Advance received', inr(o.advance)) + row('Balance (estimate)', inr(o.pending), true)
-            + `<div class="d"></div><div>1. The order will be given for work only after 70% of the estimated amount is paid as advance.<br>2.  ${o.rate_type === 'delivery' ? 'The metal rate of the day of delivery applies.' : 'The metal rate fixed on this order will not change if the market rate goes up or down.'}<br>3. Final amount is on the actual weight at delivery. The advance is adjusted in the final bill.</div>`);
+    const orderNo = o => [typeof o.id === 'string' ? 'Temporary No' : 'Order No', o.no];
+    const terms = o => ['The order will be given for work only after <b>70% of the estimated amount</b> is paid as advance.',
+        o.rate_type === 'delivery' ? "The gold / silver rate <b>on the day of delivery</b> will be charged. The rate and amount shown here are today's estimate only."
+            : `The gold / silver rate is <b>fixed at the time of ordering</b>${o.rate > 0 ? ` (${inr(o.rate, 2)}/g)` : ''} and will not change later, even if the market price goes up or down.`,
+        'Final amount is on the actual weight at delivery. The advance is adjusted in the final bill.'];
+    /** A5 order confirmation with the advance paid, one page, like the PC. Margins are in the page itself: Android may ignore @page ones. */
+    function orderA5(o, shop, photos) {
+        const r = (a, b, c = '') => `<div class="r ${c}"><span>${esc(a)}</span><span>${esc(b)}</span></div>`, many = o.items.length > 1, cut = s => { s = String(s || ''); return s.length > 300 ? s.slice(0, 300) + '...' : s; };
+        const older = o.payments.length > 4 ? o.payments.slice(0, -3) : [], last = o.payments.slice(older.length);
+        return `<!DOCTYPE html><meta charset="utf-8"><title>Order ${esc(o.no)}</title><style>@page{size:A5;margin:0}*{box-sizing:border-box;color:#000}body{margin:0;padding:8mm;width:148mm;font:11px/1.35 Arial,sans-serif}.c{text-align:center}.r{display:flex;justify-content:space-between;gap:8px}.r>:last-child{text-align:right;white-space:nowrap}h1{font-size:18px;margin:0;text-transform:uppercase}.b{font-weight:800}.m{font-size:13px;font-weight:800}.l{font-size:14px;font-weight:800}.s{border-bottom:1px solid #bbb;padding:6px 0}.tb .r{border-bottom:1px solid #ddd;padding:3px 0}.sum{width:72mm;flex:none;border:2px solid #000;padding:6px}.sum hr{border:0;border-top:1px solid #888;margin:4px 0}.t{margin-top:10px;border:1px solid #888;padding:6px;font-size:10px}.p{display:flex;gap:5px}.p img{width:20mm;height:20mm;object-fit:cover;border:1px solid #888}.pre{white-space:pre-line}.logo{display:block;margin:0 auto 4px;height:60px;max-width:220px;object-fit:contain}.g{border-top:1px solid #000;padding:3px 14px 0}</style>
+<div class="c" style="border-bottom:2px solid #000;padding-bottom:6px">${shop.logo ? `<img class="logo" src="${esc(shop.logo)}">` : ''}<h1>${esc(shop.name)}</h1>${esc(shop.place || shop.address)}${shop.phone ? '<br>Ph: ' + esc(shop.phone) : ''}<br><span class="b" style="display:inline-block;border:1px solid #000;padding:2px 10px;margin-top:5px;letter-spacing:1px">CUSTOM ORDER CONFIRMATION</span></div>
+<div class="r s"><div>Customer<br><span class="m">${esc(o.name)}</span><br>Ph: ${esc(o.phone)}</div><div>${orderNo(o)[0]}: <span class="m">${esc(o.no)}</span>${o.old_no ? `<br>Old bill No: <b>${esc(o.old_no)}</b>` : ''}<br>Order date: ${day(o.date)}${o.due ? `<br>Delivery by: <b>${day(o.due)}</b>` : ''}</div></div>
+<div class="s" style="display:flex;gap:10px"><div style="flex:1">${many ? `<div class="m">${o.items.length} items</div>` : ''}${o.items.map((i, n) => `<div class="r"><span><span class="${many ? 'b' : 'm'}">${many ? n + 1 + '. ' : ''}${esc(i.name)}</span>${i.notes ? ' - ' + esc(i.notes) : ''}</span><span>${many && i.weight > 0 ? g(i.weight) : ''}</span></div>`).join('')}<div class="b">${esc(o.metal + ' ' + o.purity)}</div>${o.design ? `<div class="pre">${esc(cut(o.design))}</div>` : ''}</div>${photos.length ? `<div class="p">${photos.slice(0, 3).map(p => `<img src="${esc(p)}">`).join('')}</div>` : ''}</div>
+<div style="display:flex;gap:10px;align-items:flex-start;margin-top:6px"><div class="tb" style="flex:1">${r(many ? 'Total approx. weight' : 'Approx. weight', o.weight > 0 ? g(o.weight) : '-')}${r(o.rate_type === 'delivery' ? 'Rate / g (today, final at delivery-day rate)' : 'Rate / g (fixed at ordering)', o.rate > 0 ? inr(o.rate, 2) : '-')}${r('Wastage', String(o.wastage || '-').replace(/^Wastage /, ''))}${r('Making charge', o.making > 0 ? inr(o.making, 2) + (o.making_type === 'fixed' ? ' (fixed)' : ' / g') : '-')}</div>
+<div class="sum">${r('Estimated amount', inr(o.estimate, 2), 'm')}${o.payments.length ? '<hr>' + (older.length ? r(older.length + ' earlier advances', inr(older.reduce((s, p) => s + p.amount, 0), 2)) : '') + last.map(p => `<div class="r"><span>${day(p.date)} · ${esc(p.old ? p.old.split(' = ')[0] : METHODS[p.method] || p.method)}${p.no ? '<br>' + esc(p.no) : ''}</span><span>${inr(p.amount, 2)}</span></div>`).join('') + r('Advance paid', inr(o.advance, 2), 'b') + '<hr>' + r('Balance (estimate)', inr(o.pending, 2), 'l') : ''}</div></div>
+<div class="t"><b>TERMS &amp; CONDITIONS</b>${terms(o).concat('Please bring this confirmation at delivery.').map((t, i) => `<div>${i + 1}. ${t}</div>`).join('')}</div>
+<div class="r" style="margin-top:34px"><span class="g">Customer signature</span><span class="g">For ${esc(shop.name)}</span></div><div class="c b" style="margin-top:8px">Thank you!</div>`;
+    }
+    /** Thermal receipt of an advance paid after booking. */
+    function advanceSlip(o, p) {
+        return thermal('Advance ' + (p.no || o.no), `<div class="c big">ESTIMATE</div><div class="c"><b>ORDER ADVANCE RECEIPT</b></div><div class="d"></div>${row(...orderNo(o))}${row('Date', day(p.date))}${row('Name', o.name)}${row('Mobile', o.phone)}<div class="d"></div>`
+            + o.items.map(i => row(i.name, '')).join('') + row('Metal', o.metal + ' ' + o.purity) + (o.due ? row('Delivery date', day(o.due)) : '')
+            + `<div class="box"><b>AMOUNT RECEIVED</b><div class="big" style="text-align:right">${inr(p.amount, 2)}</div>${p.no ? row('Receipt', p.no) : ''}${row('Mode', (METHODS[p.method] || p.method) + (p.ref ? ' · ' + p.ref : ''))}${p.old ? `<div>${esc(p.old)}</div>` : ''}</div>`
+            + `<div class="box">${row('Estimated amount', inr(o.estimate, 2))}${row('Advance paid', inr(o.advance, 2))}<div class="d"></div>${row('PENDING', inr(o.pending, 2), true)}</div><div class="d"></div>${terms(o).map((t, i) => `<div>${i + 1}. ${t}</div>`).join('')}<div class="c"><b>Thank you!</b></div>`);
     }
     const hallmarkSlip = o => thermal('Hallmark ' + o.no, `<div class="big">${esc(o.no)}<br>${esc(o.name)}<br>${esc(o.phone)}</div><div class="d"></div>${o.items.map(i => `<div class="big">${esc(i.name)}</div>`).join('')}`);
     /** Estimate (thermal, no shop name) or tax invoice (A5), from the bill as entered and the figures the PC returned. */
@@ -317,5 +342,5 @@
     }
 
     root.Core = { r2, r3, inr, g, pct, day, dateOf, clone, STATUS, METHODS, line, exAmount, totals, payAmount, paidTotal, gstinOk, billError, billPayload, estimate, oldMetal, advanceError, advancePayload, advanceAmount,
-        orderError, orderPayload, isOpen, signedFine, balance, karigarIds, notReceived, making, assignError, moveError, view, readyMessage, karigarMessage, jobSlip, orderSlip, hallmarkSlip, billSlip };
+        orderError, orderPayload, isOpen, signedFine, balance, karigarIds, notReceived, making, assignError, moveError, view, readyMessage, karigarMessage, jobSlip, orderA5, advanceSlip, hallmarkSlip, billSlip };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -16,13 +16,19 @@
             .sheet { box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
         }
     </style>
+    <style id="fit"></style>
 </head>
 <body class="bg-slate-200 text-slate-900 antialiased">
 @php
     $inr = fn ($v) => '₹' . \App\Support\Inr::format((float) $v, 2);
     $pct = fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
         $branch = $order->branch ?? \App\Models\Branch::main();
-    $lastPayment = $order->payments->sortByDesc('id')->first();
+    // Advances on this sheet: all of them, older ones added together so it stays on one page
+    $paid = $order->payments->sortBy('id')->values();
+    $older = $paid->count() > 4 ? $paid->slice(0, $paid->count() - 3) : collect();
+    $paidRows = $paid->slice($older->count());
+    $lastPayment = $paid->last();
+    $lastPayment = $lastPayment && $lastPayment->id !== $order->bookingAdvance()?->id ? $lastPayment : null;
     $photos = array_slice((array) $order->photos, 0, 3, true);
 @endphp
 
@@ -91,17 +97,31 @@
         @endif
     </div>
 
-    <table class="w-full mt-2 border-collapse">
+    <div class="flex items-start gap-3 mt-2">
+    <table class="flex-1 border-collapse">
         <tbody>
             <tr class="border-b border-slate-200"><td class="py-1">{{ count($order->itemList()) > 1 ? 'Total approx. weight' : 'Approx. weight' }}</td><td class="py-1 text-right font-semibold">{{ (float) $order->estimated_weight > 0 ? number_format($order->estimated_weight, 3) . ' g' : '—' }}</td></tr>
-            <tr class="border-b border-slate-200"><td class="py-1">{{ $order->rateOnDelivery() ? 'Rate / g (today — final at delivery-day rate)' : 'Rate / g (fixed at ordering)' }}</td><td class="py-1 text-right font-semibold">{{ (float) $order->locked_rate > 0 ? $inr($order->locked_rate) : '—' }}</td></tr>
+            <tr class="border-b border-slate-200"><td class="py-1">{{ $order->rateOnDelivery() ? 'Rate / g (today, final at delivery-day rate)' : 'Rate / g (fixed at ordering)' }}</td><td class="py-1 text-right font-semibold">{{ (float) $order->locked_rate > 0 ? $inr($order->locked_rate) : '—' }}</td></tr>
             <tr class="border-b border-slate-200"><td class="py-1">Wastage</td><td class="py-1 text-right font-semibold">{{ $order->wastageFixed() ? ((float) $order->wastage_g > 0 ? number_format($order->wastage_g, 3) . ' g (fixed)' : '—') : ((float) $order->wastage_pct > 0 ? $pct($order->wastage_pct) . '%' : '—') }}</td></tr>
             <tr class="border-b border-slate-200"><td class="py-1">Making charge</td><td class="py-1 text-right font-semibold">{{ (float) $order->making_charge > 0 ? $inr($order->making_charge) . ($order->making_charge_type === 'fixed' ? ' (fixed)' : ' / g') : '—' }}</td></tr>
         </tbody>
     </table>
 
-    <div class="mt-2 ml-auto w-[70mm] border-2 border-slate-800 p-2 text-[14px] font-extrabold flex justify-between">
-        <span>Estimated amount</span><span>{{ $inr($order->estimated_amount) }}</span>
+    <div class="w-[72mm] shrink-0 border-2 border-slate-800 p-2">
+        <div class="text-[13px] font-extrabold flex justify-between"><span>Estimated amount</span><span>{{ $inr($order->estimated_amount) }}</span></div>
+        @if($paid->isNotEmpty())
+            <div class="border-t border-slate-400 my-1"></div>
+            @if($older->isNotEmpty())
+                <div class="flex justify-between gap-2"><span>{{ $older->count() }} earlier advances</span><span>{{ $inr($older->sum('amount')) }}</span></div>
+            @endif
+            @foreach($paidRows as $p)
+                <div class="flex justify-between gap-2"><span>{{ $p->paid_at->format('d-m-Y') }} · {{ $p->isOldMetal() ? $p->oldMetalShort() : ($methods[$p->method] ?? $p->method) }}<br>{{ $p->receipt_no }}</span><span class="whitespace-nowrap">{{ $inr($p->amount) }}</span></div>
+            @endforeach
+            <div class="font-extrabold text-[12px] flex justify-between"><span>Advance paid</span><span>{{ $inr($order->advanceTotal()) }}</span></div>
+            <div class="border-t border-slate-400 my-1"></div>
+            <div class="text-[14px] font-extrabold flex justify-between"><span>Balance (estimate)</span><span>{{ $inr($order->pendingAmount()) }}</span></div>
+        @endif
+    </div>
     </div>
 
     <div class="mt-3 border border-slate-400 rounded p-2 text-[10px] leading-snug">
@@ -116,22 +136,35 @@
         <div>4. Please bring this confirmation at delivery.</div>
     </div>
 
-    <div class="mt-4 flex items-end justify-between">
+    <div class="mt-4 flex items-end justify-between gap-3">
         <div>
             <div class="barcode">{!! \App\Support\Barcode128::svg($order->order_no, 2, 40) !!}</div>
             <div class="font-bold text-center">{{ $order->order_no }}</div>
         </div>
         <div class="text-center">
-            <div class="border-t border-slate-800 pt-1 px-4">Customer signature</div>
+            <div class="border-t border-slate-800 pt-1 px-2 whitespace-nowrap">Customer signature</div>
         </div>
         <div class="text-center">
-            <div class="border-t border-slate-800 pt-1 px-4">For {{ $businessName }}</div>
+            <div class="border-t border-slate-800 pt-1 px-2">For {{ $businessName }}</div>
         </div>
     </div>
     <div class="text-center font-bold mt-3">Thank you!</div>
 </div>
 
 <script>
+    // A long order is made smaller so it always prints on one A5 page (194mm inside the margins)
+    function fitPage() {
+        const s = document.querySelector('.sheet'), room = 192 * 96 / 25.4, old = s.style.cssText;
+        let k = 1;
+        for (let i = 0; i < 12; i++) {
+            s.style.cssText = `min-height:0;padding:0;border:0;width:${132 / k}mm`;
+            if (s.offsetHeight * k <= room) break;
+            k -= 0.04;
+        }
+        s.style.cssText = old;
+        document.getElementById('fit').textContent = k < 1 ? `@media print { .sheet { zoom: ${k}; width: ${132 / k}mm } }` : '';
+    }
+    window.addEventListener('load', fitPage);
     document.addEventListener('keydown', (e) => {
         if (e.key === 'F2') { e.preventDefault(); document.getElementById('back').click(); }
     });

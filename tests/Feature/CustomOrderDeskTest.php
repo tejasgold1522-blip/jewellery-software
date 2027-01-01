@@ -79,7 +79,7 @@ class CustomOrderDeskTest extends TestCase
         $this->assertEquals(20000, $order->advanceTotal());
         $this->assertEquals(55000, $order->pendingAmount());
 
-        // Order confirmation is A5 with photos and only the estimated total (fits one page)
+        // Order confirmation is A5 with photos and the booking advance on the same sheet
         $payment = $order->payments->first();
         $this->get(route('orders.receipt', $order->id))->assertOk()
             ->assertSee('size: A5', false)
@@ -87,10 +87,23 @@ class CustomOrderDeskTest extends TestCase
             ->assertSee('Bridal necklace')
             ->assertSee(route('orders.photo', [$order->id, 0]), false)
             ->assertSee('Estimated amount')->assertSee('75,000.00')
-            ->assertDontSee('BALANCE')->assertDontSee('Advance paid')
+            ->assertSee('Advance paid')->assertSee($payment->receipt_no)->assertSee('20,000.00')->assertSee('Balance (estimate)')->assertSee('55,000.00')
+            ->assertDontSee('(thermal)')
             ->assertDontSee('GSTIN');
 
-        // Each advance prints on thermal
+        // The booking advance reprints on A5; only a later one has a thermal receipt
+        $this->assertSame($payment->id, $order->bookingAdvance()?->id);
+        $this->travel(2)->days();
+        $this->post(route('orders.pay', $order->id), ['amount' => 5000, 'method' => 'cash']);
+        $later = $order->fresh()->payments->last();
+        $this->get(route('orders.show', $order->id))->assertSee('A5 confirmation')
+            ->assertSee(route('orders.receipt', [$order->id, 'payment' => $later->id]), false)
+            ->assertDontSee(route('orders.receipt', [$order->id, 'payment' => $payment->id]), false);
+        $this->get(route('orders.receipt', $order->id))->assertSee("Advance receipt {$later->receipt_no} (thermal)")->assertSee('25,000.00')->assertSee('50,000.00');
+        $this->delete(route('orders.payments.destroy', [$order->id, $later->id]));
+        $this->travelBack();
+
+        // Thermal receipt of one advance
         $this->get(route('orders.receipt', [$order->id, 'payment' => $payment->id]))->assertOk()
             ->assertSee('size: 80mm', false)
             ->assertSee('ORDER ADVANCE RECEIPT')
@@ -176,7 +189,7 @@ class CustomOrderDeskTest extends TestCase
         // Amount, mode, date and reference; the receipt number stays
         $day = now()->subDays(3)->toDateString();
         $this->put($save, ['amount' => 25000, 'method' => 'cash', 'reference' => 'Slip 9', 'paid_on' => $day, 'print' => 1])
-            ->assertRedirect(route('orders.receipt', ['order' => $order->id, 'payment' => $p->id, 'autoprint' => 1]));
+            ->assertRedirect(route('orders.receipt', ['order' => $order->id, 'autoprint' => 1]));          // booking advance: on the A5 sheet
         $new = $p->fresh();
         $this->assertSame([$p->receipt_no, 'cash', 'Slip 9', $day], [$new->receipt_no, $new->method, $new->reference, $new->paid_at->toDateString()]);
         $this->assertSame($p->paid_at->format('H:i:s'), $new->paid_at->format('H:i:s'));

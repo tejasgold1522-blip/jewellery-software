@@ -525,8 +525,11 @@ class CustomOrderController extends Controller
             return [$order, $payment];
         });
 
+        $order->load('payments');
+        $booking = $order->bookingAdvance()?->id === $payment->id;
+
         return redirect($request->boolean('print')
-            ? $this->route('receipt', ['order' => $order->id, 'payment' => $payment->id, 'autoprint' => 1])
+            ? $this->route('receipt', ['order' => $order->id] + ($booking ? [] : ['payment' => $payment->id]) + ['autoprint' => 1])
             : $this->route('show', $order->id))->with('success', "Receipt {$payment->receipt_no} updated.");
     }
 
@@ -587,7 +590,7 @@ class CustomOrderController extends Controller
         return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, max-age=86400']);
     }
 
-    /** A5 order confirmation, or the thermal receipt of one advance payment. */
+    /** A5 order confirmation with the advance paid, or the thermal receipt of one later advance. */
     public function receipt(int $order, Request $request)
     {
         $order = CustomOrder::with(['customer', 'payments', 'branch'])->findOrFail($order);
@@ -595,7 +598,7 @@ class CustomOrderController extends Controller
             ? $order->payments->firstWhere('id', (int) $request->query('payment'))
             : null;
 
-        // Order confirmation prints on A5; each advance payment gets its own thermal receipt
+        // Confirmation with the booking advance prints on A5; each later advance gets its own thermal receipt
         return view($payment ? 'orders.receipt' : 'orders.confirmation', [
             'order' => $order,
             'payment' => $payment,

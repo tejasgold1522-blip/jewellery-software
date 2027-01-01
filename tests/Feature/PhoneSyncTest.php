@@ -109,6 +109,15 @@ class PhoneSyncTest extends TestCase
         $this->assertSame([$order->order_no, 'ready', 1, 2, 2], [$snap['no'], $snap['status'], $snap['photos'], count($snap['items']), count($snap['payments'])]);
         $this->assertContains('Phone Karigar', array_column($res['snapshot']['karigars'], 'name'));
         $this->assertSame(self::PNG, $this->sync(['photo' => ['order' => $order->id, 'index' => 0]])['photo']);
+        $this->assertSame([true, false], array_column($snap['payments'], 'booking'));     // first on the A5 sheet, later one on thermal
+
+        // Shop logo for the phone's A5 print
+        Storage::fake('public');
+        $this->assertNull($this->sync(['photo' => ['logo' => true]])['photo']);
+        Storage::disk('public')->put('branding/l.png', base64_decode(self::PNG));
+        \App\Models\Setting::set('logo_path', 'branding/l.png');
+        $this->assertNotSame('', $this->sync(['snapshot' => true])['snapshot']['shop']['logo']);
+        $this->assertSame(self::PNG, $this->sync(['photo' => ['logo' => true]])['photo']);
 
         // Sending the same entry again (reply lost on the way) adds nothing
         $count = CustomOrder::count();

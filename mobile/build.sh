@@ -10,7 +10,7 @@ export JAVA_HOME="$JDK"; J="$JDK/bin"
 rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/dex"
 "$BT/aapt2.exe" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2.exe" link -I "$AJ" --manifest AndroidManifest.xml -A assets -o "$OUT/app.apk" "$OUT/res.zip"
-"$J/javac.exe" -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$AJ;$BT/core-lambda-stubs.jar" -d "$OUT/classes" java/in/jewelerp/shop/*.java
+"$J/javac.exe" -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$AJ;$BT/core-lambda-stubs.jar" -d "$OUT/classes" java/in/jewelerp/shop/*.java java/android/print/*.java
 "$J/jar.exe" cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$J/java.exe" -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 26 --lib "$AJ" --output "$OUT/dex" "$OUT/classes.jar"
 (cd "$OUT/dex" && "$J/jar.exe" uf ../app.apk classes.dex)

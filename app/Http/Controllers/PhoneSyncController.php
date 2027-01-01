@@ -127,8 +127,12 @@ class PhoneSyncController extends Controller
         if (isset($data['photo'])) {
             $order = CustomOrder::find((int) ($data['photo']['order'] ?? 0));
             $path = ((array) $order?->photos)[(int) ($data['photo']['index'] ?? 0)] ?? null;
-            $reply['photo'] = $path && Storage::disk('local')->exists($path) ? base64_encode(Storage::disk('local')->get($path)) : null;
-            $reply['mime'] = $reply['photo'] ? Storage::disk('local')->mimeType($path) : null;
+            $disk = Storage::disk('local');
+            if (!empty($data['photo']['logo'])) {
+                [$disk, $path] = [Storage::disk('public'), \App\Models\Setting::get('logo_path')];
+            }
+            $reply['photo'] = $path && $disk->exists($path) ? base64_encode($disk->get($path)) : null;
+            $reply['mime'] = $reply['photo'] ? $disk->mimeType($path) : null;
         }
         if (!empty($data['snapshot'])) {
             $reply['snapshot'] = Snapshot::build($user);

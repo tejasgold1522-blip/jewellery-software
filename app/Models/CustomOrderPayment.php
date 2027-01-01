@@ -46,6 +46,12 @@ class CustomOrderPayment extends Model
             . number_format($this->creditedWeight(), 3) . ' g of ' . $this->creditedUnit() . ' × ₹' . \App\Support\Inr::format((float) $this->metal_rate, 2) . '/g';
     }
 
+    /** e.g. "Old Gold 12.500 g @ 67%" */
+    public function oldMetalShort(): string
+    {
+        return \Illuminate\Support\Str::before($this->oldMetalLine(), ' = ');
+    }
+
     public function order()
     {
         return $this->belongsTo(CustomOrder::class, 'custom_order_id');

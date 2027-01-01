@@ -33,6 +33,7 @@ class Snapshot
             'shop' => [
                 'name' => Setting::get('business_name') ?: ($branch->name ?? config('app.name')), 'phone' => (string) $branch?->phone,
                 'address' => (string) $branch?->address, 'gstin' => (string) $branch?->gstin, 'invite' => Setting::communityInvite(),
+                'place' => implode(', ', array_filter([$branch?->address, $branch?->city, $branch?->state])), 'logo' => self::logoVersion(),
             ],
             'rates' => $rates,
             'purities' => QuickBillingController::PURITIES,
@@ -52,8 +53,19 @@ class Snapshot
         ];
     }
 
+    /** Changes when the shop changes its logo; the phone then asks for the new picture once. */
+    public static function logoVersion(): string
+    {
+        $path = (string) Setting::get('logo_path');
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+
+        return $path && $disk->exists($path) ? md5($path . $disk->lastModified($path)) : '';
+    }
+
     private static function order(CustomOrder $o): array
     {
+        $booking = $o->bookingAdvance()?->id;
+
         return [
             'id' => $o->id, 'no' => $o->order_no, 'old_no' => $o->old_bill_no, 'name' => (string) $o->customer?->name, 'phone' => (string) $o->customer?->phone,
             'date' => $o->orderDate()->toDateString(), 'due' => $o->expected_delivery?->toDateString(), 'status' => $o->status,
@@ -65,7 +77,8 @@ class Snapshot
             'estimate' => (float) $o->estimated_amount, 'assigned' => $o->assigned_at?->toDateString(),
             'hallmark' => $o->hallmark_sent_at?->toDateString(), 'hallmark_back' => $o->hallmark_back_at?->toDateString(), 'huid' => $o->huid,
             'photos' => count((array) $o->photos),
-            'payments' => $o->payments->map(fn ($p) => ['no' => $p->receipt_no, 'amount' => (float) $p->amount, 'method' => $p->method, 'date' => $p->paid_at?->toDateString()])->values()->all(),
+            'payments' => $o->payments->sortBy('id')->map(fn ($p) => ['no' => $p->receipt_no, 'amount' => (float) $p->amount, 'method' => $p->method, 'date' => $p->paid_at?->toDateString(),
+                'ref' => $p->reference, 'old' => $p->oldMetalLine(), 'booking' => $p->id === $booking])->values()->all(),
             'moves' => $o->metalMoves->map(fn ($m) => ['no' => $m->voucher_no, 'type' => $m->type, 'karigar' => $m->karigar_id, 'item' => $m->item_index, 'metal' => $m->metal_type,
                 'form' => $m->form, 'weight' => (float) $m->weight, 'stone' => (float) $m->stone_weight, 'purity' => (float) $m->purity_pct, 'signed' => round($m->signedFine(), 7),
                 'labour' => (float) $m->labour_charge, 'date' => \Illuminate\Support\Carbon::parse($m->moved_at)->toDateString()])->values()->all(),

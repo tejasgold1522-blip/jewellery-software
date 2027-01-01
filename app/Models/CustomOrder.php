@@ -405,6 +405,12 @@ class CustomOrder extends Model
         ]) . Setting::communityInvite();
     }
 
+    /** The advance taken while booking: it prints on the A5 confirmation; only later advances get a thermal receipt. */
+    public function bookingAdvance(): ?CustomOrderPayment
+    {
+        return $this->payments->sortBy('id')->take(1)->first(fn ($p) => $this->created_at->diffInSeconds($p->created_at, true) <= 10);
+    }
+
     public function pendingAmount(): float
     {
         return max(0, round((float) $this->estimated_amount - $this->advanceTotal(), 2));

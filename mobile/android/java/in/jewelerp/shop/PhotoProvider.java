@@ -11,7 +11,7 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Hands single photos to the camera app and to WhatsApp, only for the address this app gives them. */
+/** Hands single photos and print PDFs to the camera app, WhatsApp and printing apps, only for the address this app gives them. */
 public final class PhotoProvider extends ContentProvider {
     static File folder(Context c) {
         File d = new File(c.getCacheDir(), "photos");
@@ -23,7 +23,7 @@ public final class PhotoProvider extends ContentProvider {
 
     private File file(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        if (name == null || !name.matches("[A-Za-z0-9_-]{1,80}\\.jpg")) throw new FileNotFoundException();
+        if (name == null || !name.matches("[A-Za-z0-9_-]{1,100}\\.(jpg|pdf)")) throw new FileNotFoundException();
         return new File(folder(getContext()), name);
     }
 
@@ -33,7 +33,7 @@ public final class PhotoProvider extends ContentProvider {
         return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.parseMode(mode));
     }
 
-    @Override public String getType(Uri uri) { return "image/jpeg"; }
+    @Override public String getType(Uri uri) { return String.valueOf(uri.getLastPathSegment()).endsWith(".pdf") ? "application/pdf" : "image/jpeg"; }
 
     @Override public Cursor query(Uri uri, String[] projection, String sel, String[] args, String sort) {
         String[] cols = projection != null ? projection : new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE };

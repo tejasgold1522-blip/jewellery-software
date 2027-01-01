@@ -1,6 +1,7 @@
 package in.jewelerp.shop;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -12,6 +13,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.print.PdfFile;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.MediaStore;
@@ -166,7 +168,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String keys(String prefix) { return new JSONArray(java.util.Arrays.asList(store.keys(prefix))).toString(); }
         @JavascriptInterface public boolean paired() { return prefs.contains("secret"); }
         @JavascriptInterface public boolean hasLock() { return phoneHasLock(); }
-        @JavascriptInterface public String version() { return "1.0"; }
+        @JavascriptInterface public String version() { return "1.1"; }
 
         @JavascriptInterface public void pair(final String id, final String code, final String address) {
             net.execute(() -> {
@@ -228,12 +230,38 @@ public final class MainActivity extends Activity {
                         PrintAttributes a = new PrintAttributes.Builder()
                                 .setMediaSize(thermal ? new PrintAttributes.MediaSize("roll80", "80 mm roll", 3150, Math.max(3200, (int) (heightMm * 39.37))) : PrintAttributes.MediaSize.ISO_A5)
                                 .setMinMargins(PrintAttributes.Margins.NO_MARGINS).setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME).build();
-                        ((PrintManager) getSystemService(Context.PRINT_SERVICE)).print(name, v.createPrintDocumentAdapter(name), a);
+                        new AlertDialog.Builder(MainActivity.this).setTitle("Print " + name)
+                                .setItems(new String[] { "Choose a printing app", "Android printer / save as PDF" }, (d, which) -> {
+                                    if (which == 0) printInApp(v, name, a); else printHere(v, name, a);
+                                }).setNegativeButton("Cancel", null).show();
                     }
                 });
                 printing.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
             });
         }
+    }
+
+    private void printHere(WebView v, String name, PrintAttributes a) {
+        ((PrintManager) getSystemService(Context.PRINT_SERVICE)).print(name, v.createPrintDocumentAdapter(name), a);
+    }
+
+    /** Gives the sheet as a PDF to a printing app the user picks; if the PDF can't be made, Android's own print screen opens. */
+    private void printInApp(WebView v, String name, PrintAttributes a) {
+        File[] old = PhotoProvider.folder(this).listFiles((dir, n) -> n.endsWith(".pdf"));
+        if (old != null) for (File f : old) if (f.lastModified() < System.currentTimeMillis() - 60 * 60 * 1000) f.delete();
+        final File pdf = new File(PhotoProvider.folder(this), name.replaceAll("[^A-Za-z0-9-]+", "_") + "_" + System.currentTimeMillis() + ".pdf");
+        PrintAttributes full = new PrintAttributes.Builder().setMediaSize(a.getMediaSize()).setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .setColorMode(PrintAttributes.COLOR_MODE_COLOR).setResolution(new PrintAttributes.Resolution("pdf", "pdf", 600, 600)).build();
+        try {
+            PdfFile.save(v.createPrintDocumentAdapter(name), full, pdf, ok -> runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (!ok) { printHere(v, name, a); return; }
+                Uri uri = PhotoProvider.uri(pdf);
+                Intent i = new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.setClipData(ClipData.newRawUri("", uri));
+                startActivity(Intent.createChooser(i, "Print with"));
+            }));
+        } catch (Throwable t) { printHere(v, name, a); }
     }
 
     private void open(Intent i) {

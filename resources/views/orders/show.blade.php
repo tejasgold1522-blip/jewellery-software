@@ -178,7 +178,7 @@
                             <td>{{ $methods[$p->method] ?? $p->method }}{{ $p->reference ? ' · ' . $p->reference : '' }}
                                 @if($p->isOldMetal())<div class="text-[11px] text-amber-800">{{ $p->oldMetalLine() }}</div>@endif</td>
                             <td class="text-right font-semibold">₹{{ $inr($p->amount, 2) }}</td>
-                            <td class="text-right whitespace-nowrap">@if($order->isOpen())<a href="{{ route($rp . 'payments.edit', [$order->id, $p->id]) }}" class="text-amber-700 hover:underline text-xs mr-2">✏️ Edit</a>@endif<a href="{{ route($rp . 'receipt', [$order->id, 'payment' => $p->id]) }}" class="text-indigo-600 hover:underline text-xs">🖨️ Reprint</a>
+                            <td class="text-right whitespace-nowrap">@if($order->isOpen())<a href="{{ route($rp . 'payments.edit', [$order->id, $p->id]) }}" class="text-amber-700 hover:underline text-xs mr-2">✏️ Edit</a>@endif @if($order->bookingAdvance()?->id === $p->id)<a href="{{ route($rp . 'receipt', $order->id) }}" class="text-indigo-600 hover:underline text-xs">🖨️ A5 confirmation</a>@else<a href="{{ route($rp . 'receipt', [$order->id, 'payment' => $p->id]) }}" class="text-indigo-600 hover:underline text-xs">🖨️ Thermal</a>@endif
                                 @if($order->isOpen())
                                     <form action="{{ route($rp . 'payments.destroy', [$order->id, $p->id]) }}" method="POST" class="inline ml-2" onsubmit="return confirm('Delete advance receipt {{ $p->receipt_no }} of ₹{{ $inr($p->amount, 2) }}? This cannot be undone.')">
                                         @csrf

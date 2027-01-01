@@ -205,10 +205,20 @@
         print(name, html, a5) {
             // Height of the slip, so the roll stops after it
             const f = document.createElement('iframe'); f.style.cssText = 'position:absolute;left:-9999px;width:272px;height:10px;border:0'; f.srcdoc = html;
-            f.onload = () => { setTimeout(() => { const h = f.contentDocument.documentElement.scrollHeight; f.remove(); N.print(name, html, !a5, Math.ceil(h / 96 * 25.4) + 8); }, 150); };
+            if (a5 === 'fit') f.style.width = '148mm';
+            f.onload = () => { setTimeout(() => {
+                if (a5 === 'fit') {
+                    // A long order is made smaller so it stays on one A5 page
+                    const b = f.contentDocument.body, room = 208 * 96 / 25.4; let k = 1;
+                    for (let i = 0; i < 12 && b.offsetHeight * k > room; i++) { k -= 0.04; b.style.width = 148 / k + 'mm'; }
+                    f.remove();
+                    return N.print(name, k < 1 ? html.replace('</style>', `body{zoom:${k};width:${148 / k}mm}</style>`) : html, false, 210);
+                }
+                const h = f.contentDocument.documentElement.scrollHeight; f.remove(); N.print(name, html, !a5, Math.ceil(h / 96 * 25.4) + 8); }, 150); };
             document.body.appendChild(f);
         },
-        printOrder() { const o = this.order; this.print('Order ' + o.no, C.orderSlip(o, this.shop)); },
+        printOrder() { const o = this.order; this.print('Order ' + o.no, C.orderA5(o, Object.assign({}, this.shop, { logo: load('logo', {}).url }), this.picList()), 'fit'); },
+        printAdvance(p) { this.print('Advance ' + (p.no || this.order.no), C.advanceSlip(this.order, p)); },
         printJob(k) { const o = this.order; this.print('Job ' + o.no, C.jobSlip(o, k, this.picList())); },
         printHallmark() { const o = this.order; this.print('Hallmark ' + o.no, C.hallmarkSlip(o)); },
 
@@ -291,6 +301,7 @@
                 snap = r.snapshot; save('snapshot', snap);
                 known.forEach(e => { if (!e.inSnap) { e.inSnap = true; save(e.key, e); } });
                 this.prune(); this.refresh(); this.fillRates();
+                await this.getLogo();
                 if (!quiet) this.toast('Synced with the PC');
             } catch (e) {
                 this.refresh();
@@ -299,6 +310,19 @@
             }
             this.syncing = '';
             if (this.again) { this.again = false; this.sync(true); }
+        },
+        /** Shop logo for the A5 print, fetched once and made small; printing works without it. */
+        async getLogo() {
+            const want = snap.shop.logo || '';
+            if (load('logo', {}).v === want) return;
+            try {
+                let url = '';
+                if (want) {
+                    const r = await ask('sync', JSON.stringify({ version: N.version(), photo: { logo: true } }));
+                    if (r.photo) url = await shrink(new Blob([Uint8Array.from(atob(r.photo), c => c.charCodeAt(0))], { type: r.mime }), 500);
+                }
+                save('logo', { v: want, url });
+            } catch (e) { /* asked for again at the next sync */ }
         },
         /** Entries safely on the PC are kept 60 days, then removed from the phone. */
         prune() {
@@ -322,11 +346,11 @@
     });
 
     /** Photo made smaller for sending: longest side 1280, JPEG. */
-    async function shrink(file) {
+    async function shrink(file, max = 1280) {
         const url = URL.createObjectURL(file);
         try {
             const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
-            const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+            const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
             c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
             const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
             return c.toDataURL('image/jpeg', 0.78);
