@@ -3,6 +3,9 @@
 @section('header', 'Phone App')
 
 @section('content')
+@unless($online)
+    <div class="mb-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-4 py-3 text-sm">Phones can't connect right now: the phone sync did not start on this PC. Refresh this page; if it stays, close JewelERP and open it again from the desktop shortcut.</div>
+@endunless
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 text-sm">
     <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
         <h2 class="font-bold text-slate-800">1. Install the app on the phone</h2>

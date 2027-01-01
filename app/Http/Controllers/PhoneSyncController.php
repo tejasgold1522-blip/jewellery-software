@@ -30,6 +30,7 @@ class PhoneSyncController extends Controller
         abort_unless(Auth::user()->role === 'admin', 403);
 
         return view('settings.phone', [
+            'online' => \App\Services\PhoneSync\PhoneServer::ensure(),
             'pairing' => $this->pairing(),
             'phones' => Phone::with('user')->withCount(['entries as done_count' => fn ($q) => $q->where('status', 'done')])->whereNull('revoked_at')->latest('last_seen_at')->get(),
             'failed' => PhoneEntry::with('phone')->where('status', 'failed')->latest('updated_at')->take(20)->get(),
