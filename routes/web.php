@@ -199,6 +199,9 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::put('/profile', [ProfileController::class, 'update'])->middleware('throttle:10,1')->name('profile.update');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:10,1')->name('profile.password');
 
+    Route::get('/phone-app', [\App\Http\Controllers\PhoneSyncController::class, 'index'])->name('phone.index');
+    Route::post('/phone-app/pairing', [\App\Http\Controllers\PhoneSyncController::class, 'startPairing'])->name('phone.pairing');
+    Route::delete('/phone-app/phones/{phone}', [\App\Http\Controllers\PhoneSyncController::class, 'revoke'])->name('phone.revoke');
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
     Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
 });

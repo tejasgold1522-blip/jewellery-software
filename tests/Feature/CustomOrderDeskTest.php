@@ -71,7 +71,7 @@ class CustomOrderDeskTest extends TestCase
     {
         $order = $this->book();
 
-        $this->assertMatchesRegularExpression('/^CO-2026-\d{4}$/', $order->order_no);
+        $this->assertMatchesRegularExpression('/^CO-' . date('Y') . '-\d{4}$/', $order->order_no);
         $this->assertSame('Order Customer', $order->customer->name);
         $this->assertCount(1, $order->photos);
         Storage::disk('local')->assertExists($order->photos[0]);
@@ -337,7 +337,7 @@ class CustomOrderDeskTest extends TestCase
         $this->assertEquals(11.163, $order->inOrderPurity(10.225));
 
         $issue = $order->metalMoves->first();
-        $this->assertMatchesRegularExpression('/^MI-2026-\d{4}$/', $issue->voucher_no);
+        $this->assertMatchesRegularExpression('/^MI-' . date('Y') . '-\d{4}$/', $issue->voucher_no);
         $this->get(route('orders.voucher', [$order->id, $issue->id]))->assertOk()
             ->assertSee('METAL ISSUE TO KARIGAR')->assertSee('Karigar Salim')->assertSee('99.5%')->assertSee('4.975 g')->assertSee('22K (91.6%)')->assertSee('5.431 g')->assertDontSee('10.225 g')
             ->assertSee('Karigar sign');
