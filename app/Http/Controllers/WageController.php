@@ -190,7 +190,7 @@ class WageController extends Controller
         ], ['phone.regex' => 'Enter a 10-digit mobile number.']);
     }
 
-    /** The week's sheet with a signature column, on A4. */
+    /** The week's sheet with a signature column, on A5. */
     public function register(Request $request)
     {
         $request->validate(['week' => 'nullable|date']);

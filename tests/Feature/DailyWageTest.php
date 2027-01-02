@@ -59,7 +59,7 @@ class DailyWageTest extends TestCase
 
         $this->get(route('wages.print', ['ids' => "{$a->id},{$b->id}"]))->assertOk()->assertSee('WAGE PAYMENT VOUCHER')->assertSee('3,000.00')->assertSee('2,500.00')
             ->assertSee('02-01-2027')->assertSee('Employee signature')->assertSee('Authorised signature')->assertSee('Shop seal');
-        $this->get(route('wages.register', ['week' => '2026-12-30']))->assertOk()->assertSee('Employee One')->assertSee('5,500')->assertDontSee('Sun<', false);
+        $this->get(route('wages.register', ['week' => '2026-12-30']))->assertOk()->assertSee('size: A5 landscape', false)->assertSee('Employee One')->assertSee('5,500')->assertDontSee('Sun<', false);
         $this->get(route('wages.index'))->assertOk()->assertSee('WV-2027-0001');
 
         // Paid days can't be changed or paid twice

@@ -29,7 +29,7 @@
             <form method="GET" action="{{ route('wages.index') }}"><input type="date" name="week" max="{{ $today }}" value="{{ $week[0] }}" onchange="this.value && this.form.submit()" aria-label="Go to the week of a date" class="border border-slate-300 rounded-lg px-2 py-1.5"></form>
         </div>
         <div class="flex gap-2">
-            <a href="{{ route('wages.register', ['week' => $week[0]]) }}" class="bg-slate-800 text-white font-semibold px-4 py-2 rounded-lg">🖨️ Print week sheet (A4)</a>
+            <a href="{{ route('wages.register', ['week' => $week[0]]) }}" class="bg-slate-800 text-white font-semibold px-4 py-2 rounded-lg">🖨️ Print week sheet (A5)</a>
             <a href="{{ route('wages.vouchers') }}" class="bg-slate-800 text-white font-semibold px-4 py-2 rounded-lg">🧾 All vouchers</a>
         </div>
     </div>
