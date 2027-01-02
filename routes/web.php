@@ -184,6 +184,20 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
     Route::post('/staff', [AdminBranchController::class, 'storeStaff'])->name('admin.staff.store');
     Route::delete('/staff/{user}', [AdminBranchController::class, 'destroyStaff'])->name('admin.staff.destroy');
     Route::post('/staff/attendance', [AdminBranchController::class, 'markAttendance'])->name('admin.attendance');
+
+    // Daily-wage employees: weekly attendance, payment and vouchers
+    Route::prefix('wages')->name('wages.')->controller(\App\Http\Controllers\WageController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'save')->name('save');
+        Route::get('/register', 'register')->name('register');
+        Route::get('/vouchers', 'vouchers')->name('vouchers');
+        Route::get('/vouchers/print', 'printVouchers')->name('print');
+        Route::post('/vouchers/{voucher}/cancel', 'cancel')->name('cancel');
+        Route::get('/vouchers/{voucher}/signed', 'signed')->name('signed');
+        Route::post('/vouchers/{voucher}/signed', 'storeSigned')->name('signed.store');
+        Route::post('/workers', 'storeWorker')->name('workers.store');
+        Route::put('/workers/{worker}', 'updateWorker')->name('workers.update');
+    });
     Route::get('/branches', [AdminBranchController::class, 'branches'])->name('admin.branches');
     Route::post('/branches', [AdminBranchController::class, 'storeBranch'])->name('admin.branches.store');
     Route::put('/branches/{branch}', [AdminBranchController::class, 'updateBranch'])->name('admin.branches.update');
