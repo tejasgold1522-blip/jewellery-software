@@ -113,6 +113,33 @@ class DailyWageTest extends TestCase
         $this->get(route('wages.vouchers'))->assertOk()->assertSee('WV-2027-0001')->assertSee('1 vouchers, total paid')->assertSee('2,500.00');
     }
 
+    public function test_calendar_ticks_mark_attendance_and_are_paid_from_the_week(): void
+    {
+        $save = fn (array $tick, array $half = [], string $month = '2026-12') => $this->post(route('wages.calendar.save', $this->one->id),
+            ['month' => $month, 'tick' => array_fill_keys($tick, 1), 'half' => array_fill_keys($half, 1)])->assertSessionHasNoErrors();
+        $marks = fn () => $this->one->days()->orderBy('date')->get()->mapWithKeys(fn ($d) => [$d->date->toDateString() => $d->mark])->all();
+
+        $save(['2026-12-28', '2026-12-29', '2026-12-31', '2027-01-01'], ['2026-12-31', '2026-12-30']);      // another month's date is ignored
+        $this->assertSame(['2026-12-28' => 'P', '2026-12-29' => 'P', '2026-12-31' => 'H'], $marks());
+        $this->get(route('wages.calendar', ['worker' => $this->one->id, 'month' => '2026-12']))->assertOk()->assertSee('December 2026')->assertSee('tick[2026-12-28]', false);
+        $this->get(route('wages.calendar', ['month' => '2031-05']))->assertOk()->assertSee('January 2027')->assertSee('Employee One');
+
+        // Absent on the week page stays; removing a tick clears the day; the week's own rate is kept
+        $this->saveWeek([$this->one->id => $this->row('PPAH', '2026-12-28', ['rate' => 450])]);
+        $save(['2026-12-28', '2026-12-31']);
+        $this->assertSame(['2026-12-28' => 'P', '2026-12-30' => 'A', '2026-12-31' => 'P'], $marks());
+        $save(['2027-01-01', '2027-01-03'], [], '2027-01');                                                 // the 3rd is still to come
+        $this->assertEquals(450, $this->one->days()->whereDate('date', '2027-01-01')->value('rate'));
+        $this->assertSame(0, $this->one->days()->whereDate('date', '2027-01-03')->count());
+
+        // Paid days are locked
+        $this->saveWeek([$this->one->id => ['rate' => 450]], ['pay' => (string) $this->one->id])->assertSessionHasNoErrors();
+        $this->assertSame([3.0, 1350.0], [WageVoucher::firstOrFail()->days, WageVoucher::firstOrFail()->amount]);
+        $save([]);
+        $this->assertCount(4, $marks());
+        $this->get(route('wages.calendar', ['worker' => $this->one->id, 'month' => '2026-12']))->assertSee('WV-2027-0001');
+    }
+
     public function test_signed_copy_is_kept_and_employees_are_edited(): void
     {
         Storage::fake('local');

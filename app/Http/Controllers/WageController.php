@@ -132,6 +132,56 @@ class WageController extends Controller
         }
     }
 
+    /** One employee's month as a calendar with a tick box for every day worked. */
+    public function calendar(Request $request)
+    {
+        $request->validate(['worker' => 'nullable|integer', 'month' => 'nullable|date_format:Y-m']);
+        $today = self::today();
+        $month = min($request->query('month') ?: substr($today, 0, 7), substr($today, 0, 7));
+        $workers = WageWorker::where('is_active', true)->orWhere('id', (int) $request->query('worker'))->orderBy('id')->get();
+        $worker = $workers->firstWhere('id', (int) $request->query('worker')) ?? $workers->first();
+        if (!$worker) {
+            return redirect()->route('wages.index');
+        }
+        $first = Carbon::parse($month . '-01');
+        $days = $worker->days()->whereDate('date', '>=', $first)->whereDate('date', '<=', $first->copy()->endOfMonth()->toDateString())->get()->keyBy(fn ($d) => $d->date->toDateString());
+
+        return view('wages.calendar', [
+            'worker' => $worker, 'workers' => $workers, 'days' => $days, 'today' => $today, 'first' => $first, 'month' => $month,
+            'vouchers' => WageVoucher::whereIn('id', $days->pluck('wage_voucher_id')->filter()->unique())->pluck('voucher_no', 'id'),
+            'prev' => $first->copy()->subMonth()->format('Y-m'), 'next' => $first->copy()->addMonth()->format('Y-m'),
+        ]);
+    }
+
+    public function saveCalendar(WageWorker $worker, Request $request)
+    {
+        $data = $request->validate(['month' => 'required|date_format:Y-m', 'tick' => 'nullable|array', 'tick.*' => 'in:1', 'half' => 'nullable|array', 'half.*' => 'in:1']);
+        $first = Carbon::parse($data['month'] . '-01');
+
+        DB::transaction(function () use ($worker, $data, $first) {
+            $worker = WageWorker::lockForUpdate()->findOrFail($worker->id);
+            // A week either side too, so a new day takes the rate already used in its week
+            $near = $worker->days()->whereDate('date', '>=', $first->copy()->subWeek()->toDateString())->whereDate('date', '<=', $first->copy()->endOfMonth()->addWeek()->toDateString())->orderBy('date')->get()
+                ->keyBy(fn ($d) => $d->date->toDateString());
+            for ($d = $first->copy(); $d->month === $first->month && $d->toDateString() <= self::today(); $d->addDay()) {
+                $date = $d->toDateString();
+                $day = $near[$date] ?? null;
+                if ($day?->wage_voucher_id) {
+                    continue;
+                }
+                if (isset($data['tick'][$date])) {
+                    $mark = isset($data['half'][$date]) ? 'H' : 'P';
+                    $sameWeek = $near->first(fn ($n) => $n->date->isSameWeek($d, Carbon::MONDAY) && !$n->wage_voucher_id);
+                    $day ? $day->update(['mark' => $mark]) : $worker->days()->create(['date' => $date, 'mark' => $mark, 'rate' => $sameWeek->rate ?? $worker->daily_rate]);
+                } elseif ($day && $day->mark !== 'A') {
+                    $day->delete();     // tick removed; a day marked absent on the week page stays absent
+                }
+            }
+        });
+
+        return redirect()->route('wages.calendar', ['worker' => $worker->id, 'month' => $data['month']])->with('success', "Attendance of {$worker->name} saved.");
+    }
+
     private function pay(WageWorker $worker, array $week, array $row, array $data): ?WageVoucher
     {
         $days = $worker->days()->whereNull('wage_voucher_id')->whereDate('date', '>=', $week[0])->whereDate('date', '<=', $week[6])->orderBy('date')->get();

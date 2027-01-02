@@ -190,6 +190,8 @@ Route::middleware(['auth', EnsureUserIsActive::class])->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'save')->name('save');
         Route::get('/register', 'register')->name('register');
+        Route::get('/calendar', 'calendar')->name('calendar');
+        Route::post('/calendar/{worker}', 'saveCalendar')->name('calendar.save');
         Route::get('/vouchers', 'vouchers')->name('vouchers');
         Route::get('/vouchers/print', 'printVouchers')->name('print');
         Route::post('/vouchers/{voucher}/cancel', 'cancel')->name('cancel');

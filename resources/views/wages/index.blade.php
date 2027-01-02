@@ -28,7 +28,8 @@
             @if($next <= $today)<a href="{{ route('wages.index', ['week' => $next]) }}" class="border border-slate-300 rounded-lg px-3 py-2 font-semibold hover:bg-slate-50">Next week →</a>@endif
             <form method="GET" action="{{ route('wages.index') }}"><input type="date" name="week" max="{{ $today }}" value="{{ $week[0] }}" onchange="this.value && this.form.submit()" aria-label="Go to the week of a date" class="border border-slate-300 rounded-lg px-2 py-1.5"></form>
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ route('wages.calendar', ['month' => substr($week[0], 0, 7)]) }}" class="bg-slate-800 text-white font-semibold px-4 py-2 rounded-lg">☑️ Calendar</a>
             <a href="{{ route('wages.register', ['week' => $week[0]]) }}" class="bg-slate-800 text-white font-semibold px-4 py-2 rounded-lg">🖨️ Print week sheet (A5)</a>
             <a href="{{ route('wages.vouchers') }}" class="bg-slate-800 text-white font-semibold px-4 py-2 rounded-lg">🧾 All vouchers</a>
         </div>
@@ -58,7 +59,7 @@
                             $ids = $w->days->pluck('wage_voucher_id')->filter()->unique();
                         @endphp
                         <tr x-data="{ id: {{ $w->id }} }" class="align-top">
-                            <td class="py-2.5 pr-2"><div class="font-semibold text-slate-900">{{ $w->name }}</div><div class="text-xs text-slate-500">{{ $w->work }}</div>
+                            <td class="py-2.5 pr-2"><a href="{{ route('wages.calendar', ['worker' => $w->id, 'month' => substr($week[0], 0, 7)]) }}" title="Open calendar" class="font-semibold text-slate-900 hover:underline">{{ $w->name }}</a><div class="text-xs text-slate-500">{{ $w->work }}</div>
                                 @isset($older[$w->id])<a href="{{ route('wages.index', ['week' => $older[$w->id]['week']]) }}" class="text-xs text-rose-700 font-semibold hover:underline">₹{{ $inr($older[$w->id]['amount']) }} unpaid from earlier</a>@endisset</td>
                             @foreach($week as $d)
                                 <td class="px-1 py-2.5 text-center">
