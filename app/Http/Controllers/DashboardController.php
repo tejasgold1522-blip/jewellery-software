@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\ApprovalRequest;
 use App\Models\Branch;
 use App\Models\Consumable;
-use App\Models\CustomOrder;
 use App\Models\DiamondStone;
 use App\Models\InventoryItem;
 use App\Models\Invoice;
@@ -76,8 +75,6 @@ class DashboardController extends Controller
             ->selectRaw('COALESCE(SUM(total_amount - paid_amount), 0) as due')
             ->value('due');
 
-        $pendingOrders = CustomOrder::whereIn('status', ['pending_approval', 'approved', 'in_production'])
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->count();
         $pendingRepairs = RepairJob::whereIn('status', ['received', 'in_progress', 'qc'])
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->count();
         $oldGoldCount = OldGoldPurchase::when($branchId, fn ($q) => $q->where('branch_id', $branchId))->count();
@@ -109,8 +106,7 @@ class DashboardController extends Controller
         return view('dashboard', compact(
             'branches', 'branchId', 'todaySales', 'totalSales', 'outstandingCustomer',
             'metalSales', 'diamondSales', 'goldWeight', 'silverWeight', 'stockValuation',
-            'diamondCarats', 'totalPurchaseValue', 'supplierOutstanding', 'pendingOrders',
-            'pendingRepairs', 'oldGoldCount', 'oldGoldValue', 'todayProfitEstimate',
+            'diamondCarats', 'totalPurchaseValue', 'supplierOutstanding',             'pendingRepairs', 'oldGoldCount', 'oldGoldValue', 'todayProfitEstimate',
             'goldRate24', 'goldRate22', 'silverRate', 'platinumRate',
             'branchSales', 'staffSales', 'rateHistory', 'pendingApprovals',
             'lowConsumables', 'recentInvoices', 'availableItems'

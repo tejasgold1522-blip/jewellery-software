@@ -401,20 +401,6 @@ class JewelleryErpTest extends TestCase
         $this->delete(route('workshop.mfg.destroy', $mfg))->assertRedirect();
         $this->assertDatabaseMissing('manufacturing_orders', ['id' => $mfg->id]);
 
-        $custom = \App\Models\CustomOrder::create([
-            'order_no' => 'ORD-TEST-1',
-            'branch_id' => $branch->id,
-            'customer_id' => Customer::first()->id,
-            'title' => 'Custom Necklace',
-            'metal_type' => 'Gold',
-            'purity' => '22K',
-            'estimated_weight' => 30.0,
-            'estimated_amount' => 240000,
-            'status' => 'in_production',
-        ]);
-        $this->delete(route('workshop.custom.destroy', $custom))->assertRedirect();
-        $this->assertDatabaseMissing('custom_orders', ['id' => $custom->id]);
-
         $repair = \App\Models\RepairJob::create([
             'job_no' => 'REP-TEST-1',
             'branch_id' => $branch->id,

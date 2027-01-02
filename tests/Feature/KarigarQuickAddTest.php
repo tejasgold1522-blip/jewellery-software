@@ -14,20 +14,21 @@ class KarigarQuickAddTest extends TestCase
     {
         parent::setUp();
         $this->seed();
+        $this->actingAs(\App\Models\NonGstAccount::firstOrFail(), 'nongst');     // the karigar page is in the private book
         $this->actingAs(User::where('email', 'admin@jewelerp.in')->firstOrFail());
     }
 
     public function test_karigar_is_added_with_name_mobile_and_work_only(): void
     {
-        $this->from(route('orders.karigars'))
+        $this->from(route('admin.staff'))
             ->post(route('orders.karigars.store'), ['name' => 'Mahesh Setter', 'phone' => '9000011111', 'specialization' => 'Stone setting'])
-            ->assertRedirect(route('orders.karigars'))->assertSessionHasNoErrors();
+            ->assertRedirect(route('admin.staff'))->assertSessionHasNoErrors();
 
         $k = User::where('phone', '9000011111')->firstOrFail();
         $this->assertSame('artisan', $k->role);
         $this->assertSame('Stone setting', $k->specialization);
 
-        $this->get(route('orders.karigars'))->assertOk()->assertSee('Mahesh Setter')->assertSee('Stone setting')->assertSee('Add karigar');
+        $this->get(route('nongst.orders.karigars'))->assertOk()->assertSee('Mahesh Setter')->assertSee('Stone setting')->assertSee('Add karigar');
         $this->get(route('workshop.index'))->assertOk()->assertSee('Add karigar')->assertSee('Mahesh Setter (Stone setting)');
         $this->get(route('admin.staff'))->assertOk()->assertSee('Add karigar');
     }
@@ -42,13 +43,13 @@ class KarigarQuickAddTest extends TestCase
         $this->assertSame(1, User::where('phone', '9000022222')->count());
 
         $k = User::where('phone', '9000022222')->firstOrFail();
-        $this->put(route('orders.karigars.update', $k->id), ['name' => 'Ravi Kumar', 'phone' => '9000022223', 'specialization' => 'Chain making'])
+        $this->put(route('nongst.orders.karigars.update', $k->id), ['name' => 'Ravi Kumar', 'phone' => '9000022223', 'specialization' => 'Chain making'])
             ->assertSessionHasNoErrors();
         $k->refresh();
         $this->assertSame(['Ravi Kumar', '9000022223', 'Chain making'], [$k->name, $k->phone, $k->specialization]);
 
         // Only karigars can be edited here
         $admin = User::where('email', 'admin@jewelerp.in')->first();
-        $this->put(route('orders.karigars.update', $admin->id), ['name' => 'X', 'phone' => '9000033333'])->assertNotFound();
+        $this->put(route('nongst.orders.karigars.update', $admin->id), ['name' => 'X', 'phone' => '9000033333'])->assertNotFound();
     }
 }

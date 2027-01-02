@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Branch;
 use App\Models\Customer;
-use App\Models\CustomOrder;
 use App\Models\ManufacturingOrder;
 use App\Models\MetalRate;
 use App\Models\RepairJob;
@@ -18,7 +17,6 @@ class WorkshopController extends Controller
     public function index()
     {
         $manufacturingOrders = ManufacturingOrder::with(['branch', 'artisan'])->latest()->get();
-        $customOrders = CustomOrder::with(['branch', 'customer'])->latest()->get();
         $repairJobs = RepairJob::with(['branch', 'customer', 'artisan'])->latest()->get();
         $branches = Branch::where('is_active', true)->get();
         $customers = Customer::orderBy('name')->get();
@@ -26,7 +24,7 @@ class WorkshopController extends Controller
         $rate22k = MetalRate::latestRate('Gold', '22K');
 
         return view('workshop.index', compact(
-            'manufacturingOrders', 'customOrders', 'repairJobs',
+            'manufacturingOrders', 'repairJobs',
             'branches', 'customers', 'artisans', 'rate22k'
         ));
     }
@@ -76,36 +74,6 @@ class WorkshopController extends Controller
         return back()->with('success', "Job {$order->job_no} moved to {$data['stage']}.");
     }
 
-    public function storeCustomOrder(Request $request)
-    {
-        $data = $request->validate([
-            'branch_id' => 'required|exists:branches,id',
-            'customer_id' => 'required|exists:customers,id',
-            'title' => 'required|string',
-            'metal_type' => 'required|string',
-            'purity' => 'required|string',
-            'estimated_weight' => 'required|numeric|min:0.1',
-            'locked_rate' => 'nullable|numeric|min:0',
-            'estimated_amount' => 'required|numeric|min:1',
-            'advance_paid' => 'nullable|numeric|min:0',
-            'expected_delivery' => 'nullable|date',
-            'design_notes' => 'nullable|string',
-        ]);
-
-        $order = CustomOrder::create($data + [
-            'order_no' => 'ORD-' . strtoupper(Str::random(6)),
-            'status' => 'in_production',
-        ]);
-
-        return back()->with('success', "Custom order {$order->order_no} created.");
-    }
-
-    public function updateCustomOrderStatus(CustomOrder $order, Request $request)
-    {
-        $order->update(['status' => $request->validate(['status' => 'required|string'])['status']]);
-        return back()->with('success', "Custom order {$order->order_no} updated.");
-    }
-
     public function storeRepair(Request $request)
     {
         $data = $request->validate([
@@ -145,15 +113,6 @@ class WorkshopController extends Controller
 
         AuditService::log('Manufacturing', 'delete', "Deleted manufacturing order {$jobNo}");
         return back()->with('success', "Manufacturing order {$jobNo} deleted.");
-    }
-
-    public function destroyCustomOrder(CustomOrder $order)
-    {
-        $orderNo = $order->order_no;
-        $order->delete();
-
-        AuditService::log('CustomOrder', 'delete', "Deleted custom order {$orderNo}");
-        return back()->with('success', "Custom order {$orderNo} deleted.");
     }
 
     public function destroyRepair(RepairJob $repairJob)
